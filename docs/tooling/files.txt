@@ -1,0 +1,9 @@
+../../README.md
+../../AGENTS.md
+../../.github/pull_request_template.md
+../architecture.md
+../coding-guidelines.md
+../deployment.md
+../../.agents/skills/development-workflow/SKILL.md
+../getting-started.md
+../testing.md

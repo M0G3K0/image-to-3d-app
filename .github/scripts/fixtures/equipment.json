@@ -1,0 +1,18 @@
+{
+  "render_service_id": "srv-test",
+  "render_url": "https://item.onrender.com",
+  "vercel_org_id": "team_test",
+  "vercel_project_id": "prj_test",
+  "dedicated_test_db": true,
+  "verification": {
+    "api_path": "/api/equipment",
+    "heading": "備品貸出",
+    "create": {"method": "POST", "path": "/api/equipment", "body": {"name": "$name"}, "capture": {"id": "id"}},
+    "steps": [
+      {"method": "GET", "path": "/api/equipment", "contains": {"id": "$id", "name": "$name", "loanId": null}},
+      {"method": "POST", "path": "/api/equipment/$id/loans", "body": {"borrower": "$borrower"}, "capture": {"loanId": "loanId"}, "equals": {"borrower": "$borrower"}},
+      {"method": "GET", "path": "/api/equipment", "contains": {"id": "$id", "borrower": "$borrower", "loanId": "$loanId"}}
+    ],
+    "cleanup": {"method": "POST", "path": "/api/equipment/$id/loans/$loanId/return", "equals": {"borrower": null, "loanId": null}, "verify_contains": "/api/equipment", "contains_after": {"id": "$id", "borrower": null, "loanId": null}}
+  }
+}

@@ -1,0 +1,1 @@
+-- Starting point for application-specific schema migrations.

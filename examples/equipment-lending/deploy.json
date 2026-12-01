@@ -1,0 +1,21 @@
+{
+  "render_service_id": "srv-dc0na8l9el5s73elgkfg",
+  "render_registry_credential_name": "ghcr-m0g3k0-read",
+  "render_url": "https://angular-spring-template-equipment.onrender.com",
+  "vercel_org_id": "team_rOyeWCfoQwW9Ic7iY1L0fJOu",
+  "vercel_project_id": "prj_aD4cmQs6tc7Gn9UoJBu2qehXfjen",
+  "dedicated_test_db": true,
+  "bypass_secret_name": "VERCEL_AUTOMATION_BYPASS_SECRET_EQUIPMENT",
+  "verification": {
+    "api_path": "/api/equipment",
+    "heading": "備品貸出",
+    "create": {"method": "POST", "path": "/api/equipment", "body": {"name": "$name"}, "capture": {"id": "id"}},
+    "steps": [
+      {"method": "GET", "path": "/api/equipment", "contains": {"id": "$id", "name": "$name", "loanId": null}},
+      {"method": "POST", "path": "/api/equipment/$id/loans", "body": {"borrower": "$borrower"}, "capture": {"loanId": "loanId"}, "equals": {"borrower": "$borrower"}},
+      {"method": "GET", "path": "/api/equipment", "contains": {"id": "$id", "borrower": "$borrower", "loanId": "$loanId"}}
+    ],
+    "cleanup": {"method": "POST", "path": "/api/equipment/$id/loans/$loanId/return", "equals": {"borrower": null, "loanId": null}, "verify_contains": "/api/equipment", "contains_after": {"id": "$id", "borrower": null, "loanId": null}},
+    "residual_notice": "削除機能がないため、確認用の備品は返却後も残る。"
+  }
+}

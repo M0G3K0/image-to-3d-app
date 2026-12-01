@@ -1,0 +1,18 @@
+{
+  "render_service_id": "srv-dc030tec6qcc73b0j2cg",
+  "render_registry_credential_name": "ghcr-m0g3k0-read",
+  "render_url": "https://angular-spring-template-test.onrender.com",
+  "vercel_org_id": "team_rOyeWCfoQwW9Ic7iY1L0fJOu",
+  "vercel_project_id": "prj_YjMKkhK8SpPaaRKKTyric59j08ce",
+  "bypass_secret_name": "VERCEL_AUTOMATION_BYPASS_SECRET",
+  "dedicated_test_db": true,
+  "verification": {
+    "api_path": "/api/notes",
+    "heading": "項目管理の参照実装",
+    "create": {"method": "POST", "path": "/api/notes", "body": {"content": "$name"}, "capture": {"id": "id"}},
+    "steps": [
+      {"method": "GET", "path": "/api/notes", "contains": {"id": "$id", "content": "$name"}}
+    ],
+    "cleanup": {"method": "DELETE", "path": "/api/notes/$id", "verify_absent": "/api/notes"}
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "private": true,
+  "scripts": {
+    "lint": "bash lint.sh"
+  },
+  "devDependencies": {
+    "textlint": "16.1.1",
+    "textlint-rule-preset-ja-technical-writing": "12.0.2"
+  }
+}

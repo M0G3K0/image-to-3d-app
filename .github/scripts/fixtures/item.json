@@ -1,0 +1,17 @@
+{
+  "render_service_id": "srv-test",
+  "render_url": "https://item.onrender.com",
+  "vercel_org_id": "team_test",
+  "vercel_project_id": "prj_test",
+  "bypass_secret_name": "VERCEL_AUTOMATION_BYPASS_SECRET",
+  "dedicated_test_db": true,
+  "verification": {
+    "api_path": "/api/notes",
+    "heading": "項目管理",
+    "create": {"method": "POST", "path": "/api/notes", "body": {"content": "$name"}, "capture": {"id": "id"}},
+    "steps": [
+      {"method": "GET", "path": "/api/notes", "contains": {"id": "$id", "content": "$name"}}
+    ],
+    "cleanup": {"method": "DELETE", "path": "/api/notes/$id", "verify_absent": "/api/notes"}
+  }
+}

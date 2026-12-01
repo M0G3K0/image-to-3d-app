@@ -1,0 +1,72 @@
+<main>
+  <h1>備品貸出</h1>
+  <p>備品の貸出状況を確認できます。</p>
+  <section aria-labelledby="register-title">
+    <h2 id="register-title">備品を登録</h2>
+    <form (ngSubmit)="register()">
+      <label for="name">備品名</label>
+      <input id="name" name="name" [(ngModel)]="name" autocomplete="off" />
+      <button hlmBtn type="submit" [disabled]="busy() || loading()">登録</button>
+    </form>
+  </section>
+  <section aria-labelledby="list-title">
+    <h2 id="list-title">備品一覧</h2>
+    <button hlmBtn type="button" (click)="load()" [disabled]="loading() || busy()">
+      再読み込み
+    </button>
+    @if (error()) {
+      <p role="alert">{{ error() }}</p>
+    }
+    @if (loading()) {
+      <p>読み込み中…</p>
+    } @else if (loadFailed()) {
+      <p>一覧の状態を確認できません。</p>
+    } @else if (equipment().length === 0 && !error()) {
+      <p>備品はまだ登録されていません。</p>
+    } @else {
+      <ul>
+        @for (item of equipment(); track item.id) {
+          <li>
+            <h3>{{ item.name }}</h3>
+            @if (renameDrafts[item.id] !== undefined) {
+              <form (ngSubmit)="rename(item)">
+                <label [for]="'rename-' + item.id">新しい備品名</label>
+                <input
+                  [id]="'rename-' + item.id"
+                  name="newName"
+                  [disabled]="busy()"
+                  [(ngModel)]="renameDrafts[item.id]"
+                />
+                <button hlmBtn type="submit" [disabled]="busy() || !!item.loanId">保存</button>
+                <button hlmBtn type="button" (click)="deleteRename(item.id)" [disabled]="busy()">
+                  キャンセル
+                </button>
+              </form>
+            } @else if (!item.loanId) {
+              <button hlmBtn type="button" (click)="startRename(item)" [disabled]="busy()">
+                名前を変更
+              </button>
+            }
+            @if (item.loanId) {
+              <p>貸出中：{{ item.borrower }}</p>
+              <button hlmBtn type="button" (click)="returnLoan(item)" [disabled]="busy()">
+                返却
+              </button>
+            } @else {
+              <p>貸出可能</p>
+              <form (ngSubmit)="lend(item)">
+                <label [for]="'borrower-' + item.id">借り手の名前</label>
+                <input
+                  [id]="'borrower-' + item.id"
+                  name="borrower"
+                  [(ngModel)]="borrowers[item.id]"
+                />
+                <button hlmBtn type="submit" [disabled]="busy()">貸し出す</button>
+              </form>
+            }
+          </li>
+        }
+      </ul>
+    }
+  </section>
+</main>

@@ -1,0 +1,82 @@
+<main>
+  <h1>項目管理の参照実装</h1>
+  <p>登録・一覧・状態変更・削除の契約を示すサンプルです。</p>
+  <form (ngSubmit)="add()">
+    <label for="content">名前</label
+    ><input id="content" name="content" [(ngModel)]="content" required /><button
+      hlmBtn
+      type="submit"
+      [disabled]="saving() || !canSaveName(content)"
+    >
+      登録
+    </button>
+    @if (content.trim() && !canSaveName(content)) {
+      <p role="alert">名前は200文字以内にしてください。</p>
+    }
+  </form>
+  @if (error()) {
+    <p role="alert">
+      {{ error() }} <button hlmBtn type="button" (click)="load()">再読み込み</button>
+    </p>
+  }
+  <h2>一覧</h2>
+  <ul>
+    @for (note of notes(); track note.id) {
+      <li>
+        @if (editingId() === note.id) {
+          <form class="edit" (ngSubmit)="rename(note)">
+            <label [for]="'edit-' + note.id">名前</label>
+            <input [id]="'edit-' + note.id" name="editContent" [(ngModel)]="editContent" required />
+            <button
+              hlmBtn
+              type="submit"
+              [disabled]="editSaving() || deletingId() === note.id || !canSaveName(editContent)"
+            >
+              保存
+            </button>
+            <button hlmBtn type="button" [disabled]="editSaving()" (click)="cancelEdit()">
+              キャンセル
+            </button>
+            @if (editContent.trim() && !canSaveName(editContent)) {
+              <p role="alert">名前は200文字以内にしてください。</p>
+            }
+          </form>
+        } @else {
+          {{ note.content }}
+          <button
+            hlmBtn
+            type="button"
+            [attr.aria-label]="note.content + 'の名前を変更'"
+            (click)="startEdit(note)"
+          >
+            名前を変更
+          </button>
+        }
+        @if (note.completed) {
+          完了 <button hlmBtn type="button" (click)="reopen(note)">未完了に戻す</button>
+        } @else {
+          <button
+            hlmBtn
+            type="button"
+            [disabled]="deletingId() === note.id"
+            (click)="complete(note)"
+          >
+            完了にする
+          </button>
+          <button
+            hlmBtn
+            type="button"
+            variant="destructive"
+            [attr.aria-label]="note.content + 'を削除'"
+            [disabled]="deletingId() !== null || (editingId() === note.id && editSaving())"
+            (click)="delete(note)"
+          >
+            削除
+          </button>
+        }
+      </li>
+    } @empty {
+      <li>項目はありません。</li>
+    }
+  </ul>
+</main>

@@ -1,0 +1,123 @@
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  paths:
+    runs-on: ubuntu-latest
+    outputs:
+      frontend: ${{ steps.discover.outputs.frontend }}
+      backend: ${{ steps.discover.outputs.backend }}
+      documentation: ${{ steps.discover.outputs.documentation }}
+      deployment: ${{ steps.discover.outputs.deployment }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: discover
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 .github/scripts/ci-paths.py
+  deployment-scripts:
+    needs: paths
+    if: needs.paths.outputs.deployment == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
+      - run: node --check .github/scripts/deploy-browser.cjs
+  documentation:
+    needs: paths
+    if: needs.paths.outputs.documentation == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: docs/tooling
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: docs/tooling/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+  frontend:
+    runs-on: ubuntu-latest
+    needs: paths
+    if: needs.paths.outputs.frontend != '[]'
+    strategy:
+      matrix:
+        path: ${{ fromJSON(needs.paths.outputs.frontend) }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.path }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ${{ matrix.path }}/package-lock.json
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: ./node_modules/.bin/prettier --check 'src/**/*.{ts,html,scss}'
+      - run: npm run build
+      - run: npm test -- --watch=false
+  backend:
+    runs-on: ubuntu-latest
+    needs: paths
+    if: needs.paths.outputs.backend != '[]'
+    strategy:
+      matrix:
+        path: ${{ fromJSON(needs.paths.outputs.backend) }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.path }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: chmod +x gradlew
+      - run: ./gradlew test bootJar
+  ci-gate:
+    # Always run even when a selected check fails or an unselected one is skipped.
+    if: always()
+    runs-on: ubuntu-latest
+    needs: [paths, documentation, deployment-scripts, frontend, backend]
+    steps:
+      - name: Check selected jobs
+        env:
+          PATHS_RESULT: ${{ needs.paths.result }}
+          FRONTEND_PATHS: ${{ needs.paths.outputs.frontend }}
+          BACKEND_PATHS: ${{ needs.paths.outputs.backend }}
+          DOCUMENTATION_SELECTED: ${{ needs.paths.outputs.documentation }}
+          DEPLOYMENT_SELECTED: ${{ needs.paths.outputs.deployment }}
+          FRONTEND_RESULT: ${{ needs.frontend.result }}
+          BACKEND_RESULT: ${{ needs.backend.result }}
+          DOCUMENTATION_RESULT: ${{ needs.documentation.result }}
+          DEPLOYMENT_RESULT: ${{ needs.deployment-scripts.result }}
+        run: |
+          python3 - <<'PYGATE'
+          import json
+          import os
+          import sys
+
+          if os.environ['PATHS_RESULT'] != 'success':
+              sys.exit('Path discovery failed or was skipped')
+          for name, selected in (
+              ('FRONTEND', bool(json.loads(os.environ['FRONTEND_PATHS']))),
+              ('BACKEND', bool(json.loads(os.environ['BACKEND_PATHS']))),
+              ('DOCUMENTATION', os.environ['DOCUMENTATION_SELECTED'] == 'true'),
+              ('DEPLOYMENT', os.environ['DEPLOYMENT_SELECTED'] == 'true'),
+          ):
+              actual = os.environ[name + '_RESULT']
+              expected = 'success' if selected else 'skipped'
+              print(f'{name}: {actual}, expected {expected}')
+              if actual != expected:
+                  sys.exit(f'{name} did not complete as expected')
+          PYGATE

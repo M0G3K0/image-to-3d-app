@@ -1,0 +1,10 @@
+**/node_modules/
+**/dist/
+**/.angular/
+**/.gradle/
+**/build/
+.env
+.env.*
+!.env.example
+.idea/
+**/.nx/
