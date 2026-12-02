@@ -9,6 +9,7 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.time.Duration
 import java.util.HexFormat
+import java.util.concurrent.TimeUnit
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
@@ -27,11 +28,15 @@ class WorkerConnection(private val secret: ByteArray) {
             .header("X-Challenge", challenge)
             .GET().build()
         val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build()
+        // The request timeout alone does not bound reading a stalled response body.
+        val exchange = client.sendAsync(request, HttpResponse.BodyHandlers.discarding())
         val response = try {
-            client.send(request, HttpResponse.BodyHandlers.discarding())
+            exchange.get(3, TimeUnit.SECONDS)
         } catch (e: Exception) {
             if (e is InterruptedException) Thread.currentThread().interrupt()
             throw WorkerConnectionException("Worker connection failed", e)
+        } finally {
+            if (!exchange.isDone) exchange.cancel(true)
         }
         if (response.statusCode() != 200 || response.headers().firstValue("X-Contract-Version").orElse("") != VERSION) {
             throw WorkerConnectionException("Worker contract version mismatch or handshake failed")
