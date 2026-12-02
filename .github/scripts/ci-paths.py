@@ -29,12 +29,14 @@ def select(root, changed, full=False):
     apps = {str(Path(p).parent): (p, backend[i]) for i, p in enumerate(frontend)}
     selected = set()
     documentation = deployment = worker = full
+    worker_boundary = False
     for path in changed:
         if (path.startswith(('.github/workflows/', '.github/scripts/'))
                 or path in ('compose.yaml', '.github/dependabot.yml', '.gitignore')):
             full = True
         elif path.startswith('worker/'):
             worker = True
+            worker_boundary = True
             if path.lower().endswith('.md'):
                 documentation = True
         elif path.startswith('docs/') or path.startswith('.agents/') or path.lower().endswith('.md'):
@@ -59,7 +61,10 @@ def select(root, changed, full=False):
     if full:
         return {'frontend': frontend, 'backend': backend, 'documentation': True, 'deployment': True, 'worker': True}
     chosen = [apps[a] for a in apps if a in selected]
-    return {'frontend': [a[0] for a in chosen], 'backend': [a[1] for a in chosen],
+    selected_backend = [a[1] for a in chosen]
+    if worker_boundary and 'backend' not in selected_backend:
+        selected_backend.append('backend')
+    return {'frontend': [a[0] for a in chosen], 'backend': selected_backend,
             'documentation': documentation, 'deployment': deployment, 'worker': worker}
 
 
