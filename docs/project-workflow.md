@@ -55,6 +55,16 @@
 
 ボードを見れば、次に何をすべきか分かる状態を保つ。
 
+Projectのビューは次の役割で試行する。役割の重なりや探しにくさが出たら統合・削除を検討する。
+
+- 📂backlog: 最初に開くビュー。スプリントごとの未完了Issueを見る。
+- 進行状況: IssueのStatusを見る。
+- 判断・確認: 判断や代理決断の確認の残りを見る。
+- 次の担当: 次に誰が動くか、未設定は何かを見る。
+- 🤖All: 全件の確認・照合用。主にシグマが管理に使う。
+
+ProjectのREADMEに「現在のスプリント」欄を置く。目的・期間・状態・開始記録の場所・判断項目が集まるビューを示し、シグマが切り替え時に更新する。目的への到達とビューの使いやすさは、ITM-001からITM-002への切り替え時に評価する。Doneかつ代理決断の確認待ちの追跡は、実例が出た時点で確かめる。
+
 - 起票は原則Codexの `gh`、失敗時はシグマのAPIで行う。結果が不明な場合は重複を確認してから切り替える。Projectの操作はシグマのAPIで行う。
 - 新規IssueはAuto-addの `is:issue` でProjectに入る。起票者は番号とURLをチャットで共有する。シグマは受領時、ボード作業時、ラリー開始時に `link_check` を実行する。紐づけ漏れは修復し、警告を確認する。
 - Statusは未着手をTodo、着手済みをIn Progress、完了条件を満たしたものをDoneとする。Issueを閉じるときはProjectのStatusも揃える。全IssueへのIn Progressの一律上限は設けない。実装チケットは原則1件ずつ進める。
@@ -73,7 +83,7 @@ Issueの再オープンとProjectの更新は一連の作業として行い、St
 
 停止理由と再開条件を対象Issueに残し、修正はチケット化する。再開前にシグマが新しい判断・必要な修正・前提を確認し、担当とStatusを実態に合わせる。材料が足りなければ保留を続ける。
 
-出典: [#45](https://github.com/M0G3K0/image-to-3d-app/issues/45)、[#49](https://github.com/M0G3K0/image-to-3d-app/issues/49)、[#60](https://github.com/M0G3K0/image-to-3d-app/issues/60)
+出典: [#45](https://github.com/M0G3K0/image-to-3d-app/issues/45)、[#49](https://github.com/M0G3K0/image-to-3d-app/issues/49)、[#53](https://github.com/M0G3K0/image-to-3d-app/issues/53)、[#60](https://github.com/M0G3K0/image-to-3d-app/issues/60)
 
 ## 起票とトリアージ
 
