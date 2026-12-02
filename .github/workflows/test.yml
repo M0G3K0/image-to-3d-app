@@ -7,6 +7,7 @@ jobs:
   paths:
     runs-on: ubuntu-latest
     outputs:
+      worker: ${{ steps.discover.outputs.worker }}
       frontend: ${{ steps.discover.outputs.frontend }}
       backend: ${{ steps.discover.outputs.backend }}
       documentation: ${{ steps.discover.outputs.documentation }}
@@ -84,14 +85,40 @@ jobs:
           java-version: 21
       - run: chmod +x gradlew
       - run: ./gradlew test bootJar
+  worker:
+    runs-on: ubuntu-latest
+    needs: paths
+    if: needs.paths.outputs.worker == 'true'
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Run worker unit and boundary tests
+        run: |
+          python - <<'PYTEST'
+          import sys
+          import unittest
+
+          suite = unittest.defaultTestLoader.discover('tests')
+          if suite.countTestCases() == 0:
+              sys.exit('No worker tests discovered')
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          sys.exit(0 if result.wasSuccessful() else 1)
+          PYTEST
   ci-gate:
     # Always run even when a selected check fails or an unselected one is skipped.
     if: always()
     runs-on: ubuntu-latest
-    needs: [paths, documentation, deployment-scripts, frontend, backend]
+    needs: [paths, documentation, deployment-scripts, frontend, backend, worker]
     steps:
       - name: Check selected jobs
         env:
+          WORKER_SELECTED: ${{ needs.paths.outputs.worker }}
+          WORKER_RESULT: ${{ needs.worker.result }}
           PATHS_RESULT: ${{ needs.paths.result }}
           FRONTEND_PATHS: ${{ needs.paths.outputs.frontend }}
           BACKEND_PATHS: ${{ needs.paths.outputs.backend }}
@@ -110,6 +137,7 @@ jobs:
           if os.environ['PATHS_RESULT'] != 'success':
               sys.exit('Path discovery failed or was skipped')
           for name, selected in (
+              ('WORKER', os.environ['WORKER_SELECTED'] == 'true'),
               ('FRONTEND', bool(json.loads(os.environ['FRONTEND_PATHS']))),
               ('BACKEND', bool(json.loads(os.environ['BACKEND_PATHS']))),
               ('DOCUMENTATION', os.environ['DOCUMENTATION_SELECTED'] == 'true'),

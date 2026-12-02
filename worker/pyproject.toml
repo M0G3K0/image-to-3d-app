@@ -1,0 +1,6 @@
+[project]
+name = "image-to-3d-worker"
+version = "0.1.0"
+requires-python = ">=3.12"
+# The foundation uses only the Python standard library.
+dependencies = []
