@@ -77,6 +77,26 @@ class SelectChangesTest(unittest.TestCase):
         self.assertTrue(result['documentation'])
         self.assertFalse(result['deployment'])
 
+    def test_worker_change_selects_worker_without_apps(self):
+        """ワーカーの変更ではワーカー検査を選ぶ。"""
+        result = self.select(['worker/worker/execution.py'])
+        self.assertTrue(result['worker'])
+        self.assertEqual((result['frontend'], result['backend']), ([], []))
+        self.assertFalse(result['deployment'])
+
+    def test_worker_readme_checks_worker_and_documentation(self):
+        """ワーカーのREADME変更ではワーカーと文書を検査する。"""
+        result = self.select(['worker/README.md'])
+        self.assertTrue(result['worker'] and result['documentation'])
+
+    def test_backend_change_also_selects_worker_boundary(self):
+        """バックエンドの変更ではワーカー境界検査も選ぶ。"""
+        self.assertTrue(self.select(['backend/src/example.kt'])['worker'])
+
+    def test_documentation_only_skips_worker(self):
+        """文書だけの変更ではワーカー検査を省く。"""
+        self.assertFalse(self.select(['docs/testing.md'])['worker'])
+
     def test_frontend_change_selects_both_sides_of_only_its_app(self):
         result = self.select(['examples/first/frontend/src/app/app.ts'])
         self.assertEqual(result['frontend'], ['examples/first/frontend'])
@@ -97,6 +117,7 @@ class SelectChangesTest(unittest.TestCase):
                 self.assertEqual(len(result['backend']), 3)
                 self.assertTrue(result['documentation'])
                 self.assertTrue(result['deployment'])
+                self.assertTrue(result['worker'])
 
     def test_deploy_config_runs_deployment_checks(self):
         result = self.select(['examples/first/deploy.json'])
@@ -108,7 +129,7 @@ class SelectChangesTest(unittest.TestCase):
         result = self.select(['README.md'], full=True)
         self.assertEqual(len(result['frontend']), 3)
         self.assertEqual(len(result['backend']), 3)
-        self.assertTrue(result['documentation'] and result['deployment'])
+        self.assertTrue(result['documentation'] and result['deployment'] and result['worker'])
 
     def test_deleted_app_does_not_generate_nonexistent_matrix_entry(self):
         result = self.select(['examples/removed/backend/file.kt'])
@@ -117,7 +138,7 @@ class SelectChangesTest(unittest.TestCase):
     def test_unknown_file_triggers_all_checks(self):
         result = self.select(['unexpected-config.yml'])
         self.assertEqual(len(result['backend']), 3)
-        self.assertTrue(result['documentation'] and result['deployment'])
+        self.assertTrue(result['documentation'] and result['deployment'] and result['worker'])
 
 
 if __name__ == '__main__':

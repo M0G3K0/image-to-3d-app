@@ -28,17 +28,23 @@ def select(root, changed, full=False):
     frontend, backend = discover(root)
     apps = {str(Path(p).parent): (p, backend[i]) for i, p in enumerate(frontend)}
     selected = set()
-    documentation = deployment = full
+    documentation = deployment = worker = full
     for path in changed:
         if (path.startswith(('.github/workflows/', '.github/scripts/'))
                 or path in ('compose.yaml', '.github/dependabot.yml', '.gitignore')):
             full = True
+        elif path.startswith('worker/'):
+            worker = True
+            if path.lower().endswith('.md'):
+                documentation = True
         elif path.startswith('docs/') or path.startswith('.agents/') or path.lower().endswith('.md'):
             documentation = True
         elif path.endswith('/deploy.json') or path == 'deploy.json':
             deployment = True
         elif path.startswith(('frontend/', 'backend/')):
             selected.add('.')
+            if path.startswith('backend/'):
+                worker = True
         elif path.startswith('examples/'):
             parts = Path(path).parts
             if len(parts) >= 3:
@@ -51,10 +57,10 @@ def select(root, changed, full=False):
         if path.endswith('/vercel.json'):
             deployment = True
     if full:
-        return {'frontend': frontend, 'backend': backend, 'documentation': True, 'deployment': True}
+        return {'frontend': frontend, 'backend': backend, 'documentation': True, 'deployment': True, 'worker': True}
     chosen = [apps[a] for a in apps if a in selected]
     return {'frontend': [a[0] for a in chosen], 'backend': [a[1] for a in chosen],
-            'documentation': documentation, 'deployment': deployment}
+            'documentation': documentation, 'deployment': deployment, 'worker': worker}
 
 
 def changed_paths(base, head):
