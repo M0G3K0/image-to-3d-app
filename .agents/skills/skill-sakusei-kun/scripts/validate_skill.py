@@ -18,14 +18,19 @@ def validate(directory: Path) -> list[str]:
         return ['先頭の frontmatter を確認できません']
     meta = match.group(1)
     for field in ('name', 'description'):
-        values = re.findall(rf'(?m)^{field}:\s*(\S.*)$', meta)
+        values = re.findall(rf'(?m)^{field}:[ \t]*(.*)$', meta)
         if len(values) != 1:
             errors.append(f'{field} は空でない単一行を1つ指定してください')
+            continue
+        value = values[0].strip()
+        if len(value) >= 2 and value[0] in ('"', "'") and value[-1] == value[0]:
+            value = value[1:-1].strip()
+        if not value:
+            errors.append(f'{field} は空でない値を指定してください')
         elif field == 'name':
-            name = values[0].strip().strip('"\'')
-            if not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', name):
+            if not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', value):
                 errors.append('name は小文字英数字とハイフンで指定してください')
-            if name != directory.name:
+            if value != directory.name:
                 errors.append('name とディレクトリ名が一致しません')
     body = text[match.end():]
     for target in re.findall(r'(?<!!)\[[^\]]+\]\(([^\s)]+)(?:\s+[^)]*)?\)', body):
