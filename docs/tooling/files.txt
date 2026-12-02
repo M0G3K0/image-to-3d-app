@@ -11,3 +11,4 @@
 ../requirements.md
 ../technical-spec.md
 ../specs/image-input-preprocessing.md
+../specs/job-execution.md
