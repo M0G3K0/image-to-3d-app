@@ -33,7 +33,18 @@
 
 ルール変更時、探しにくさや矛盾に気づいた時、フェーズ切り替え時に見直す。長さだけで削除せず、利用機会と必要な保護を確認する。
 
-出典: [#38](https://github.com/M0G3K0/image-to-3d-app/issues/38)、[#50](https://github.com/M0G3K0/image-to-3d-app/issues/50)、[#73](https://github.com/M0G3K0/image-to-3d-app/issues/73)
+スプリント切り替え時に、シグマが書き出しスクリプトでスナップショットを取る。大きな決定や大量の変更があった場合にも取る。シグマ側と、ひかこ本人のGoogle Driveに保存する。取得のたびに成功・失敗と取得時点を保存先のログに残す。
+
+対象は次のとおりとする。
+
+- Issue: 完了分を含む本文・全コメント・状態・ラベル・親子関係。
+- PR: 本文・マージ状態などの基本情報。レビューの細かいコメントは対象外とし、範囲を記録する。
+- Project: アイテムとフィールド値、フィールド定義・選択肢・イテレーション、README。APIで取れないビュー設定などは設定メモで補う。
+- Gitの複製: 履歴を含め、取得元と取得時点を記録する。
+
+最初の1回は、保存物から代表データ（確定コメントとProjectの値）を読み戻す。Projectの設定類はスナップショットと設定メモを手がかりに手作業で作り直す。
+
+出典: [#38](https://github.com/M0G3K0/image-to-3d-app/issues/38)、[#50](https://github.com/M0G3K0/image-to-3d-app/issues/50)、[#59](https://github.com/M0G3K0/image-to-3d-app/issues/59)、[#73](https://github.com/M0G3K0/image-to-3d-app/issues/73)
 
 ## 駆動体制
 
