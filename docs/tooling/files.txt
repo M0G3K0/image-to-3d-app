@@ -7,3 +7,4 @@
 ../../.agents/skills/development-workflow/SKILL.md
 ../getting-started.md
 ../testing.md
+../project-workflow.md
