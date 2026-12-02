@@ -78,19 +78,23 @@ class SelectChangesTest(unittest.TestCase):
         self.assertFalse(result['deployment'])
 
     def test_worker_change_selects_worker_without_apps(self):
+        """ワーカーの変更ではワーカー検査を選ぶ。"""
         result = self.select(['worker/worker/execution.py'])
         self.assertTrue(result['worker'])
         self.assertEqual((result['frontend'], result['backend']), ([], []))
         self.assertFalse(result['deployment'])
 
     def test_worker_readme_checks_worker_and_documentation(self):
+        """ワーカーのREADME変更ではワーカーと文書を検査する。"""
         result = self.select(['worker/README.md'])
         self.assertTrue(result['worker'] and result['documentation'])
 
     def test_backend_change_also_selects_worker_boundary(self):
+        """バックエンドの変更ではワーカー境界検査も選ぶ。"""
         self.assertTrue(self.select(['backend/src/example.kt'])['worker'])
 
     def test_documentation_only_skips_worker(self):
+        """文書だけの変更ではワーカー検査を省く。"""
         self.assertFalse(self.select(['docs/testing.md'])['worker'])
 
     def test_frontend_change_selects_both_sides_of_only_its_app(self):
