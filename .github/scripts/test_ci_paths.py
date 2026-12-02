@@ -78,10 +78,11 @@ class SelectChangesTest(unittest.TestCase):
         self.assertFalse(result['deployment'])
 
     def test_worker_change_selects_worker_without_apps(self):
-        """ワーカーの変更ではワーカー検査を選ぶ。"""
+        """ワーカーの変更ではワーカーとバックエンド境界検査を選ぶ。"""
         result = self.select(['worker/worker/execution.py'])
         self.assertTrue(result['worker'])
-        self.assertEqual((result['frontend'], result['backend']), ([], []))
+        self.assertEqual(result['frontend'], [])
+        self.assertEqual(result['backend'], ['backend'])
         self.assertFalse(result['deployment'])
 
     def test_worker_readme_checks_worker_and_documentation(self):
