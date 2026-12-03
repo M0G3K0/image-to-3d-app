@@ -330,3 +330,5 @@ python -m scripts.package_skill <path/to/skill-folder>
 採点の担当には [採点の指示](agents/grader.md)、名前を伏せて比較する担当には [比較の指示](agents/comparator.md)、差の原因を調べる担当には [分析の指示](agents/analyzer.md) を渡す。評価用 JSON を作るときは [JSON スキーマ](references/schemas.md) を読む。
 
 目的をつかみ、ドラフトを書き、事例を実行する。成果と測定結果をユーザーと見て、満足できるまで改善し、パッケージにして渡す。作業リストを使える場合は各段階を入れる。Cowork では評価 JSON の作成と `eval-viewer/generate_review.py` の実行も作業リストに入れる。
+
+出典は [Anthropic 公式 skill-creator](https://github.com/anthropics/skills/tree/6e83444ffacecd38b93d1be8381967de84a427f6/skills/skill-creator)（commit `6e83444ffacecd38b93d1be8381967de84a427f6`）の日本語化・適応である。
