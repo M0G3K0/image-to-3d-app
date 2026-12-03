@@ -29,4 +29,14 @@ mutation {
 python3 ~/workspace/custom-connectors/custom.github-projects/bin/gh_projects.py graphql <クエリファイル>
 ```
 
+子が Projects に未登録の場合、子の Issue ノード ID を次に入れてクエリファイルに保存し、上記の `graphql <クエリファイル>` コマンドで登録する。
+
+```graphql
+mutation {
+  addProjectV2ItemById(input: {projectId: "PVT_kwHOCch3Ac4BuKcB", contentId: "<子のIssueノードID>"}) {
+    item { id }
+  }
+}
+```
+
 Issue の相互リンクと必要な依存、親子付け、Projects 登録を読み戻す。登録がない、API が失敗した、または確認できない場合は完了とせず、成功した操作・未実施・次に動く主体と確認契機を残す。必要な追加操作を勝手に成功したと扱わない。
