@@ -121,6 +121,16 @@ Issueの再オープンとProjectの更新は一連の作業として行い、St
 
 出典: [#45](https://github.com/M0G3K0/image-to-3d-app/issues/45)、[#47](https://github.com/M0G3K0/image-to-3d-app/issues/47)、[#48](https://github.com/M0G3K0/image-to-3d-app/issues/48)
 
+## Issue の準備ワークフロー
+
+Issue の起票・編集・準備は [入口スキル](../.agents/skills/entrance/SKILL.md) から [準備ワークフロー](../.agents/skills/issue-preparation/SKILL.md) に渡す。入口の他の経路は未対応である。
+
+準備では目的と既存値を確認し、[DoD](../.agents/skills/dod-definition/SKILL.md)、[優先度](../.agents/skills/priority-judgment/SKILL.md)、[SP](../.agents/skills/sp-estimation/SKILL.md) の順に扱う。DoD は既存の目的と契約から確認条件を定める。優先度スキルは判定と記録・更新を担い、ワークフローは結果を読み戻す。SP は仕事の相対的な大きさを扱い、分割で前提が変われば優先度を再判定する。
+
+DoD・優先度・SP が揃い記録と更新を確認できれば準備済みとする。材料不足や判断待ちは保留、記録・更新や読み戻しの失敗は更新失敗と区別する。保留には未確定項目、不足材料と理由、次に動く主体と確認契機、記録先とフィールドの状態を残す。再入時は現状を読み直し、完了済みの操作を重複させない。
+
+出典: [#130](https://github.com/M0G3K0/image-to-3d-app/issues/130)、[#106](https://github.com/M0G3K0/image-to-3d-app/issues/106)
+
 ## スプリントの試行
 
 スプリントは、目的と見積もり・実績から見た作業量を踏まえ、Issueを現在または将来の山に配置する計画である。棚卸しと振り返りの節目も兼ねる。フェーズとは別に扱い、固定期間で区切る。完了の約束ではなく、積載は着手の保証でもない。着手順の確定とは別に扱う。GitHub Projectsのイテレーションフィールド「sprint」を使う。期間1週間・月曜始まりは暫定値とする。初回は開始日の都合で短くし、日程は[#52](https://github.com/M0G3K0/image-to-3d-app/issues/52)を参照する。
