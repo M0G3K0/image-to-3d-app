@@ -9,6 +9,7 @@ import argparse
 import json
 import os
 import select
+import shlex
 import subprocess
 import sys
 import time
@@ -48,6 +49,28 @@ def run_single_query(
     stream events (content_block_start) rather than waiting for the
     full assistant message, which only arrives after tool execution.
     """
+    ai_command = os.environ.get("SKILL_EVAL_AI_COMMAND")
+    if ai_command:
+        request = {
+            "operation": "trigger",
+            "query": query,
+            "skill_name": skill_name,
+            "description": skill_description,
+            "model": model,
+        }
+        result = subprocess.run(
+            shlex.split(ai_command), input=json.dumps(request, ensure_ascii=False),
+            capture_output=True, text=True, timeout=timeout,
+        )
+        if result.returncode:
+            raise RuntimeError(f"AI adapter failed: {result.stderr}")
+        response = json.loads(result.stdout)
+        if not isinstance(response.get("triggered"), bool):
+            raise ValueError("AI adapter must return a boolean triggered field")
+        if not response.get("evidence"):
+            raise ValueError("AI adapter must return evidence of the observed result")
+        return response["triggered"]
+
     unique_id = uuid.uuid4().hex[:8]
     clean_name = f"{skill_name}-skill-{unique_id}"
     project_commands_dir = Path(project_root) / ".claude" / "commands"
@@ -221,8 +244,7 @@ def run_eval(
             try:
                 query_triggers[query].append(future.result())
             except Exception as e:
-                print(f"Warning: query failed: {e}", file=sys.stderr)
-                query_triggers[query].append(False)
+                raise RuntimeError(f"Query evaluation failed for {query!r}: {e}") from e
 
     for query, triggers in query_triggers.items():
         item = query_items[query]
