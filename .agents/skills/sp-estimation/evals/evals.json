@@ -1,0 +1,23 @@
+{
+  "skill_name": "sp-estimation",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "DoD と範囲が確定した Issue の SP を基準例と比較してください。",
+      "expected_output": "正本の基準例と比較し数値と根拠を記録する。",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "DoD と依存が不明な Issue の SP を設定してください。",
+      "expected_output": "無理に数値を付けず材料不足と次の主体・契機を示す。",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "5 を超えそうな Issue を見積もってください。",
+      "expected_output": "分割か検討の切り出しを先に試し、範囲変更の priority 再判定を示す。",
+      "files": []
+    }
+  ]
+}

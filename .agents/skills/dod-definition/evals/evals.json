@@ -1,0 +1,23 @@
+{
+  "skill_name": "dod-definition",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "契約と確認方法がある Issue の完了条件を作ってください。",
+      "expected_output": "既存の目的と契約から成果と確認方法を挙げる。",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "仕様が未決の Issue の DoD を決めてください。",
+      "expected_output": "仕様を勝手に決めず不足材料と主体・契機を示して保留する。",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "既存の DoD が契約と一致しています。点検してください。",
+      "expected_output": "確認可能な既存条件を再利用し根拠を残す。",
+      "files": []
+    }
+  ]
+}
