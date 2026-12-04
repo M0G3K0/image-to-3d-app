@@ -8,7 +8,7 @@ python3 ~/workspace/custom-connectors/custom.github-projects/bin/gh_projects.py 
 python3 ~/workspace/custom-connectors/custom.github-projects/bin/gh_projects.py rest GET /repos/M0G3K0/image-to-3d-app/issues/<専用Issue番号>/comments
 ```
 
-REST の `status` と `body` を確認し、結果が空になるまでページを進める。Issue 一覧 API には PR も混ざるため、`pull_request` がある項目は選定候補から除く。コメントも全ページを読む。Projects はリンク先の GraphQL をページングし、対象の Status・priority・スプリントを取得する。担当は Issue の `assignees` を REST で読む。対象フィールドや担当が取得できなければ未確認とし、選定に影響する場合は止める。依存先は本文と決着記録を確認し、Closed の理由と成果を照合する。
+REST の `status` と `body` を確認し、結果が空になるまでページを進める。Issue 一覧 API には PR も混ざるため、`pull_request` がある項目は選定候補から除く。コメントも全ページを読む。Projects はリンク先の GraphQL をページングし、対象の Status・priority・assign・スプリントを取得する。Issue の `assignees` と Projects の `assign` は別に読む。対象フィールドや担当が取得できなければ未確認とし、選定に影響する場合は止める。依存先は本文と決着記録を確認し、Closed の理由と成果を照合する。
 
 選定の記録は、それぞれの Issue に `{"body":"<選定理由と記録>"}` を含む JSON ファイルを用意し、次を実行する。送信結果が不明ならコメント一覧を再取得してから再試行する。
 
@@ -16,7 +16,7 @@ REST の `status` と `body` を確認し、結果が空になるまでページ
 python3 ~/workspace/custom-connectors/custom.github-projects/bin/gh_projects.py rest POST /repos/M0G3K0/image-to-3d-app/issues/<番号>/comments <ペイロードファイル>
 ```
 
-担当と Status の更新前に最新値を読み直す。対象 Issue の node ID とユーザー node ID を確認し、次をファイルに保存して置き換え、上記リンク先と同じ `graphql <クエリファイル>` で実行する。
+必要な場合の Issue assignees と、Projects の assign・Status の更新前に最新値を読み直す。Issue assignees の設定も必要な場合は、対象 Issue の node ID とユーザー node ID を確認し、次をファイルに保存して置き換え、上記リンク先と同じ `graphql <クエリファイル>` で実行する。
 
 ```graphql
 mutation {
@@ -39,4 +39,6 @@ mutation {
 }
 ```
 
-ID・型・選択肢や競合状態を確認できなければ操作せず更新失敗とする。更新の前後に対象・専用 Issue とボードを読み直し、成功範囲と再開条件を残す。
+同じフィールド取得で Projects の `assign` と、次の担当（ひかこ／シグマ／Codex）の選択肢 ID を確認する。上の mutation の fieldId と singleSelectOptionId を assign と対象の担当に置き換えて実行する。Issue の assignees だけを更新して完了としない。
+
+ID・型・選択肢や競合状態を確認できなければ操作せず更新失敗とする。更新の前後に対象・専用 Issue とボードを読み直し、Status と assign の両方、成功範囲と再開条件を確認する。
