@@ -10,6 +10,8 @@ python3 ~/workspace/custom-connectors/custom.github-projects/bin/gh_projects.py 
 
 REST の `status` と `body` を確認し、結果が空になるまでページを進める。Issue 一覧 API には PR も混ざるため、`pull_request` がある項目は選定候補から除く。コメントも全ページを読む。Projects はリンク先の GraphQL をページングし、対象の Status・priority・assign・スプリントを取得する。Issue の `assignees` と Projects の `assign` は別に読む。対象フィールドや担当が取得できなければ未確認とし、選定に影響する場合は止める。依存先は本文と決着記録を確認し、Closed の理由と成果を照合する。
 
+導出前に、対象 Issue の本文にある [前提・期限の定型記録](ordering.md#入力と正本) と、切替・選定記録の待機回数・枠の状態を読む。未記録・取得失敗は未確定として対象・理由・確認先を残し、前提なし・期限なし・待機0に変換しない。導出には Projects の priority を使う。担当は順位には使わず、選定後の更新時に確認する。
+
 選定の記録は、それぞれの Issue に `{"body":"<選定理由と記録>"}` を含む JSON ファイルを用意し、次を実行する。送信結果が不明ならコメント一覧を再取得してから再試行する。
 
 ```bash

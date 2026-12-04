@@ -123,7 +123,7 @@ Issueの再オープンとProjectの更新は一連の作業として行い、St
 
 ## Issue の準備ワークフロー
 
-Issue の起票・編集・準備は [入口スキル](../.agents/skills/entrance/SKILL.md) から [準備ワークフロー](../.agents/skills/issue-preparation/SKILL.md) に渡す。次の作業の選定は [選定ワークフロー](../.agents/skills/issue-selection/SKILL.md) に渡す。順位付けは未決であり、必要な規則がない場合は保留する。実装・検証・完了の経路は未対応である。
+Issue の起票・編集・準備は [入口スキル](../.agents/skills/entrance/SKILL.md) から [準備ワークフロー](../.agents/skills/issue-preparation/SKILL.md) に渡す。次の作業の選定は [選定ワークフロー](../.agents/skills/issue-selection/SKILL.md) に渡す。前提が満たされた候補に優先度などの規則を適用し、必要な事実が不明なら保留する。実装・検証・完了の経路は未対応である。
 
 準備では目的と既存値を確認し、[DoD](../.agents/skills/dod-definition/SKILL.md)、[優先度](../.agents/skills/priority-judgment/SKILL.md)、[SP](../.agents/skills/sp-estimation/SKILL.md) の順に扱う。DoD は既存の目的と契約から確認条件を定める。優先度スキルは判定と記録・更新を担い、ワークフローは結果を読み戻す。SP は仕事の相対的な大きさを扱い、分割で前提が変われば優先度を再判定する。
 
