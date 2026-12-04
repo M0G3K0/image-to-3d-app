@@ -2,13 +2,35 @@
 
 対象 Issue とボードの読み取りは [優先度スキルの取得手順](../../priority-judgment/references/leading-judge.md) を使う。各ページを確認し、Issue 本文・コメント・対象アイテム ID・フィールド値を読み戻す。
 
-準備結果は `{"body":"<準備結果>"}` の JSON ファイルを作り、対象番号とファイルパスを置き換えて投稿する。PO 起票の本文は編集しない。
+準備結果は `{"body":"<準備結果>"}` の JSON ファイルを作り、対象番号とファイルパスを置き換えて投稿する。PO 起票の本文は「現在の方針」ブロック以外を編集しない。
 
 ```bash
 python3 ~/workspace/custom-connectors/custom.github-projects/bin/gh_projects.py rest POST /repos/M0G3K0/image-to-3d-app/issues/<番号>/comments <ペイロードファイル>
 ```
 
-REST の結果の `status` と `body` を確認する。分割が決まった場合、子の目的・条件・依存を `{"title":"<題名>","body":"<本文>"}` の JSON ファイルに保存して起票する。
+REST の結果の `status` と `body` を確認する。
+
+## 本文先頭の現在の方針を更新する
+
+準備の記録とボード更新の後、対象番号を置き換えて Issue を取得する。結果の `status` と `body` を確認し、Issue の本文と更新時点を控える。
+
+```bash
+python3 ~/workspace/custom-connectors/custom.github-projects/bin/gh_projects.py rest GET /repos/M0G3K0/image-to-3d-app/issues/<番号>
+```
+
+同じ処理の準備記録と読み戻したボード値から SKILL.md の固定形のブロックを生成する。既存ブロックがあればその部分だけを置き換え、なければ本文先頭に追加する。ブロックの範囲が判別できない場合は本文を推測で削らず、更新失敗として止める。元の本文の残りはそのまま保持する。
+
+更新直前に Issue を再取得し、控えた本文や更新時点から変わっていれば、最新の本文と記録・ボードを読み直して組み立て直す。組み立てた本文を `{"body":"<ブロックと保持した本文>"}` の JSON ファイルに保存し、対象番号とファイルパスを置き換えて PATCH する。
+
+```bash
+python3 ~/workspace/custom-connectors/custom.github-projects/bin/gh_projects.py rest PATCH /repos/M0G3K0/image-to-3d-app/issues/<番号> <ペイロードファイル>
+```
+
+結果の `status` と `body` を確認し、さらに GET で本文を読み戻す。ブロックが準備記録・ボードと一致し、ブロック以外の本文が変更前と同じことを確認する。失敗・不一致・確認不能なら更新失敗として、成功済みの操作と再開に必要な情報を残す。再取得は競合を減らすが排他を保証しない。
+
+## 分割時の起票
+
+分割が決まった場合、子の目的・条件・依存を `{"title":"<題名>","body":"<本文>"}` の JSON ファイルに保存して起票する。
 
 ```bash
 python3 ~/workspace/custom-connectors/custom.github-projects/bin/gh_projects.py rest POST /repos/M0G3K0/image-to-3d-app/issues <子のペイロードファイル>
