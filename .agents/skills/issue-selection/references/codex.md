@@ -6,7 +6,7 @@
 
 1. 専用 Issue の番号を依頼または正本・記録から確認する。特定できなければ止める。前回の選定記録と対象 Issue の本文・依存先の成果を、利用可能な GitHub の Issue 読み取り手段で取得する。全ページを読み、取得失敗は止める。
 2. Projects の読み取りは `PROJECTS_PAT` と GitHub 公式リモート MCP `https://api.githubcopilot.com/mcp/` を使う。`projects_list` の `list_project_items` に owner、project_number、`field_names`（少なくとも `Status`、`priority`、`assign` とスプリント）を指定する。`pageInfo` の次ページがなくなるまで取得する。全ページの Issue 番号・対象集合・フィールド値と取得時刻を残す。`gh project` や GitHub REST API に Projects の読み取りを切り替えない。
-3. 前提・期限と待機・枠の不足を調査し、確認した事実を正本へ記録して読み直す。前提待ちの再照合と未確定の扱いは共通手順に従う。
+3. 前提・期限と待機回数と、最も長く待つ仕事を選ぶ機会の記録の不足を調査し、確認した事実を正本へ記録して読み直す。前提待ちの再照合と未確定の扱いは共通手順に従う。
 
 ## 選定結果の更新
 
