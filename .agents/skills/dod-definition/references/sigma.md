@@ -15,4 +15,4 @@ python3 ~/workspace/custom-connectors/custom.github-projects/bin/gh_projects.py 
 python3 ~/workspace/custom-connectors/custom.github-projects/bin/gh_projects.py rest POST /repos/M0G3K0/image-to-3d-app/issues/<番号>/comments <ペイロードファイル>
 ```
 
-レスポンスの `status` と `body` で投稿結果を確認する。失敗や結果不明なら未実施と理由、再開に必要な情報を返す。DoD の記録では SP と priority を更新しない。
+レスポンスの `status` と `body` で投稿結果を確認する。失敗や結果不明なら未実施と理由、再開に必要な情報を返す。DoD の記録では SP と着手順の入力を更新しない。
