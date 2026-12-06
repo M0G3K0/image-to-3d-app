@@ -112,7 +112,8 @@
         <h3>{{criterion_name}}</h3>
         <!-- 項目名と定義リストはひな形の一例。対象に合う語と構造を選び、状態と結論を先頭に置く。 -->
         <dl>
-          <dt>状態</dt><dd><span class="status">{{満たした_満たしていない_未確認}}</span></dd>
+          <!-- 状態は証拠を確認したシグマとCodexが判定する。POの未読・返答待ちを「未確認」の理由にしない。「未確認」は証拠が原理的にまだ存在しない場合だけ。状態の定義はproject-workflow.md「Issueの完了確認」を参照。 -->
+          <dt>状態</dt><dd><span class="status">{{status}}</span></dd>
           <dt>期待状態</dt><dd>{{expected_state}}</dd>
           <dt>確認結果</dt><dd>{{observed_result}}</dd>
           <dt>確認方法</dt><dd>{{real_environment_or_mock_and_method}}</dd>
