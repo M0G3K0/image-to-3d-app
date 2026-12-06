@@ -11,8 +11,8 @@
 
 ## Projects の取得・登録・更新
 
-Projects の読み取りには `PROJECTS_PAT` と GitHub 公式リモート MCP `https://api.githubcopilot.com/mcp/` を使う。`projects_list` の `list_project_items` で対象 Issue の登録とフィールド値を確認し、全ページを読む。`gh project` や GitHub REST API に Projects の読み取りを切り替えない。
+Projects の読み取りは[Projects の取得手順](project-reading.md)に従い、`PROJECTS_PAT` と GitHub 公式リモート MCP `https://api.githubcopilot.com/mcp/` を使う。準備確認には Status と SP のフィールドを取得する。
 
-新しい Issue は Auto-add の登録を確認する。未登録なら GitHub 公式 Projects MCP の書き込み機能で追加する。利用できない場合は未登録のまま止め、シグマへ理由と再開条件を返す。Projects の Status・priority・SP・assign の変更は、各下位スキルで許可された担当と手順に従う。更新後は `list_project_items` で読み戻す。
+新しい Issue は Auto-add の登録を確認する。未登録なら GitHub 公式 Projects MCP の書き込み機能で追加する。利用できない場合は未登録のまま止め、シグマへ理由と再開条件を返す。Projects の Status・SP・assign の変更は、各下位スキルで許可された担当と手順に従う。読み取りと更新後の読み戻しには、共通手順の `list_project_items` を使う。
 
 準備記録や本文の「現在の方針」は GitHub の Issue コメント・更新ツールで反映し、毎回 Issue を読み戻す。部分失敗は成功済み・未実施・結果不明を分け、依頼者へ報告する。Issue の assignees と Projects の assign を混同しない。

@@ -2,7 +2,7 @@
 
 シグマが受注者として選定を実行する場合に使う。共通の担当範囲と報告は[受注者の手順](receiver.md)に従う。
 
-専用 Issue の番号は依頼または既存の正本・記録で確認する。識別できない場合は別の Issue を推測せず保留する。対象 Issue とボードは [優先度判定の取得手順](../../priority-judgment/references/leading-judge.md#共通入力の取得コマンド) に従い、全ページを取得する。Open Issue の一覧もページングする。
+専用 Issue の番号は依頼または既存の正本・記録で確認する。識別できない場合は別の Issue を推測せず保留する。対象 Issue と Projects の読み取りは[共通の取得手順](../../issue-preparation/references/project-reading.md)に従う。Open Issue の一覧とコメントは Issue 操作手順で全ページ取得する。
 
 ```bash
 python3 ~/workspace/custom-connectors/custom.github-projects/bin/gh_projects.py rest GET '/repos/M0G3K0/image-to-3d-app/issues?state=open&per_page=100&page=<ページ番号>'
@@ -10,9 +10,9 @@ python3 ~/workspace/custom-connectors/custom.github-projects/bin/gh_projects.py 
 python3 ~/workspace/custom-connectors/custom.github-projects/bin/gh_projects.py rest GET /repos/M0G3K0/image-to-3d-app/issues/<専用Issue番号>/comments
 ```
 
-REST の `status` と `body` を確認し、結果が空になるまでページを進める。Issue 一覧 API には PR も混ざるため、`pull_request` がある項目は選定候補から除く。コメントも全ページを読む。Projects はリンク先の GraphQL をページングし、対象の Status・priority・assign・スプリントを取得する。Issue の `assignees` と Projects の `assign` は別に読む。対象フィールドや担当が取得できなければ未確認とし、選定に影響する場合は止める。依存先は本文と決着記録を確認し、Closed の理由と成果を照合する。
+REST の `status` と `body` を確認し、結果が空になるまでページを進める。Issue 一覧 API には PR も混ざるため、`pull_request` がある項目は選定候補から除く。コメントも全ページを読む。Projects の Status と assign は共通の取得手順で読み取る。Issue の `assignees` と Projects の `assign` は別に読む。対象フィールドや担当が取得できなければ未確認とし、選定に影響する場合は止める。依存先は本文と決着記録を確認し、Closed の理由と成果を照合する。
 
-導出前に、対象 Issue の本文にある [前提・期限・後回しにした影響の定型記録](ordering.md#入力と正本) を読む。未記録は関連資料・決定を調べ、必要に応じて関係者に確認し、結果を Issue 本文へ書いて読み直す。未記載を前提なし・期限なし・影響なしに変換しない。判定に必要な事実を得る仕事があれば、その仕事を前提として記録する。確認後も記録の不整合や循環が選択に影響する場合は、対象・理由・確認先を残す。取得そのものに失敗した場合は選定を止める。対象集合外の前提は充足確認に必要な対象・成果・条件・証拠だけを読み、その Issue の priority や定型記録の有無を導出の条件にしない。Projects の priority は正本から読み、値は変えないが、導出の比較には使わない。担当は順位には使わず、選定後の更新時に確認する。
+導出前に、対象 Issue の本文にある [前提・期限・後回しにした影響の定型記録](ordering.md#入力と正本) を読む。未記録は関連資料・決定を調べ、必要に応じて関係者に確認し、結果を Issue 本文へ書いて読み直す。未記載を前提なし・期限なし・影響なしに変換しない。判定に必要な事実を得る仕事があれば、その仕事を前提として記録する。確認後も記録の不整合や循環が選択に影響する場合は、対象・理由・確認先を残す。取得そのものに失敗した場合は選定を止める。対象集合外の前提は充足確認に必要な対象・成果・条件・証拠だけを読み、その Issue の着手順の入力や完全性は導出の条件にしない。担当は順位には使わず、選定後の更新時に確認する。
 
 選定の記録は、それぞれの Issue に `{"body":"<選定理由と記録>"}` を含む JSON ファイルを用意し、次を実行する。送信結果が不明ならコメント一覧を再取得してから再試行する。
 
@@ -22,7 +22,7 @@ python3 ~/workspace/custom-connectors/custom.github-projects/bin/gh_projects.py 
 
 ## Projects の Status と assign を更新する
 
-更新前に対象・専用 Issue とボードの最新値を読み直す。対象アイテムの Projects の Status と assign を主手順で更新する。フィールドと選択肢は [SP 見積もりの Projects フィールド取得](../../sp-estimation/references/sigma.md) を参考に `ProjectV2SingleSelectField` の `id name options { id name }` を取得し、Status・In Progress と assign・次の担当（ひかこ／シグマ／Codex）の ID をそれぞれ確認する。
+更新前に対象・専用 Issue とボードの最新値を読み直す。対象アイテムの Projects の Status と assign を主手順で更新する。フィールドと選択肢は[共通の取得手順](../../issue-preparation/references/project-reading.md)で `list_project_fields` を使って確認し、Status・In Progress と assign・次の担当（ひかこ／シグマ／Codex）の ID をそれぞれ特定する。
 
 対象アイテム ID と各フィールド・選択肢 ID を確認し、次の mutation を Status と assign のそれぞれに対して実行する。上記リンク先と同じ `graphql <クエリファイル>` を使う。
 

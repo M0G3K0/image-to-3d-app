@@ -2,7 +2,7 @@
 
 シグマが受注者として実行する場合に使う。Codex が受注者の場合は[受注者の手順](receiver.md)から Codex の手順へ進み、シグマは[依頼者の手順](requester.md)に従う。
 
-対象 Issue とボードの読み取りは [優先度スキルの取得手順](../../priority-judgment/references/leading-judge.md) を使う。各ページを確認し、Issue 本文・コメント・対象アイテム ID・フィールド値を読み戻す。
+Projects の読み取りは [Projects の取得手順](project-reading.md) に従う。Issue 本文とコメントは以下の Issue 操作手順で取得し、対象 Issue と Projects の値を読み戻す。
 
 ## 新しい Issue を起票する
 
@@ -19,7 +19,7 @@
    python3 ~/workspace/custom-connectors/custom.github-projects/bin/gh_projects.py rest POST /repos/M0G3K0/image-to-3d-app/issues <起票ペイロードファイル>
    ```
 
-4. Issue を取得して本文を読み戻す。新規 Issue は Auto-add の `is:issue` により Projects に追加されるため、Projects の一覧で登録を確認する。登録されていない場合だけ、対象 Issue の node ID と Project item の有無を確認し、次の mutation で追加する。
+4. Issue を取得して本文を読み戻す。新規 Issue は Auto-add の `is:issue` により Projects に追加されるため、共通の Projects 取得手順で一覧から登録を確認する。登録されていない場合だけ、対象 Issue の node ID を確認し、認可された Projects の書き込み手順で追加する。
 
    ```graphql
    mutation {
