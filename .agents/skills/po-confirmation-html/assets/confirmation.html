@@ -108,7 +108,8 @@
         <div><strong>証拠:</strong> {{inline_evidence_summary_and_reasoning}}</div>
         <p>{{inline_screenshot_or_api_response_or_log_or_before_after_comparison_when_applicable}}</p>
         <p><a href="{{primary_evidence_url}}">{{primary_evidence_label}}</a></p>
-        <p class="muted">Issue側の照合記録・添付: <a href="{{issue_record_or_attachment_url}}">{{issue_record_or_attachment_label}}</a></p>
+        <!-- 今回の照合記録・添付がまだない場合は「なし」とし、元のDoDや要件の記録を代用リンクにしない。 -->
+        <p class="muted">Issue側の照合記録・添付: {{issue_record_or_attachment_or_none}}</p>
       </article>
       <!-- DoDごとに上のarticleを複製する。DoDがない報告では理由とともに「該当なし」とする。 -->
     </section>
