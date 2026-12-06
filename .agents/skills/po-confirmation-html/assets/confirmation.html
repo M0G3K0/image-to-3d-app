@@ -44,8 +44,9 @@
     <p class="muted">{{report_type}}</p>
     <h1>{{title}}</h1>
     <p class="meta">対象: {{issue_or_scope}}　作成日: {{created_at}}</p>
-    <p class="meta">作成者: {{creator}}</p>
+    <p class="meta">完成版の作成者: {{creator}}</p>
     <p class="meta">役割: シグマ — {{sigma_role}} ／ Codex — {{codex_role}} ／ PO — {{po_role}}</p>
+    <p class="meta">今回の依頼者: {{requester}} ／ 受注者: {{recipient}}。下書き担当と完成版の作成者が異なる場合: {{reason_for_different_drafter_and_final_creator_or_not_applicable}}</p>
   </header>
 
   <section id="actions" class="panel action-panel">
@@ -59,6 +60,7 @@
       <h2>Issue の目的と今回の範囲</h2>
       <p>{{issue_title_and_purpose_in_context}}</p>
       <p>{{work_scope_and_out_of_scope}}</p>
+      <p><strong>成果物と仕組み:</strong> {{what_was_created_and_how_its_parts_work_together_to_serve_the_purpose}}</p>
       <p><strong>表示と作業の順序:</strong> {{whether_the_order_is_for_display_or_work}}</p>
       <p><a href="{{issue_url}}">Issueの一次資料</a></p>
     </section>
@@ -84,6 +86,7 @@
         <h3>今回の判断事項</h3>
         <!-- DoDの合否を求める場合、直接合否を付けるDoD条件の一覧と、合格時に進むことを明記する。内訳や証拠を合否対象と混同しない。 -->
         <p>{{decision_request_or_not_applicable}}</p>
+        <!-- 複数条件で共通する停止条件や合格後の進み方は上で一度だけ説明し、各カードには条件固有の判断・影響を書く。 -->
         <dl>
           <dt>何を決めるか</dt><dd>{{decision_to_make}}</dd>
           <dt>提案と根拠</dt><dd>{{proposal_and_basis}}</dd>
@@ -109,7 +112,7 @@
         <p>{{inline_screenshot_or_api_response_or_log_or_before_after_comparison_when_applicable}}</p>
         <p><a href="{{primary_evidence_url}}">{{primary_evidence_label}}</a></p>
         <!-- 今回の照合記録・添付がまだない場合は「なし」とし、元のDoDや要件の記録を代用リンクにしない。 -->
-        <p class="muted">Issue側の照合記録・添付: {{issue_record_or_attachment_or_none}}</p>
+        <p class="muted"><strong>Issue側の照合記録・添付:</strong> {{issue_record_or_attachment_or_none}}</p>
       </article>
       <!-- DoDごとに上のarticleを複製する。DoDがない報告では理由とともに「該当なし」とする。 -->
     </section>

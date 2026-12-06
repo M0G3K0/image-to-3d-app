@@ -54,6 +54,44 @@ class SectionHeadingParser(HTMLParser):
             self.heading_text.append(data)
 
 
+class ResultFieldParser(HTMLParser):
+    """Check that result cards do not duplicate their required field labels."""
+
+    REQUIRED_FIELDS = ("確認方法", "証拠", "Issue側の照合記録・添付")
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.result_counts: list[dict[str, int]] = []
+        self.result_card_count = 0
+        self.strong_text: list[str] | None = None
+        self.errors: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "article":
+            classes = (dict(attrs).get("class") or "").split()
+            if "result" in classes:
+                self.result_counts.append({field: 0 for field in self.REQUIRED_FIELDS})
+                self.result_card_count += 1
+        elif tag == "strong" and self.result_counts:
+            self.strong_text = []
+
+    def handle_data(self, data: str) -> None:
+        if self.strong_text is not None:
+            self.strong_text.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "strong" and self.strong_text is not None:
+            label = normalize("".join(self.strong_text)).rstrip(":：")
+            if label in self.REQUIRED_FIELDS and self.result_counts:
+                self.result_counts[-1][label] += 1
+            self.strong_text = None
+        elif tag == "article" and self.result_counts:
+            counts = self.result_counts.pop()
+            missing_or_repeated = [f"{field}={count}" for field, count in counts.items() if count != 1]
+            if missing_or_repeated:
+                self.errors.append("結果カードの必須欄は各1つ必要です: " + ", ".join(missing_or_repeated))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("html_file", type=Path, help="HTML report to check")
@@ -83,7 +121,17 @@ def main() -> int:
             print(f"  #{section_id or '(idなし)'}: {heading}", file=sys.stderr)
         return 1
 
-    print(f"必須7節の見出し・順序を確認しました: {args.html_file}")
+    fields = ResultFieldParser()
+    fields.feed(source)
+    if fields.result_card_count == 0:
+        fields.errors.append("結果カード（article.result）がありません。")
+    if fields.errors:
+        print("結果カードの項目を確認できません。", file=sys.stderr)
+        for error in fields.errors:
+            print(f"  {error}", file=sys.stderr)
+        return 1
+
+    print(f"必須7節の見出し・順序と結果カードの必須欄を確認しました: {args.html_file}")
     return 0
 
 
