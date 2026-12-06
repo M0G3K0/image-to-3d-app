@@ -44,10 +44,13 @@
     <p class="muted">{{report_type}}</p>
     <h1>{{title}}</h1>
     <p class="meta">対象: {{issue_or_scope}}　作成日: {{created_at}}</p>
+    <p class="meta">作成者: {{creator}}</p>
+    <p class="meta">役割: シグマ — {{sigma_role}} ／ Codex — {{codex_role}} ／ PO — {{po_role}}</p>
   </header>
 
   <section id="actions" class="panel action-panel">
-    <h2>あなたがすること（他の作業を止めるものだけ。なければ「なし」）</h2>
+    <h2>あなたがすること</h2>
+    <!-- 次の作業を止める判断・行動だけを書く。該当がなければ「なし」とする。 -->
     <p>{{blocking_action_or_none}}</p>
   </section>
 
@@ -79,6 +82,7 @@
 
       <article>
         <h3>今回の判断事項</h3>
+        <!-- DoDの合否を求める場合、対象条件の一覧と、合格時に進むことを明記する。 -->
         <p>{{decision_request_or_not_applicable}}</p>
         <dl>
           <dt>何を決めるか</dt><dd>{{decision_to_make}}</dd>
@@ -99,7 +103,7 @@
         <h3>{{criterion_name}}</h3>
         <p><strong>期待状態:</strong> {{expected_state}}</p>
         <p><strong>確認結果:</strong> {{observed_result}}</p>
-      <p><strong>状態（次のいずれか）:</strong> <span class="status">{{満たした_満たしていない_未確認}}</span></p>
+        <p><strong>状態:</strong> <span class="status">{{満たした_満たしていない_未確認}}</span></p>
         <p><strong>確認方法:</strong> {{real_environment_or_mock_and_method}}</p>
         <div><strong>証拠:</strong> {{inline_evidence_summary_and_reasoning}}</div>
         <p>{{inline_screenshot_or_api_response_or_log_or_before_after_comparison_when_applicable}}</p>
@@ -110,7 +114,8 @@
     </section>
 
     <section id="mismatch">
-      <h2>前提と違ったこと（なければ「なし」）</h2>
+      <h2>前提と違ったこと</h2>
+      <!-- 該当がなければ「なし」とする。 -->
       <p>{{title_promise_not_met_or_none_and_separate_dod_design_issue}}</p>
     </section>
 

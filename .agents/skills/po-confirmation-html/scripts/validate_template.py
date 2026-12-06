@@ -10,11 +10,11 @@ from pathlib import Path
 
 
 REQUIRED_SECTIONS = [
-    ("actions", "あなたがすること（他の作業を止めるものだけ。なければ「なし」）"),
+    ("actions", "あなたがすること"),
     ("issue-purpose", "Issue の目的と今回の範囲"),
     ("dod-and-rationale", "DoD とその決め方（目的との対応つき）"),
     ("criterion-results", "条件ごとの結果と証拠（期待状態・確認結果・証拠・3区分）"),
-    ("mismatch", "前提と違ったこと（なければ「なし」）"),
+    ("mismatch", "前提と違ったこと"),
     ("overall-conclusion", "総合結論（Done 可否と理由）"),
     ("timeline", "タイムライン（実際に起きた流れ）"),
 ]
