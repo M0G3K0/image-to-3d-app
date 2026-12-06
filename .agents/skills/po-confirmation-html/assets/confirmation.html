@@ -41,6 +41,7 @@
 </head>
 <body>
   <header>
+    <!-- 地の文は常体または体言止め。です・ます調を使わない。 -->
     <p class="muted">{{report_type}}</p>
     <h1>{{title}}</h1>
     <p class="meta">対象: {{issue_or_scope}}　作成日: {{created_at}}</p>
@@ -84,19 +85,24 @@
 
       <article>
         <h3>今回の判断事項</h3>
-        <!-- DoDの合否を求める場合、直接合否を付けるDoD条件の一覧と、合格時に進むことを明記する。内訳や証拠を合否対象と混同しない。 -->
-        <p>{{decision_request_or_not_applicable}}</p>
+        <!-- DoDの合否を求める場合、直接合否を付けるDoD条件の一覧と、合格時に進むことを明記する。内訳や証拠を合否対象と混同しない。項目名は内容に合わせ、結論と状態を先に置く。CSSの装飾でなくHTMLの構造で情報の場所を示し、地の文だけを続けない。 -->
+        <dl><dt>POに求めること</dt><dd>{{decision_request_or_not_applicable}}</dd></dl>
         <!-- 複数条件で共通する停止条件や合格後の進み方は上で一度だけ説明し、各カードには条件固有の判断・影響を書く。 -->
-        <dl>
-          <dt>何を決めるか</dt><dd>{{decision_to_make}}</dd>
-          <dt>提案と根拠</dt><dd>{{proposal_and_basis}}</dd>
-          <dt>そのまま進めた場合</dt><dd>{{outcome_if_unchanged}}</dd>
-          <dt>変更した場合</dt><dd>{{outcome_if_changed}}</dd>
+        <article class="decision-card">
+        <!-- 以下の項目名と定義リストはひな形の一例。項目名を対象に合わせて改め、必要なら別の構造を選ぶ。知りたい情報の在りかが構造から辿れ、人が読み進めやすい形を優先する。 -->
+          <h4>{{decision_target}}</h4>
+          <dl>
+          <dt>結論案</dt><dd>{{decision_conclusion_or_status}}</dd>
+          <dt>根拠</dt><dd>{{basis_for_the_conclusion}}</dd>
+          <dt>判断対象</dt><dd>{{decision_to_make}}</dd>
+          <dt>そのままの場合</dt><dd>{{outcome_if_unchanged}}</dd>
+          <dt>変更時</dt><dd>{{outcome_if_changed}}</dd>
           <dt>選択肢・未確認事項</dt><dd>{{alternatives_and_important_unknowns}}</dd>
-          <dt>進めた作業・影響</dt><dd>{{work_already_done_and_effects}}</dd>
+          <dt>作業・影響</dt><dd>{{work_already_done_and_effects}}</dd>
           <dt>時期・止まる作業</dt><dd>{{needed_by_and_blocked_work_or_none}}</dd>
           <dt>一次資料</dt><dd><a href="{{decision_source_url}}">{{decision_source_label}}</a></dd>
-        </dl>
+          </dl>
+        </article>
       </article>
     </section>
 
@@ -104,15 +110,18 @@
       <h2>条件ごとの結果と証拠（期待状態・確認結果・証拠・3区分）</h2>
       <article class="result">
         <h3>{{criterion_name}}</h3>
-        <p><strong>期待状態:</strong> {{expected_state}}</p>
-        <p><strong>確認結果:</strong> {{observed_result}}</p>
-        <p><strong>状態:</strong> <span class="status">{{満たした_満たしていない_未確認}}</span></p>
-        <p><strong>確認方法:</strong> {{real_environment_or_mock_and_method}}</p>
-        <div><strong>証拠:</strong> {{inline_evidence_summary_and_reasoning}}</div>
-        <p>{{inline_screenshot_or_api_response_or_log_or_before_after_comparison_when_applicable}}</p>
-        <p><a href="{{primary_evidence_url}}">{{primary_evidence_label}}</a></p>
-        <!-- 今回の照合記録・添付がまだない場合は「なし」とし、元のDoDや要件の記録を代用リンクにしない。 -->
-        <p class="muted"><strong>Issue側の照合記録・添付:</strong> {{issue_record_or_attachment_or_none}}</p>
+        <!-- 項目名と定義リストはひな形の一例。対象に合う語と構造を選び、状態と結論を先頭に置く。 -->
+        <dl>
+          <dt>状態</dt><dd><span class="status">{{満たした_満たしていない_未確認}}</span></dd>
+          <dt>期待状態</dt><dd>{{expected_state}}</dd>
+          <dt>確認結果</dt><dd>{{observed_result}}</dd>
+          <dt>確認方法</dt><dd>{{real_environment_or_mock_and_method}}</dd>
+          <dt>証拠</dt><dd>{{inline_evidence_summary_and_reasoning}}</dd>
+          <dt>画面・応答・ログ・比較</dt><dd>{{inline_screenshot_or_api_response_or_log_or_before_after_comparison_when_applicable}}</dd>
+          <dt>一次資料</dt><dd><a href="{{primary_evidence_url}}">{{primary_evidence_label}}</a></dd>
+          <!-- 今回の照合記録・添付がまだない場合は「なし」とし、元のDoDや要件の記録を代用リンクにしない。 -->
+          <dt>Issue側の照合記録・添付</dt><dd class="muted">{{issue_record_or_attachment_or_none}}</dd>
+        </dl>
       </article>
       <!-- DoDごとに上のarticleを複製する。DoDがない報告では理由とともに「該当なし」とする。 -->
     </section>

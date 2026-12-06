@@ -54,42 +54,117 @@ class SectionHeadingParser(HTMLParser):
             self.heading_text.append(data)
 
 
-class ResultFieldParser(HTMLParser):
-    """Check that result cards do not duplicate their required field labels."""
+class CardStructureParser(HTMLParser):
+    """Check that decision and result cards use a recognizable information structure."""
 
-    REQUIRED_FIELDS = ("確認方法", "証拠", "Issue側の照合記録・添付")
+    MINIMUM_PAIRS = {"decision-card": 2, "result": 2}
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
-        self.result_counts: list[dict[str, int]] = []
-        self.result_card_count = 0
-        self.strong_text: list[str] | None = None
+        self.cards: list[dict[str, int | str | list[str]]] = []
+        self.active_cards: list[int] = []
+        self.current_text: tuple[str, list[str]] | None = None
         self.errors: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag == "article":
             classes = (dict(attrs).get("class") or "").split()
-            if "result" in classes:
-                self.result_counts.append({field: 0 for field in self.REQUIRED_FIELDS})
-                self.result_card_count += 1
-        elif tag == "strong" and self.result_counts:
-            self.strong_text = []
-
-    def handle_data(self, data: str) -> None:
-        if self.strong_text is not None:
-            self.strong_text.append(data)
+            card_type = next((name for name in self.MINIMUM_PAIRS if name in classes), None)
+            if card_type:
+                self.cards.append({
+                    "type": card_type,
+                    "dl": 0,
+                    "dt": 0,
+                    "dd": 0,
+                    "labels": [],
+                    "tables": 0,
+                    "rows": 0,
+                    "headers": 0,
+                    "cells": 0,
+                    "header_labels": [],
+                    "subheadings": [],
+                })
+                self.active_cards.append(len(self.cards) - 1)
+        if self.active_cards:
+            card = self.cards[self.active_cards[-1]]
+            if tag == "dl":
+                card["dl"] = int(card["dl"]) + 1
+            elif tag == "dt":
+                card["dt"] = int(card["dt"]) + 1
+                self.current_text = ("label", [])
+            elif tag == "dd":
+                card["dd"] = int(card["dd"]) + 1
+            elif tag == "table":
+                card["tables"] = int(card["tables"]) + 1
+            elif tag == "tr":
+                card["rows"] = int(card["rows"]) + 1
+            elif tag == "th":
+                card["headers"] = int(card["headers"]) + 1
+                self.current_text = ("header", [])
+            elif tag == "td":
+                card["cells"] = int(card["cells"]) + 1
+            elif tag in {"h4", "h5"}:
+                self.current_text = ("subheading", [])
 
     def handle_endtag(self, tag: str) -> None:
-        if tag == "strong" and self.strong_text is not None:
-            label = normalize("".join(self.strong_text)).rstrip(":：")
-            if label in self.REQUIRED_FIELDS and self.result_counts:
-                self.result_counts[-1][label] += 1
-            self.strong_text = None
-        elif tag == "article" and self.result_counts:
-            counts = self.result_counts.pop()
-            missing_or_repeated = [f"{field}={count}" for field, count in counts.items() if count != 1]
-            if missing_or_repeated:
-                self.errors.append("結果カードの必須欄は各1つ必要です: " + ", ".join(missing_or_repeated))
+        expected_kind = {"dt": "label", "th": "header", "h4": "subheading", "h5": "subheading"}.get(tag)
+        if expected_kind and self.active_cards and self.current_text is not None:
+            card = self.cards[self.active_cards[-1]]
+            kind, text_parts = self.current_text
+            if kind == expected_kind:
+                destination = {
+                    "label": "labels",
+                    "header": "header_labels",
+                    "subheading": "subheadings",
+                }[kind]
+                values = card[destination]
+                assert isinstance(values, list)
+                values.append(normalize("".join(text_parts)))
+                self.current_text = None
+        elif tag == "article" and self.active_cards:
+            index = self.active_cards.pop()
+            card = self.cards[index]
+            card_type = str(card["type"])
+            pair_count = min(int(card["dt"]), int(card["dd"]))
+            labels = card["labels"]
+            assert isinstance(labels, list)
+            required = self.MINIMUM_PAIRS[card_type]
+            if int(card["dl"]):
+                valid_structure = (
+                    card["dt"] == card["dd"]
+                    and pair_count >= required
+                    and all(labels)
+                    and len(labels) == len(set(labels))
+                )
+                detail = f"dl={card['dl']}, dt={card['dt']}, dd={card['dd']}, 最低組数={required}"
+            else:
+                headers = card["header_labels"]
+                subheadings = card["subheadings"]
+                assert isinstance(headers, list) and isinstance(subheadings, list)
+                table_structure = (
+                    int(card["tables"]) > 0
+                    and int(card["rows"]) >= 2
+                    and int(card["headers"]) >= 2
+                    and int(card["cells"]) >= 2
+                    and all(headers)
+                    and len(headers) == len(set(headers))
+                )
+                heading_structure = (
+                    len(subheadings) >= 2
+                    and all(subheadings)
+                    and len(subheadings) == len(set(subheadings))
+                )
+                valid_structure = table_structure or heading_structure
+                detail = (
+                    f"table={card['tables']}, rows={card['rows']}, th={card['headers']}, td={card['cells']}, "
+                    f"見出し項目={len(subheadings)}"
+                )
+            if not valid_structure:
+                self.errors.append(f"{card_type} に情報を辿れる構造がありません ({detail})")
+
+    def handle_data(self, data: str) -> None:
+        if self.current_text is not None:
+            self.current_text[1].append(data)
 
 
 def main() -> int:
@@ -121,17 +196,19 @@ def main() -> int:
             print(f"  #{section_id or '(idなし)'}: {heading}", file=sys.stderr)
         return 1
 
-    fields = ResultFieldParser()
-    fields.feed(source)
-    if fields.result_card_count == 0:
-        fields.errors.append("結果カード（article.result）がありません。")
-    if fields.errors:
-        print("結果カードの項目を確認できません。", file=sys.stderr)
-        for error in fields.errors:
+    cards = CardStructureParser()
+    cards.feed(source)
+    if not any(card["type"] == "decision-card" for card in cards.cards):
+        cards.errors.append("判断カード（article.decision-card）がありません。")
+    if not any(card["type"] == "result" for card in cards.cards):
+        cards.errors.append("結果カード（article.result）がありません。")
+    if cards.errors:
+        print("判断・結果カードの構造を確認できません。", file=sys.stderr)
+        for error in cards.errors:
             print(f"  {error}", file=sys.stderr)
         return 1
 
-    print(f"必須7節の見出し・順序と結果カードの必須欄を確認しました: {args.html_file}")
+    print(f"必須7節の見出し・順序と判断・結果カードの情報構造を確認しました: {args.html_file}")
     return 0
 
 
