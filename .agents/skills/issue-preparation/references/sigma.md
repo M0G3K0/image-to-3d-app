@@ -32,7 +32,7 @@ Projects の読み取りは [Projects の取得手順](project-reading.md) に�
 
 起票または Projects 登録のどちらかが失敗・結果不明の場合は、完了とせず成功済み・未実施・再開に必要な情報を残す。Issue ができたら共通手順の準備を続け、最終的に Issue と Projects を読み戻す。
 
-準備結果は `{"body":"<準備結果>"}` の JSON ファイルを作り、対象番号とファイルパスを置き換えて投稿する。PO 起票の本文は「現在の方針」ブロック以外を編集しない。
+準備結果は `{"body":"<準備結果>"}` の JSON ファイルを作り、対象番号とファイルパスを置き換えて投稿する。PO 起票の本文では、「現在の方針」ブロックと `## 着手順の入力` 節だけを追加・更新し、その他の本文は編集しない。入力節がない場合は本文末尾へ追加し、既存節がある場合は次の `## ` 見出しまでの範囲だけを置き換える。重複や境界の曖昧さを解消できなければ本文を更新せず、更新失敗として報告する。
 
 ```bash
 python3 ~/workspace/custom-connectors/custom.github-projects/bin/gh_projects.py rest POST /repos/M0G3K0/image-to-3d-app/issues/<番号>/comments <ペイロードファイル>

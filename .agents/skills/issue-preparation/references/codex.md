@@ -15,4 +15,4 @@ Projects の読み取りは[Projects の取得手順](project-reading.md)に従�
 
 新しい Issue は Auto-add の登録を確認する。未登録なら GitHub 公式 Projects MCP の書き込み機能で追加する。利用できない場合は未登録のまま止め、シグマへ理由と再開条件を返す。Projects の Status・SP・assign の変更は、各下位スキルで許可された担当と手順に従う。読み取りと更新後の読み戻しには、共通手順の `list_project_items` を使う。
 
-準備記録や本文の「現在の方針」は GitHub の Issue コメント・更新ツールで反映し、毎回 Issue を読み戻す。部分失敗は成功済み・未実施・結果不明を分け、依頼者へ報告する。Issue の assignees と Projects の assign を混同しない。
+準備記録は GitHub の Issue コメントツールで投稿する。「現在の方針」と `## 着手順の入力` は Issue 本文の管理対象として更新し、PO 起票の本文でもこの2節以外は編集しない。更新後は Issue を読み戻し、管理対象以外の本文が変わっていないことを確認する。部分失敗は成功済み・未実施・結果不明を分け、依頼者へ報告する。Issue の assignees と Projects の assign を混同しない。
