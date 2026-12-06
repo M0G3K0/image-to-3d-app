@@ -46,6 +46,11 @@
     <p class="meta">対象: {{issue_or_scope}}　作成日: {{created_at}}</p>
   </header>
 
+  <section id="actions" class="panel action-panel">
+    <h2>あなたがすること（他の作業を止めるものだけ。なければ「なし」）</h2>
+    <p>{{blocking_action_or_none}}</p>
+  </section>
+
   <main>
     <section id="issue-purpose">
       <h2>Issue の目的と今回の範囲</h2>
@@ -114,11 +119,6 @@
       <p><strong>Doneにできるか:</strong> {{yes_or_no}}</p>
       <p><strong>理由:</strong> {{reason_based_on_each_criterion_and_issue_purpose}}</p>
       <p>{{unresolved_conditions_and_follow_up_work_or_none}}</p>
-    </section>
-
-    <section id="actions" class="panel action-panel">
-      <h2>あなたがすること（他の作業を止めるものだけ。なければ「なし」）</h2>
-      <p>{{blocking_action_or_none}}</p>
     </section>
 
     <section id="timeline">
