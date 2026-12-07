@@ -52,8 +52,10 @@
 
   <section id="actions" class="panel action-panel">
     <h2>あなたがすること</h2>
-    <!-- 次の作業を止める判断・行動だけを書く。POにDoD合否を求める場合は、直接合否を付けるDoD条件と合格後に進むことを明記し、内訳や証拠と区別する。該当がなければ「なし」とする。 -->
-    <p>{{blocking_action_or_none}}</p>
+    <!-- POが行わないと次の段階が止まる判断・行動だけを書く。作成側の確認・更新や完了報告・PR状態は本文の該当節へ移す。依頼がなければ「なし」とする。 -->
+    <dl>
+      <dt>POがすること</dt><dd>{{po_action_that_blocks_next_step_or_none}}</dd>
+    </dl>
   </section>
 
   <main>
@@ -117,8 +119,15 @@
           <dt>期待状態</dt><dd>{{expected_state}}</dd>
           <dt>確認結果</dt><dd>{{observed_result}}</dd>
           <dt>確認方法</dt><dd>{{real_environment_or_mock_and_method}}</dd>
-          <dt>証拠</dt><dd>{{inline_evidence_summary_and_reasoning}}</dd>
-          <dt>画面・応答・ログ・比較</dt><dd>{{inline_screenshot_or_api_response_or_log_or_before_after_comparison_when_applicable}}</dd>
+          <dt>証拠の説明</dt><dd>{{what_the_evidence_shows_and_why_it_supports_the_result}}</dd>
+          <dt>HTML内で直接見る証拠</dt>
+          <dd>
+            <!-- 画面で確認する成果物では、描画スクリーンショット等をdata URIまたはHTML内の画像として埋め込む。Before/Afterが判断に役立つ場合は、前後が分かるキャプションを付けて並べる。モック等で画面の成果物がない場合は、figureを置かず、行ったことと結果を文章で記録する。 -->
+            <figure>
+              <img src="{{embedded_image_data_uri}}" alt="{{what_the_image_shows}}">
+              <figcaption>{{caption_with_context_or_before_after_position}}</figcaption>
+            </figure>
+          </dd>
           <dt>一次資料</dt><dd><a href="{{primary_evidence_url}}">{{primary_evidence_label}}</a></dd>
           <!-- 今回の照合記録・添付がまだない場合は「なし」とし、元のDoDや要件の記録を代用リンクにしない。 -->
           <dt>Issue側の照合記録・添付</dt><dd class="muted">{{issue_record_or_attachment_or_none}}</dd>
