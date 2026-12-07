@@ -125,7 +125,7 @@
     <section id="criterion-results">
       <h2>条件ごとの結果と証拠</h2>
       <article class="result">
-        <h3 id="criterion-result-1">{{criterion_name}}</h3>
+        <h3>{{criterion_name}}</h3>
         <dl>
           <dt>状態</dt><dd><span class="status">{{満たした_or_満たしていない_or_未確認}}</span></dd>
           <dt>期待する状態</dt><dd>{{expected_state}}</dd>
@@ -140,7 +140,7 @@
           <dt>Issue側の照合記録・添付</dt><dd class="muted">{{issue_record_or_attachment_or_none}}</dd>
         </dl>
       </article>
-      <!-- DoDごとにarticle.resultを複製する。モック等に画面がない場合は画像欄のfigureを外して文章で記録する。 -->
+      <!-- DoDごとにarticle.resultを複製する。固定idを付けず、必要な参照先がある場合は条件ごとに一意なidを付ける。モック等に画面がない場合は画像欄のfigureを外して文章で記録する。 -->
     </section>
 
     <section id="mismatch">

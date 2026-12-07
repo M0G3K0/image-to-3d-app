@@ -40,6 +40,11 @@ def normalize(value: str) -> str:
 class ReportParser(HTMLParser):
     """Collect only facts the structural checker can verify."""
 
+    VOID_TAGS = {
+        "area", "base", "br", "col", "embed", "hr", "img", "input",
+        "link", "meta", "param", "source", "track", "wbr",
+    }
+
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.section_stack: list[str | None] = []
@@ -51,8 +56,8 @@ class ReportParser(HTMLParser):
         self.internal_links: list[str] = []
         self.image_alts: list[str | None] = []
         self.overview_fields: dict[str, list[str]] = {}
-        self.active_overview: tuple[str, str, list[str]] | None = None
-        self.overview_tag: str | None = None
+        self.active_overview_fields: list[tuple[str, str, int, list[str]]] = []
+        self.element_depth = 0
         self.po_decision_text: list[str] = []
         self.po_decision_tag: str | None = None
         self.action_text: list[str] = []
@@ -61,6 +66,8 @@ class ReportParser(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attributes = dict(attrs)
+        if tag not in self.VOID_TAGS:
+            self.element_depth += 1
         if tag == "body":
             self.body_attrs = attributes
         if "id" in attributes and attributes["id"]:
@@ -70,19 +77,19 @@ class ReportParser(HTMLParser):
         elif tag == "h2":
             self.heading = []
             self.heading_section = self.section_stack[-1] if self.section_stack else None
-        elif tag == "a":
+        field = attributes.get("data-overview-field")
+        if field and "overall-picture" in self.section_stack:
+            field_name = str(field)
+            links = self.overview_fields.setdefault(field_name, [])
+            self.active_overview_fields.append((field_name, tag, self.element_depth, links))
+        if tag == "a":
             href = attributes.get("href") or ""
             if href.startswith("#"):
                 self.internal_links.append(href[1:])
-                if self.active_overview is not None:
-                    self.active_overview[2].append(href[1:])
-        elif tag == "img":
+                for _, _, _, links in self.active_overview_fields:
+                    links.append(href[1:])
+        if tag == "img":
             self.image_alts.append(attributes.get("alt"))
-        if attributes.get("data-overview-field"):
-            field = str(attributes["data-overview-field"])
-            self.overview_fields.setdefault(field, [])
-            self.active_overview = (field, tag, self.overview_fields[field])
-            self.overview_tag = tag
         if attributes.get("id") == "po-done-decision":
             self.po_decision_text = []
             self.po_decision_tag = tag
@@ -91,19 +98,25 @@ class ReportParser(HTMLParser):
             self.action_tag = tag
 
     def handle_endtag(self, tag: str) -> None:
+        # Match a field's own opening element, not an identically named nested
+        # element. This keeps links later in the field from being missed.
+        for index in range(len(self.active_overview_fields) - 1, -1, -1):
+            _, field_tag, field_depth, _ = self.active_overview_fields[index]
+            if field_tag == tag and field_depth == self.element_depth:
+                del self.active_overview_fields[index]
+                break
         if tag == "h2" and self.heading is not None:
             self.section_order.append((self.heading_section, normalize("".join(self.heading))))
             self.heading = None
             self.heading_section = None
-        if self.overview_tag == tag:
-            self.active_overview = None
-            self.overview_tag = None
         if self.po_decision_tag == tag:
             self.po_decision_tag = None
         if self.action_tag == tag:
             self.action_tag = None
         if tag == "section" and self.section_stack:
             self.section_stack.pop()
+        if tag not in self.VOID_TAGS and self.element_depth > 0:
+            self.element_depth -= 1
 
     def handle_data(self, data: str) -> None:
         self.text_parts.append(data)
