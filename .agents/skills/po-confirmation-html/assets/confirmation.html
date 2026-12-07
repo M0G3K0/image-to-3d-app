@@ -8,38 +8,43 @@
     :root {
       color-scheme: light;
       font-family: system-ui, sans-serif;
-      line-height: 1.65;
+      line-height: 1.55;
       color: #17212b;
       background: #f4f6f8;
     }
-    body { max-width: 980px; margin: 0 auto; padding: 2rem 1rem 4rem; }
+    body { max-width: 980px; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
     h1, h2, h3 { line-height: 1.3; }
     h1 { margin-bottom: .35rem; }
-    h2 { margin-top: 2rem; border-bottom: 1px solid #c9d2dc; padding-bottom: .45rem; }
+    h2 { margin-top: 1.4rem; border-bottom: 1px solid #c9d2dc; padding-bottom: .35rem; }
     h3 { margin-top: 0; }
     a { color: #0645ad; }
     .meta, .muted { color: #4b5968; }
-    .panel, article { margin: 1rem 0; padding: 1rem 1.2rem; border: 1px solid #c9d2dc; border-radius: .65rem; background: #fff; }
-    .result { border-left: .4rem solid #315c9b; }
-    .action-panel { border-left: .4rem solid #a34b00; }
+    .panel, article { margin: .8rem 0; padding: .8rem 1rem; border: 1px solid #c9d2dc; border-radius: .55rem; background: #fff; }
+    .result { border-left: .35rem solid #315c9b; }
+    .action-panel { border-left: .35rem solid #a34b00; }
     .status { font-weight: 700; }
     table { width: 100%; border-collapse: collapse; background: #fff; }
-    th, td { border: 1px solid #c9d2dc; padding: .6rem; text-align: left; vertical-align: top; }
+    th, td { border: 1px solid #c9d2dc; padding: .45rem; text-align: left; vertical-align: top; }
     th { background: #e9eef3; }
-    dl { display: grid; grid-template-columns: minmax(9rem, 1fr) 3fr; gap: .4rem 1rem; }
+    .overview-map { font-size: .94rem; line-height: 1.35; }
+    .overview-map th:first-child { width: 8.5rem; }
+    .overview-map td:last-child { width: 8rem; }
+    dl { display: grid; grid-template-columns: minmax(9rem, 1fr) 3fr; gap: .35rem .9rem; }
     dt { font-weight: 700; }
     dd { margin: 0; }
     img { max-width: 100%; height: auto; }
+    figure { margin: .8rem 0; }
+    figcaption { color: #4b5968; }
     time { font-variant-numeric: tabular-nums; }
     @media (max-width: 640px) {
       body { padding: 1rem .75rem 3rem; }
       table { display: block; overflow-x: auto; }
       dl { display: block; }
-      dd { margin: 0 0 .8rem; }
+      dd { margin: 0 0 .7rem; }
     }
   </style>
 </head>
-<body>
+<body data-report-kind="{{completion_milestone_or_decision}}" data-action-needed="{{true_or_false}}" data-standard-viewport="1280x800">
   <header>
     <!-- 地の文は常体または体言止め。です・ます調を使わない。 -->
     <p class="muted">{{report_type}}</p>
@@ -50,20 +55,41 @@
     <p class="meta">今回の依頼者: {{requester}} ／ 受注者: {{recipient}}。下書き担当と完成版の作成者が異なる場合: {{reason_for_different_drafter_and_final_creator_or_not_applicable}}</p>
   </header>
 
-  <section id="actions" class="panel action-panel">
-    <h2>あなたがすること</h2>
-    <!-- POが行わないと次の段階が止まる判断・行動だけを書く。作成側の確認・更新や完了報告・PR状態は本文の該当節へ移す。依頼がなければ「なし」とする。 -->
-    <dl>
-      <dt>POがすること</dt><dd>{{po_action_that_blocks_next_step_or_none}}</dd>
-    </dl>
-  </section>
-
   <main>
+    <section id="overall-conclusion">
+      <h2>総合結論</h2>
+      <!-- 完了確認ではこの行を必ず冒頭に置く。節目報告・判断報告ではこの行を外す。POの未読をDoD状態に混ぜない。 -->
+      <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか — {{yes_or_no}}</p>
+      <p id="report-decision"><strong>結論:</strong> {{completion_or_report_conclusion}}</p>
+      <p><strong>理由:</strong> {{short_reason_from_deliverable_state_and_evidence}}</p>
+      <!-- 完了確認では、標準のDone判断以外にPOがしないと次が止まる行動がある場合だけ、次のdivを残す。標準と異なる依頼がなければ削除する。節目報告では従来どおり残し、不要なら「なし」と書く。 -->
+      <div id="actions" class="panel action-panel">
+        <h3>あなたがすること</h3>
+        <dl><dt>POの行動</dt><dd>{{nonstandard_po_action_or_none}}</dd></dl>
+      </div>
+    </section>
+
+    <section id="overall-picture" data-overview="true" aria-labelledby="overview-heading">
+      <h2 id="overview-heading">成果物の全体像</h2>
+      <!-- 1280×800 CSS px・ブラウザー倍率100%で、この領域だけを一画面に収める。表は既定例。成果物に合う図・表・対応図へ変えてよいが、data-overview-fieldと詳細へのリンクは保つ。 -->
+      <table class="overview-map">
+        <thead><tr><th>全体像の要素</th><th>成果物そのものと関係</th><th>詳しい記録</th></tr></thead>
+        <tbody>
+          <tr data-overview-field="purpose"><th scope="row">目的</th><td>{{purpose_in_shared_terms}}</td><td><a href="#issue-purpose">目的と範囲</a></td></tr>
+          <tr data-overview-field="deliverables"><th scope="row">できあがったもの</th><td>{{deliverables_and_components}}</td><td><a href="#issue-purpose">成果物</a></td></tr>
+          <tr data-overview-field="relationships"><th scope="row">要素のつながり</th><td>{{how_components_work_together}}</td><td><a href="#dod-and-rationale">条件と役割</a></td></tr>
+          <tr data-overview-field="confirmed"><th scope="row">確認済みの状態</th><td>{{confirmed_state_and_scope}}</td><td><a href="#criterion-results">結果</a></td></tr>
+          <tr data-overview-field="evidence"><th scope="row">証拠</th><td>{{most_decisive_evidence_in_embedded_or_text_form}}</td><td><a href="#criterion-results">証拠と一次資料</a></td></tr>
+          <tr data-overview-field="decision"><th scope="row">POの判断</th><td>{{remaining_po_decision_or_none}}</td><td><a href="#report-decision">結論</a></td></tr>
+        </tbody>
+      </table>
+    </section>
+
     <section id="issue-purpose">
       <h2>Issue の目的と今回の範囲</h2>
       <p>{{issue_title_and_purpose_in_context}}</p>
       <p>{{work_scope_and_out_of_scope}}</p>
-      <p><strong>成果物と仕組み:</strong> {{what_was_created_and_how_its_parts_work_together_to_serve_the_purpose}}</p>
+      <p><strong>成果物と構成要素:</strong> {{what_was_created_and_how_its_parts_work_together_to_serve_the_purpose}}</p>
       <p><strong>表示と作業の順序:</strong> {{whether_the_order_is_for_display_or_work}}</p>
       <p><a href="{{issue_url}}">Issueの一次資料</a></p>
     </section>
@@ -72,89 +98,59 @@
       <h2>DoD とその決め方（目的との対応つき）</h2>
       <p>{{how_dod_was_decided_and_why_without_play_by_play}}</p>
       <table>
-        <thead>
-          <tr><th>完了条件</th><th>Issueの目的との対応</th><th>根拠・採用理由</th></tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>{{dod_criterion}}</td>
-            <td>{{purpose_part_checked}}</td>
-            <td>{{decision_basis_and_reason}}</td>
-          </tr>
-        </tbody>
+        <thead><tr><th>完了条件</th><th>Issueの目的との対応</th><th>採用理由</th></tr></thead>
+        <tbody><tr><td>{{dod_criterion}}</td><td>{{purpose_part_checked}}</td><td>{{decision_basis_and_reason}}</td></tr></tbody>
       </table>
-      <!-- DoDごとに直前の行を複製する。複数階層がある場合、直接合否を付ける条件と内訳・証拠の関係を示す。DoDがない報告では理由とともに「該当なし」とする。 -->
-
+      <!-- DoDごとに行を複製する。直接合否を付ける条件と内訳・証拠の関係を示す。 -->
       <article>
         <h3>今回の判断事項</h3>
-        <!-- DoDの合否を求める場合、直接合否を付けるDoD条件の一覧と、合格時に進むことを明記する。内訳や証拠を合否対象と混同しない。項目名は内容に合わせ、結論と状態を先に置く。CSSの装飾でなくHTMLの構造で情報の場所を示し、地の文だけを続けない。 -->
-        <dl><dt>POに求めること</dt><dd>{{decision_request_or_not_applicable}}</dd></dl>
-        <!-- 複数条件で共通する停止条件や合格後の進み方は上で一度だけ説明し、各カードには条件固有の判断・影響を書く。 -->
+        <dl><dt>POが判断すること</dt><dd>{{decision_request_or_not_applicable}}</dd></dl>
         <article class="decision-card">
-        <!-- 以下の項目名と定義リストはひな形の一例。項目名を対象に合わせて改め、必要なら別の構造を選ぶ。知りたい情報の在りかが構造から辿れ、人が読み進めやすい形を優先する。 -->
           <h4>{{decision_target}}</h4>
           <dl>
-          <dt>結論案</dt><dd>{{decision_conclusion_or_status}}</dd>
-          <dt>根拠</dt><dd>{{basis_for_the_conclusion}}</dd>
-          <dt>判断対象</dt><dd>{{decision_to_make}}</dd>
-          <dt>そのままの場合</dt><dd>{{outcome_if_unchanged}}</dd>
-          <dt>変更時</dt><dd>{{outcome_if_changed}}</dd>
-          <dt>選択肢・未確認事項</dt><dd>{{alternatives_and_important_unknowns}}</dd>
-          <dt>作業・影響</dt><dd>{{work_already_done_and_effects}}</dd>
-          <dt>時期・止まる作業</dt><dd>{{needed_by_and_blocked_work_or_none}}</dd>
-          <dt>一次資料</dt><dd><a href="{{decision_source_url}}">{{decision_source_label}}</a></dd>
+            <dt>結論案</dt><dd>{{decision_conclusion_or_status}}</dd>
+            <dt>根拠</dt><dd>{{basis_for_the_conclusion}}</dd>
+            <dt>判断対象</dt><dd>{{decision_to_make}}</dd>
+            <dt>そのままの場合</dt><dd>{{outcome_if_unchanged}}</dd>
+            <dt>変更時</dt><dd>{{outcome_if_changed}}</dd>
+            <dt>選択肢・未確認事項</dt><dd>{{alternatives_and_important_unknowns}}</dd>
+            <dt>作業・影響</dt><dd>{{work_already_done_and_effects}}</dd>
+            <dt>時期・止まる作業</dt><dd>{{needed_by_and_blocked_work_or_none}}</dd>
+            <dt>一次資料</dt><dd><a href="{{decision_source_url}}">{{decision_source_label}}</a></dd>
           </dl>
         </article>
       </article>
     </section>
 
     <section id="criterion-results">
-      <h2>条件ごとの結果と証拠（期待状態・確認結果・証拠・3区分）</h2>
+      <h2>条件ごとの結果と証拠</h2>
       <article class="result">
-        <h3>{{criterion_name}}</h3>
-        <!-- 項目名と定義リストはひな形の一例。対象に合う語と構造を選び、状態と結論を先頭に置く。 -->
+        <h3 id="criterion-result-1">{{criterion_name}}</h3>
         <dl>
-          <!-- 状態は証拠を確認したシグマとCodexが判定する。POの未読・返答待ちを「未確認」の理由にしない。「未確認」は証拠が原理的にまだ存在しない場合だけ。状態の定義はproject-workflow.md「Issueの完了確認」を参照。 -->
-          <dt>状態</dt><dd><span class="status">{{status}}</span></dd>
-          <dt>期待状態</dt><dd>{{expected_state}}</dd>
+          <dt>状態</dt><dd><span class="status">{{満たした_or_満たしていない_or_未確認}}</span></dd>
+          <dt>期待する状態</dt><dd>{{expected_state}}</dd>
           <dt>確認結果</dt><dd>{{observed_result}}</dd>
           <dt>確認方法</dt><dd>{{real_environment_or_mock_and_method}}</dd>
           <dt>証拠の説明</dt><dd>{{what_the_evidence_shows_and_why_it_supports_the_result}}</dd>
-          <dt>HTML内で直接見る証拠</dt>
-          <dd>
-            <!-- 画面で確認する成果物では、描画スクリーンショット等をdata URIまたはHTML内の画像として埋め込む。Before/Afterが判断に役立つ場合は、前後が分かるキャプションを付けて並べる。モック等で画面の成果物がない場合は、figureを置かず、行ったことと結果を文章で記録する。 -->
-            <figure>
-              <img src="{{embedded_image_data_uri}}" alt="{{what_the_image_shows}}">
-              <figcaption>{{caption_with_context_or_before_after_position}}</figcaption>
-            </figure>
+          <dt>HTML内で直接見る証拠</dt><dd>
+            <!-- 画面の成果物がある場合は図を埋め込む。役立つ場合はBefore/Afterを比較する。画面のない確認は記録文で示す。 -->
+            <figure><img src="{{embedded_image_data_uri}}" alt="{{what_the_image_shows}}"><figcaption>{{caption_with_context_or_before_after_position}}</figcaption></figure>
           </dd>
           <dt>一次資料</dt><dd><a href="{{primary_evidence_url}}">{{primary_evidence_label}}</a></dd>
-          <!-- 今回の照合記録・添付がまだない場合は「なし」とし、元のDoDや要件の記録を代用リンクにしない。 -->
           <dt>Issue側の照合記録・添付</dt><dd class="muted">{{issue_record_or_attachment_or_none}}</dd>
         </dl>
       </article>
-      <!-- DoDごとに上のarticleを複製する。DoDがない報告では理由とともに「該当なし」とする。 -->
+      <!-- DoDごとにarticle.resultを複製する。モック等に画面がない場合は画像欄のfigureを外して文章で記録する。 -->
     </section>
 
     <section id="mismatch">
       <h2>前提と違ったこと</h2>
-      <!-- 該当がなければ「なし」とする。 -->
       <p>{{title_promise_not_met_or_none_and_separate_dod_design_issue}}</p>
-    </section>
-
-    <section id="overall-conclusion">
-      <h2>総合結論（Done 可否と理由）</h2>
-      <p><strong>Doneにできるか:</strong> {{yes_or_no}}</p>
-      <p><strong>理由:</strong> {{reason_based_on_each_criterion_and_issue_purpose}}</p>
-      <p>{{unresolved_conditions_and_follow_up_work_or_none}}</p>
     </section>
 
     <section id="timeline">
       <h2>タイムライン（実際に起きた流れ）</h2>
-      <ol>
-        <li><time datetime="{{event_1_datetime}}">{{event_1_time}}</time> — {{confirmed_event_1_oldest}}</li>
-        <li>{{additional_confirmed_events_oldest_to_newest}}</li>
-      </ol>
+      <ol><li><time datetime="{{event_1_datetime}}">{{event_1_time}}</time> — {{confirmed_event_1_oldest}}</li><li>{{additional_confirmed_events_oldest_to_newest}}</li></ol>
       <p><strong>今後の予定:</strong> {{future_steps_separate_from_timeline_or_none}}</p>
     </section>
   </main>
