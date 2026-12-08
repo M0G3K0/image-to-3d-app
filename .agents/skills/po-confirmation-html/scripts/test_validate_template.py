@@ -275,6 +275,19 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
             source = make_report().replace("完了報告を読みやすくする。", sentence)
             self.assert_invalid_with(source, "文体は")
 
+    def test_plain_past_verbs_ending_in_da_are_allowed(self) -> None:
+        for sentence in ["担当者が確認記録を読んだ。", "担当者が画面を泳いだ。"]:
+            source = make_report().replace("完了報告を読みやすくする。", sentence)
+            self.assert_valid(source)
+
+    def test_copula_da_is_still_rejected(self) -> None:
+        source = make_report().replace("完了報告を読みやすくする。", "これは大切な確認だ。")
+        self.assert_invalid_with(source, "文体は")
+
+    def test_official_issue_title_is_not_subject_to_prose_rules(self) -> None:
+        source = make_report().replace("docs: 確認HTMLの形と証拠を直す", "docs: 回帰テストを追加する")
+        self.assert_valid(source)
+
     def test_ai_done_claim_is_rejected(self) -> None:
         self.assert_invalid_with(make_report(ai_done_claim=True), "AIによるDone可否")
 

@@ -34,7 +34,7 @@ BANNED_REFERENCES = re.compile(
     r"上記|前述|上述|前項|前者|後者|先ほど|前の(?:節|項|欄)"
 )
 BANNED_STYLE = re.compile(
-    r"(?:です|ます)(?=[。！？\s]|$)|(?<![たま])だ(?=[。！？\s:]|$|が|けど|けれど|と思う|と考える|といえる|と言える)"
+    r"(?:です|ます)(?=[。！？\s]|$)|(?<![たまんい])だ(?=[。！？\s:]|$|が|けど|けれど|と思う|と考える|といえる|と言える)"
 )
 AI_DONE_CLAIMS = re.compile(r"Codex.{0,12}(?:Doneにできる|Doneにしてよい|完了にできる|完了にしてよい)")
 
@@ -217,7 +217,8 @@ class ReportParser(HTMLParser):
         text = normalize(data)
         if not text:
             return
-        self.visible_text.append(text)
+        if self.current_issue_title is None:
+            self.visible_text.append(text)
         for section in self.section_stack:
             identifier = section["id"]
             if identifier:
