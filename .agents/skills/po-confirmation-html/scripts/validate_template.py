@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the structure and links in a PO-facing completion report."""
+"""Check the structure and required safeguards in a PO-facing HTML report."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import sys
 from collections import Counter
 from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 
 OPENING_SECTIONS = [
@@ -17,15 +18,23 @@ OPENING_SECTIONS = [
     ("work-done", "やったこと"),
     ("completion-evidence", "完了の根拠"),
 ]
-DETAIL_SECTIONS = [
-    ("evidence-details", "証跡"),
-    ("supplemental-info", "補足情報"),
-]
+DETAIL_SECTIONS = [("evidence-details", "証跡"), ("supplemental-info", "補足情報")]
+CANONICAL_GITHUB_HOST = "github.com"
+CANONICAL_GITHUB_OWNER = "M0G3K0"
+CANONICAL_REPOSITORY = "image-to-3d-app"
+MAX_EVIDENCE_ROW_CHARS = 180
+VALID_REQUIREMENT_DISPOSITIONS = {
+    "implemented", "changed", "removed", "out-of-scope", "pending", "not-applicable"
+}
+VALID_PO_FEEDBACK_DECISIONS = {"pending", "accepted_by_po", "rejected_by_po"}
 BANNED_WORDS = re.compile(
     r"など|等|所定の|N個|言い戻し検定|接続モック|文書CI|回帰テスト|地図"
 )
 BANNED_REFERENCES = re.compile(
     r"上記|前述|上述|前項|前者|後者|先ほど|前の(?:節|項|欄)"
+)
+BANNED_STYLE = re.compile(
+    r"(?:です|ます)(?=[。！？\s]|$)|(?<![たま])だ(?=[。！？\s:]|$|が|けど|けれど|と思う|と考える|といえる|と言える)"
 )
 AI_DONE_CLAIMS = re.compile(r"Codex.{0,12}(?:Doneにできる|Doneにしてよい|完了にできる|完了にしてよい)")
 
@@ -34,8 +43,18 @@ def normalize(value: str) -> str:
     return " ".join(value.split())
 
 
+def issue_number_from_github_url(href: str) -> str | None:
+    parsed = urlsplit(href)
+    parts = [unquote(part) for part in parsed.path.split("/") if part]
+    if parsed.hostname != CANONICAL_GITHUB_HOST or len(parts) < 4:
+        return None
+    if parts[:3] != [CANONICAL_GITHUB_OWNER, CANONICAL_REPOSITORY, "issues"]:
+        return None
+    return parts[3] if parts[3].isdigit() else None
+
+
 class ReportParser(HTMLParser):
-    """Collect structure that can be checked without judging the writing."""
+    """Collect report structure and fields without judging prose meaning."""
 
     VOID_TAGS = {
         "area", "base", "br", "col", "embed", "hr", "img", "input",
@@ -46,13 +65,16 @@ class ReportParser(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.body_attrs: dict[str, str | None] = {}
         self.ids: list[str] = []
+        self.id_attrs: dict[str, dict[str, str | None]] = {}
+        self.id_text: dict[str, list[str]] = {}
+        self.id_links: dict[str, list[str]] = {}
+        self.all_links: list[str] = []
         self.internal_links: list[str] = []
         self.image_alts: list[str | None] = []
         self.sections: list[tuple[str | None, str]] = []
         self.section_stack: list[dict[str, str | None]] = []
         self.section_text: dict[str, list[str]] = {}
         self.current_heading: list[str] | None = None
-        self.heading_section_id: str | None = None
         self.h1_parts: list[str] = []
         self.h1_count = 0
         self.h1_active = False
@@ -63,11 +85,16 @@ class ReportParser(HTMLParser):
         self.action_active = False
         self.action_tag: str | None = None
         self.work_item_text: list[list[str]] = []
-        self.current_work_item: list[str] | None = None
+        self.current_work_item: dict[str, object] | None = None
+        self.issue_title_records: list[dict[str, object]] = []
+        self.current_issue_title: dict[str, object] | None = None
+        self.requirement_rows: list[dict[str, object]] = []
+        self.current_requirement: dict[str, object] | None = None
+        self.feedback_rows: list[dict[str, object]] = []
+        self.current_feedback: dict[str, object] | None = None
         self.visible_text: list[str] = []
-        self.issue_title_text: list[str] = []
-        self.issue_title_active = False
-        self.issue_titles: list[str] = []
+        self.element_stack: list[dict[str, str | None]] = []
+        self.skip_text_depth = 0
         self.forbidden_elements: list[str] = []
 
     @property
@@ -76,11 +103,15 @@ class ReportParser(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attributes = dict(attrs)
+        classes = (attributes.get("class") or "").split()
+        identifier = attributes.get("id")
         if tag == "body":
             self.body_attrs = attributes
-        identifier = attributes.get("id")
         if identifier:
-            self.ids.append(str(identifier))
+            self.ids.append(identifier)
+            self.id_attrs[identifier] = attributes
+            self.id_text[identifier] = []
+            self.id_links[identifier] = []
         if tag == "section":
             if not self.section_stack:
                 self.opening_seen_after_title = self.h1_count > 0
@@ -91,28 +122,55 @@ class ReportParser(HTMLParser):
             self.h1_active = True
         elif tag == "h2":
             self.current_heading = []
-            self.heading_section_id = self.current_section_id
         elif tag == "a":
             href = attributes.get("href") or ""
+            self.all_links.append(href)
+            for node in self.element_stack:
+                node_id = node.get("id")
+                if node_id:
+                    self.id_links[node_id].append(href)
             if href.startswith("#"):
                 target = href[1:]
                 self.internal_links.append(target)
                 if self.current_section_id == "completion-evidence":
                     self.evidence_index_links.append(target)
+            if "issue-title" in classes:
+                self.current_issue_title = {
+                    "href": href,
+                    "in_h1": self.h1_active,
+                    "text": [],
+                    "issue_number": attributes.get("data-issue-number"),
+                }
+            if self.current_feedback is not None:
+                self.current_feedback["links"] = int(self.current_feedback["links"]) + 1
         elif tag == "img":
             self.image_alts.append(attributes.get("alt"))
-        elif tag == "details" or tag == "summary":
+        elif tag in {"details", "summary"}:
             self.forbidden_elements.append(tag)
         if identifier == "actions":
             self.action_active = True
             self.action_tag = tag
             self.action_section_ids.append(self.current_section_id)
             self.action_text = []
-        if tag == "li" and self.current_section_id == "work-done":
-            self.current_work_item = []
-        if "issue-title" in (attributes.get("class") or "").split():
-            self.issue_title_active = True
-            self.issue_title_text = []
+        if tag == "li" and "work-item" in classes:
+            self.current_work_item = {"text": []}
+        if tag == "li" and "issue-requirement" in classes:
+            self.current_requirement = {
+                "issue_number": attributes.get("data-issue-number"),
+                "disposition": attributes.get("data-disposition"),
+                "text": [],
+                "section_id": self.current_section_id,
+            }
+        if tag == "li" and "feedback-finding" in classes:
+            self.current_feedback = {
+                "po_decision": attributes.get("data-po-decision"),
+                "text": [],
+                "links": 0,
+            }
+        if tag in {"style", "script"}:
+            self.skip_text_depth += 1
+        if tag not in self.VOID_TAGS:
+            self.element_stack.append({"tag": tag, "id": identifier})
 
     def handle_endtag(self, tag: str) -> None:
         if tag == "h1" and self.h1_active:
@@ -124,36 +182,50 @@ class ReportParser(HTMLParser):
                 if len(self.section_stack) == 1:
                     self.sections.append((self.section_stack[-1]["id"], heading))
             self.current_heading = None
-            self.heading_section_id = None
+        if tag == "a" and self.current_issue_title is not None:
+            self.current_issue_title["text"] = normalize("".join(self.current_issue_title["text"]))
+            self.issue_title_records.append(self.current_issue_title)
+            self.current_issue_title = None
         if tag == "li" and self.current_work_item is not None:
-            self.work_item_text.append(self.current_work_item)
+            parts = self.current_work_item["text"]
+            assert isinstance(parts, list)
+            self.work_item_text.append(parts)
             self.current_work_item = None
-        if tag == "li" and self.issue_title_active:
-            self.issue_titles.append(normalize("".join(self.issue_title_text)))
-            self.issue_title_active = False
+        if tag == "li" and self.current_requirement is not None:
+            self.current_requirement["text"] = normalize("".join(self.current_requirement["text"]))
+            self.requirement_rows.append(self.current_requirement)
+            self.current_requirement = None
+        if tag == "li" and self.current_feedback is not None:
+            self.current_feedback["text"] = normalize("".join(self.current_feedback["text"]))
+            self.feedback_rows.append(self.current_feedback)
+            self.current_feedback = None
         if self.action_tag == tag:
             self.action_active = False
             self.action_tag = None
         if tag == "section" and self.section_stack:
-            section = self.section_stack.pop()
-            identifier = section["id"]
-            if identifier:
-                self.section_text.setdefault(identifier, [])
-        if tag not in self.VOID_TAGS:
-            # HTMLParser does not expose a DOM stack. This counter is only used
-            # to keep malformed markup from crashing the structural checks.
-            pass
+            self.section_stack.pop()
+        if tag in {"style", "script"} and self.skip_text_depth:
+            self.skip_text_depth -= 1
+        for index in range(len(self.element_stack) - 1, -1, -1):
+            if self.element_stack[index]["tag"] == tag:
+                del self.element_stack[index:]
+                break
 
     def handle_data(self, data: str) -> None:
+        if self.skip_text_depth:
+            return
         text = normalize(data)
         if not text:
             return
-        if not self.issue_title_active:
-            self.visible_text.append(text)
+        self.visible_text.append(text)
         for section in self.section_stack:
             identifier = section["id"]
             if identifier:
                 self.section_text.setdefault(identifier, []).append(text)
+        for node in self.element_stack:
+            node_id = node.get("id")
+            if node_id:
+                self.id_text[node_id].append(text)
         if self.h1_active:
             self.h1_parts.append(data)
         if self.current_heading is not None:
@@ -161,13 +233,25 @@ class ReportParser(HTMLParser):
         if self.action_active:
             self.action_text.append(data)
         if self.current_work_item is not None:
-            self.current_work_item.append(data)
-        if self.issue_title_active:
-            self.issue_title_text.append(data)
+            parts = self.current_work_item["text"]
+            assert isinstance(parts, list)
+            parts.append(data)
+        if self.current_issue_title is not None:
+            parts = self.current_issue_title["text"]
+            assert isinstance(parts, list)
+            parts.append(data)
+        if self.current_requirement is not None:
+            parts = self.current_requirement["text"]
+            assert isinstance(parts, list)
+            parts.append(data)
+        if self.current_feedback is not None:
+            parts = self.current_feedback["text"]
+            assert isinstance(parts, list)
+            parts.append(data)
 
 
 class EvidenceCardParser(HTMLParser):
-    """Read each evidence card's heading and its three labelled rows."""
+    """Read each evidence card's heading, labelled rows and visible text length."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -182,7 +266,10 @@ class EvidenceCardParser(HTMLParser):
         if tag == "article" and "evidence-card" in classes:
             if self.current_card is not None:
                 self.errors.append("証跡カードを入れ子にしない")
-            self.current_card = {"heading_id": None, "heading": "", "labels": [], "values": 0, "record_links": 0, "tables": 0}
+            self.current_card = {
+                "heading_id": None, "heading": "", "labels": [], "values": 0,
+                "row_lengths": [], "record_links": 0, "tables": 0,
+            }
         if self.current_card is None:
             return
         if tag == "h3":
@@ -196,8 +283,9 @@ class EvidenceCardParser(HTMLParser):
         elif tag == "table":
             self.current_card["tables"] = int(self.current_card["tables"]) + 1
         elif tag == "a" and self.capture is not None and self.capture[0] == "value":
-            # Only links inside the row labelled 記録 count as primary-source links.
-            if self.current_card.get("labels") and self.current_card["labels"][-1] == "記録":
+            labels = self.current_card["labels"]
+            assert isinstance(labels, list)
+            if labels and labels[-1] == "記録":
                 self.current_card["record_links"] = int(self.current_card["record_links"]) + 1
 
     def handle_endtag(self, tag: str) -> None:
@@ -213,6 +301,10 @@ class EvidenceCardParser(HTMLParser):
                 labels = self.current_card["labels"]
                 assert isinstance(labels, list)
                 labels.append(value)
+            else:
+                lengths = self.current_card["row_lengths"]
+                assert isinstance(lengths, list)
+                lengths.append(len(value))
             self.capture = None
         elif tag == "article":
             card = self.current_card
@@ -226,6 +318,10 @@ class EvidenceCardParser(HTMLParser):
                 self.errors.append("証跡カードの記録行に根拠リンクがない")
             if int(card["tables"]):
                 self.errors.append("証跡カードに長い表を入れない")
+            lengths = card["row_lengths"]
+            assert isinstance(lengths, list)
+            if any(length > MAX_EVIDENCE_ROW_CHARS for length in lengths):
+                self.errors.append(f"証跡カードの行が{MAX_EVIDENCE_ROW_CHARS}字を超えている")
             self.cards.append(card)
             self.current_card = None
 
@@ -261,26 +357,65 @@ def validate_structure(source: str) -> tuple[list[str], list[str]]:
     if report.forbidden_elements:
         errors.append("details・summaryで内容を隠さない")
 
+    for href in report.all_links:
+        parsed = urlsplit(href)
+        if parsed.hostname == CANONICAL_GITHUB_HOST:
+            parts = [unquote(part) for part in parsed.path.split("/") if part]
+            if parts[:2] != [CANONICAL_GITHUB_OWNER, CANONICAL_REPOSITORY]:
+                errors.append(
+                    f"GitHubのリンク先が正しい所有者・リポジトリではない: {href}"
+                )
+
     if kind == "completion":
         expected_sections = OPENING_SECTIONS + DETAIL_SECTIONS
-        actual_first = report.sections[:len(OPENING_SECTIONS)]
-        if actual_first != OPENING_SECTIONS:
+        if report.sections[:len(OPENING_SECTIONS)] != OPENING_SECTIONS:
             errors.append("タイトル直下の4区分が、背景・目的・やったこと・完了の根拠の順ではない")
         if report.sections[len(OPENING_SECTIONS):] != DETAIL_SECTIONS:
             errors.append("証跡と補足情報の区分が不足、重複、または順不同")
+        if report.sections != expected_sections:
+            errors.append("完了確認の区分が必須の6つと一致しない")
         if report.h1_count != 1 or not normalize("".join(report.h1_parts)):
             errors.append("正式タイトルの見出しh1が1つない")
         if not report.opening_seen_after_title:
             errors.append("4つの冒頭区分がタイトルより後にない")
+
+        title_numbers: list[str] = []
+        for title in report.issue_title_records:
+            href = str(title["href"])
+            issue_number = issue_number_from_github_url(href)
+            if not title["in_h1"] or not normalize(str(title["text"])) or not issue_number:
+                errors.append("各Issueの正式タイトルとリンクをh1の中に置く")
+            else:
+                title_numbers.append(issue_number)
+        h1_numbers = re.findall(r"#(\d+)", normalize("".join(report.h1_parts)))
+        if not title_numbers or len(title_numbers) != len(set(title_numbers)) or set(title_numbers) != set(h1_numbers):
+            errors.append("h1内にある正式タイトルとIssue番号が一致しない")
+
         background = normalize("".join(report.section_text.get("background", [])))
         if background.count("。") != 2:
-            errors.append("背景は本質と具体的な課題を2文で書く")
+            errors.append("背景は人が大切にすることと今回の困りごとを2文で書く")
         purpose = normalize("".join(report.section_text.get("purpose", [])))
-        if not purpose or "{{" in purpose or not report.issue_titles or any(not title for title in report.issue_titles):
-            errors.append("目的区分に各Issueの正式タイトルがない")
-        issue_numbers = set(re.findall(r"#\d+", normalize("".join(report.h1_parts))))
-        if not issue_numbers or len(issue_numbers) != len(report.issue_titles):
-            errors.append("正式タイトル見出しのIssue番号とIssueごとの正式タイトル数が合わない")
+        if not purpose or "{{" in purpose:
+            errors.append("目的区分に目的と今回の範囲がない")
+        if "origin-issue" not in ids:
+            errors.append("発端Issueまたは発端がない理由を明記する")
+        else:
+            origin_text = normalize("".join(report.id_text.get("origin-issue", [])))
+            origin_state = report.id_attrs.get("origin-issue", {}).get("data-origin-state")
+            origin_links = report.id_links.get("origin-issue", [])
+            if not origin_text or (origin_state == "linked" and not any(issue_number_from_github_url(link) for link in origin_links)):
+                errors.append("発端Issueをリンクするか、独立依頼であることを明記する")
+            if origin_state not in {"linked", "none"}:
+                errors.append("発端Issue欄にdata-origin-state=linkedまたはnoneが必要")
+        if "pull-request-status" not in ids:
+            errors.append("PRのマージ状態を明記する")
+        else:
+            pr_text = normalize("".join(report.id_text.get("pull-request-status", [])))
+            if not pr_text or not re.search(r"未マージ|マージ済み|PRなし", pr_text):
+                errors.append("PRの状態を未マージ・マージ済み・PRなしのいずれかで示す")
+        if "out-of-scope" not in ids or not normalize("".join(report.id_text.get("out-of-scope", []))):
+            errors.append("今回の対象外を具体的に書く。該当がなければ該当なしと書く")
+
         work_items = [normalize("".join(parts)) for parts in report.work_item_text]
         if not work_items:
             errors.append("やったことの項目がない")
@@ -288,11 +423,34 @@ def validate_structure(source: str) -> tuple[list[str], list[str]]:
             if item.count("。") != 1 or not (20 <= len(item) <= 100):
                 errors.append("やったことは変更ごとに20〜100字の1文で書く")
                 break
-        if any(BANNED_WORDS.search(item) for item in [background, *work_items]):
-            errors.append("冒頭に内輪の言葉または曖昧な省略表現がある")
-        visible = " ".join(report.visible_text)
-        if AI_DONE_CLAIMS.search(visible):
+
+        if "requirement-coverage" not in ids or not report.requirement_rows:
+            errors.append("対象Issueの要件を一件ずつ扱いと理由に結びつける")
+        requirement_numbers: list[str] = []
+        for row in report.requirement_rows:
+            issue_number = row.get("issue_number")
+            disposition = row.get("disposition")
+            row_text = normalize(str(row.get("text", "")))
+            if row.get("section_id") != "work-done":
+                errors.append("対象Issueの要件と扱いを「やったこと」に置く")
+            if not issue_number or disposition not in VALID_REQUIREMENT_DISPOSITIONS or len(row_text) < 30:
+                errors.append("要件ごとにIssue番号・扱い・理由を明記する")
+            elif not re.search(rf"#{re.escape(str(issue_number))}(?!\d)", row_text):
+                errors.append("要件の行に対応するIssue番号がない")
+            else:
+                requirement_numbers.append(str(issue_number))
+        if set(requirement_numbers) != set(title_numbers):
+            errors.append("h1の対象Issueすべてに要件の扱いが記録されていない")
+
+        if BANNED_WORDS.search(" ".join(report.visible_text)):
+            errors.append("内輪の言葉または曖昧な省略表現がある")
+        if BANNED_REFERENCES.search(" ".join(report.visible_text)):
+            errors.append("離れた箇所を指す省略表現がある")
+        if BANNED_STYLE.search(" ".join(report.visible_text)):
+            errors.append("文体は体言止め・動詞の常体・『である』にそろえる")
+        if AI_DONE_CLAIMS.search(" ".join(report.visible_text)):
             errors.append("AIによるDone可否の結論案を載せない")
+
         if report.ids.count("actions") > 1:
             errors.append("行動欄id=actionsが重複している")
         has_action = report.ids.count("actions") == 1
@@ -305,9 +463,25 @@ def validate_structure(source: str) -> tuple[list[str], list[str]]:
         if has_action and "あなたがすること" not in normalize("".join(report.action_text)):
             errors.append("行動欄の見出しがない")
 
-        expected_sections = OPENING_SECTIONS + DETAIL_SECTIONS
-        if report.sections != expected_sections:
-            errors.append("完了確認の区分が必須の6つと一致しない")
+        if "feedback-findings" not in ids:
+            errors.append("初見チェック・レビューの指摘を記録する欄がない")
+        else:
+            feedback_state = report.id_attrs.get("feedback-findings", {}).get("data-findings")
+            feedback_text = normalize("".join(report.id_text.get("feedback-findings", [])))
+            if feedback_state == "none":
+                if "指摘なし" not in feedback_text or report.feedback_rows:
+                    errors.append("指摘がない場合はその事実を明記する")
+            elif feedback_state == "present":
+                if not report.feedback_rows:
+                    errors.append("指摘がある場合は一件ずつ記録する")
+                for finding in report.feedback_rows:
+                    if finding.get("po_decision") not in VALID_PO_FEEDBACK_DECISIONS:
+                        errors.append("指摘の採否をAIが決めず、PO判断待ちかPOの判断済みかを示す")
+                    if not finding.get("text") or int(finding.get("links", 0)) < 1:
+                        errors.append("各指摘に内容と一次資料へのリンクを付ける")
+            else:
+                errors.append("feedback-findingsのdata-findingsはnoneまたはpresent")
+
         if not report.evidence_index_links:
             errors.append("完了の根拠に証跡カードへのリンクがない")
         card_parser = EvidenceCardParser()
@@ -318,11 +492,7 @@ def validate_structure(source: str) -> tuple[list[str], list[str]]:
         errors.extend(card_parser.errors)
 
         full_text = " ".join(report.visible_text)
-        if BANNED_WORDS.search(full_text):
-            errors.append("内輪の言葉または曖昧な省略表現がある")
-        if BANNED_REFERENCES.search(full_text):
-            errors.append("離れた箇所を指す省略表現がある")
-        if "id=\"overall-picture\"" in source or "成果物の全体像" in full_text or "総合結論" in full_text:
+        if 'id="overall-picture"' in source or "成果物の全体像" in full_text or "総合結論" in full_text:
             errors.append("廃止した要約区分が残っている")
     elif kind == "milestone":
         has_action = report.ids.count("actions") == 1
@@ -352,7 +522,9 @@ def main() -> int:
         for warning in warnings:
             print(f"警告: {warning}", file=sys.stderr)
         return 1
-    print(f"4つの冒頭区分、証跡カードの3行、リンク、画像altを確認: {args.html_file}")
+    print(
+        f"冒頭4区分、正式タイトル、要件の扱い、URL、証跡3行（各行{MAX_EVIDENCE_ROW_CHARS}字以内）を確認: {args.html_file}"
+    )
     for warning in warnings:
         print(f"警告: {warning}", file=sys.stderr)
     return 0

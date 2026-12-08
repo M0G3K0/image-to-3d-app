@@ -1,4 +1,4 @@
-"""Regression examples for the PO confirmation HTML structural checker."""
+"""Regression cases for the PO confirmation HTML checker."""
 
 from __future__ import annotations
 
@@ -10,11 +10,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import validate_template  # noqa: E402
 
 
+REPO = "https://github.com/M0G3K0/image-to-3d-app"
+ISSUE_235 = f"{REPO}/issues/235"
+ISSUE_236 = f"{REPO}/issues/236"
+
+
 def make_report(
     *,
     action: bool = False,
     action_flag: bool | None = None,
-    bad_link: bool = False,
+    bad_internal_link: bool = False,
     bad_record_link: bool = False,
     bad_card_rows: bool = False,
     duplicate_id: bool = False,
@@ -22,46 +27,116 @@ def make_report(
     wrong_section_order: bool = False,
     background_sentences: int = 2,
     missing_title: bool = False,
+    title_moved_out_of_h1: bool = False,
     bad_work_item: bool = False,
     missing_card: bool = False,
     hidden_content: bool = False,
     banned_word: bool = False,
+    bad_style: bool = False,
     ai_done_claim: bool = False,
+    bad_owner: bool = False,
+    long_evidence_row: bool = False,
+    missing_origin: bool = False,
+    missing_requirement: bool = False,
+    wrong_requirement_issue: bool = False,
+    missing_pr_status: bool = False,
+    missing_out_of_scope: bool = False,
+    feedback_present: bool = False,
+    feedback_decision: str = "pending",
+    feedback_source_link: bool = True,
 ) -> str:
     flag = action if action_flag is None else action_flag
-    title = "" if missing_title else '<li class="issue-title">Issue #235: 確認HTMLの形と証拠を直す</li>'
-    work = "画面の証拠を本文に置き、根拠をすぐ読める形にした。"
-    if bad_work_item:
-        work = "画面の証拠を置いた。さらに根拠を整理した。"
-    background = "人が結果を少ない手間で判断できることが大切だ。旧版は説明が長く、必要な内容を探しにくかった。"
+    owner = "MOG3KO" if bad_owner else "M0G3K0"
+    repo = f"https://github.com/{owner}/image-to-3d-app"
+    title_url = f"{repo}/issues/235"
+    source_issue_url = f"{repo}/issues/120"
+    record_url = "" if bad_record_link else f'{repo}/issues/235'
+    title = "" if missing_title else (
+        '<a class="issue-title" data-issue-number="235" '
+        f'href="{title_url}">docs: 確認HTMLの形と証拠を直す</a>'
+    )
+    h1 = f'<h1 id="report-title"><span>Issue #235 — </span>{title}</h1>'
+    if title_moved_out_of_h1:
+        h1 = '<h1 id="report-title">Issue #235 完了確認</h1>'
+    background = "人が結果を少ない手間で判断できることが大切である。旧版は説明が長く、必要な内容を探しにくかった。"
     if background_sentences == 1:
-        background = "人が結果を少ない手間で判断できることが大切だ。"
+        background = "人が結果を少ない手間で判断できることが大切である。"
     elif background_sentences == 3:
-        background += "作業が続くほど困りごとが増えた。"
-    link = "#missing" if bad_link else "#evidence-1"
-    record = "記録" if bad_record_link else '<a href="https://github.com/example/repo/issues/235">Issue #235の確認記録</a>'
-    extra_label = '<dt>補足</dt><dd>不要な行</dd>' if bad_card_rows else ""
+        background += "読み返す負担も増えていた。"
+    if bad_style:
+        background = "人が結果を少ない手間で判断できることが大切だ。旧版は説明が長く、必要な内容を探しにくかった。"
+    origin = "" if missing_origin else (
+        f'<p id="origin-issue" data-origin-state="linked">発端Issue: '
+        f'<a href="{source_issue_url}">Issue #120</a></p>'
+    )
+    pr_status = "" if missing_pr_status else '<p id="pull-request-status">PR #255は未マージ。</p>'
+    out_of_scope = "" if missing_out_of_scope else '<p id="out-of-scope">今回の対象外: Issueを閉じる判断。</p>'
+    title_in_purpose = (
+        f'<p><a class="issue-title" href="{title_url}">docs: 確認HTMLの形と証拠を直す</a></p>'
+        if title_moved_out_of_h1 else ""
+    )
+    work_item = "画面の証拠を本文に置き、根拠をすぐ読める形にした。"
+    if bad_work_item:
+        work_item = "画面の証拠を置いた。さらに根拠を整理した。"
+    work_requirement = ""
+    if not missing_requirement:
+        requirement_issue = "236" if wrong_requirement_issue else "235"
+        work_requirement = (
+            '<li class="issue-requirement" data-issue-number="'
+            f'{requirement_issue}" data-disposition="implemented">'
+            'Issue #235の要件: 証拠を見せる。扱いと理由: 画面の証拠をHTMLに載せた。</li>'
+        )
+    link = "#missing" if bad_internal_link else "#evidence-1"
+    result = "通過"
+    if long_evidence_row:
+        result += "あ" * validate_template.MAX_EVIDENCE_ROW_CHARS
     card_id = ' id="same"' if duplicate_id else ""
-    extra_card = "" if missing_card else (
+    record = "記録" if bad_record_link else f'<a href="{record_url}">Issue #235の確認記録</a>'
+    extra_label = '<dt>補足</dt><dd>不要な行</dd>' if bad_card_rows else ""
+    image = '<img src="image.png" alt="検査画面">' if empty_alt else '<img src="image.png" alt="検査画面">'
+    card = "" if missing_card else (
         f'<article class="evidence-card"{card_id}>'
-        f'<h3 id="evidence-1">自動チェックでリンク切れがないか</h3>'
+        f'<h3 id="evidence-1">自動チェックがリンク切れを防ぐか</h3>'
         f'<dl><dt>やり方</dt><dd>検査器を実行した</dd>'
-        f'<dt>結果</dt><dd>通過</dd>'
+        f'<dt>結果</dt><dd>{result}{image}</dd>'
         f'<dt>記録</dt><dd>{record}</dd>{extra_label}</dl></article>'
     )
-    if duplicate_id and extra_card:
-        extra_card = extra_card.replace('<h3 id="evidence-1">', '<span id="same"></span><h3 id="evidence-1">')
+    if duplicate_id and card:
+        card = card.replace('<h3 id="evidence-1">', '<span id="same"></span><h3 id="evidence-1">')
     action_html = (
         '<aside id="actions"><h3>あなたがすること</h3><p>期限までに選択肢を選ぶ</p></aside>'
         if action else ""
     )
+    feedback = '<ul id="feedback-findings" data-findings="none"><li>指摘なし</li></ul>'
+    if feedback_present:
+        href = f' <a href="{ISSUE_235}">Issue #235の指摘</a>' if feedback_source_link else ""
+        feedback = (
+            '<ul id="feedback-findings" data-findings="present">'
+            f'<li class="feedback-finding" data-po-decision="{feedback_decision}">'
+            f'読み手の指摘内容と場所{href}</li></ul>'
+        )
+    evidence_result = "結果"
     sections = [
         ("background", "背景", f"<p>{background}</p>"),
-        ("purpose", "目的", f'<ul id="issue-titles">{title}</ul><p>完了報告を読みやすくする。</p>'),
-        ("work-done", "やったこと", f"<ul><li>{work}</li></ul>"),
+        (
+            "purpose", "目的",
+            f'{origin}<p id="report-purpose">完了報告を読みやすくする。</p>'
+            f'<p id="report-scope">今回の範囲: 画面の証拠を示す。</p>'
+            f'{pr_status}{out_of_scope}{title_in_purpose}',
+        ),
+        (
+            "work-done", "やったこと",
+            f'<ul id="work-items"><li class="work-item">{work_item}</li></ul>'
+            f'<div id="requirement-coverage"><h3>対象Issueの要件と扱い</h3>'
+            f'<ul>{work_requirement}</ul></div>',
+        ),
         ("completion-evidence", "完了の根拠", f'<ul><li><a href="{link}">検査結果を確かめる</a></li></ul>{action_html}'),
-        ("evidence-details", "証跡", extra_card),
-        ("supplemental-info", "補足情報", '<p id="po-done-decision">PO判断: このIssueをDoneにするか</p><p>PRの状態と役割</p>'),
+        ("evidence-details", "証跡", card),
+        (
+            "supplemental-info", "補足情報",
+            '<p id="po-done-decision">PO判断: このIssueをDoneにするか</p>'
+            f'{feedback}<p>依頼者・受注者・作成者・PRの状態。</p>',
+        ),
     ]
     if wrong_section_order:
         sections[0], sections[1] = sections[1], sections[0]
@@ -75,7 +150,7 @@ def make_report(
     return (
         '<!doctype html><html lang="ja"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head>'
         f'<body data-report-kind="completion" data-action-needed="{str(flag).lower()}">'
-        f'<header><h1>Issue #235 完了確認</h1></header><main>{section_html}{hidden}{banned}{claim}</main></body></html>'
+        f'<header>{h1}</header><main>{section_html}{hidden}{banned}{claim}</main></body></html>'
     )
 
 
@@ -95,16 +170,10 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
         self.assert_valid(make_report(action=True))
 
     def test_standard_done_only_report_rejects_action_field(self) -> None:
-        self.assert_invalid_with(
-            make_report(action=True, action_flag=False),
-            "標準のDone判断だけなのに行動欄がある",
-        )
+        self.assert_invalid_with(make_report(action=True, action_flag=False), "標準のDone判断だけ")
 
     def test_special_action_requires_action_field(self) -> None:
-        self.assert_invalid_with(
-            make_report(action=False, action_flag=True),
-            "特別なPOの行動を求める設定だが行動欄がない",
-        )
+        self.assert_invalid_with(make_report(action=False, action_flag=True), "特別なPOの行動")
 
     def test_opening_sections_must_be_in_order(self) -> None:
         self.assert_invalid_with(make_report(wrong_section_order=True), "4区分が")
@@ -113,18 +182,38 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
         self.assert_invalid_with(make_report(background_sentences=1), "背景は")
         self.assert_invalid_with(make_report(background_sentences=3), "背景は")
 
-    def test_official_issue_title_must_be_present(self) -> None:
+    def test_issue_titles_must_be_in_the_h1(self) -> None:
+        self.assert_invalid_with(make_report(title_moved_out_of_h1=True), "正式タイトル")
+
+    def test_missing_formal_issue_title_fails(self) -> None:
         self.assert_invalid_with(make_report(missing_title=True), "正式タイトル")
 
-    def test_every_issue_in_heading_needs_a_formal_title(self) -> None:
-        source = make_report().replace("Issue #235 完了確認", "Issue #235・#236 完了確認")
-        self.assert_invalid_with(source, "正式タイトル見出し")
+    def test_github_owner_typo_with_letter_o_fails(self) -> None:
+        self.assert_invalid_with(make_report(bad_owner=True), "正しい所有者・リポジトリ")
 
     def test_work_items_must_be_one_short_sentence(self) -> None:
         self.assert_invalid_with(make_report(bad_work_item=True), "1文で書く")
 
+    def test_origin_issue_must_be_linked(self) -> None:
+        self.assert_invalid_with(make_report(missing_origin=True), "発端Issue")
+
+    def test_each_target_issue_needs_requirement_rows(self) -> None:
+        self.assert_invalid_with(make_report(missing_requirement=True), "要件を一件ずつ")
+
+    def test_requirement_issue_numbers_must_match_h1_targets(self) -> None:
+        self.assert_invalid_with(make_report(wrong_requirement_issue=True), "要件の行に対応するIssue番号")
+
+    def test_pr_state_is_required(self) -> None:
+        self.assert_invalid_with(make_report(missing_pr_status=True), "PRのマージ状態")
+
+    def test_out_of_scope_is_required(self) -> None:
+        self.assert_invalid_with(make_report(missing_out_of_scope=True), "今回の対象外")
+
     def test_evidence_index_and_cards_must_match(self) -> None:
         self.assert_invalid_with(make_report(missing_card=True), "1対1で対応")
+
+    def test_long_evidence_row_fails(self) -> None:
+        self.assert_invalid_with(make_report(long_evidence_row=True), "行が180字")
 
     def test_multiple_evidence_cards_match_in_order(self) -> None:
         source = make_report()
@@ -136,7 +225,7 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
         second = (
             '<article class="evidence-card"><h3 id="evidence-2">画面の変化が分かるか</h3>'
             '<dl><dt>やり方</dt><dd>変更前後を比べた</dd><dt>結果</dt><dd>差を確認した</dd>'
-            '<dt>記録</dt><dd><a href="https://github.com/example/repo/issues/236">Issue #236の記録</a></dd></dl></article>'
+            f'<dt>記録</dt><dd><a href="{ISSUE_236}">Issue #236の記録</a></dd></dl></article>'
         )
         source = source.replace('</section><section id="supplemental-info">', second + '</section><section id="supplemental-info">')
         self.assert_valid(source)
@@ -150,7 +239,7 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
         self.assert_invalid_with(source, "区分が必須の6つ")
 
     def test_broken_evidence_link_fails(self) -> None:
-        self.assert_invalid_with(make_report(bad_link=True), "参照先がない")
+        self.assert_invalid_with(make_report(bad_internal_link=True), "参照先がない")
 
     def test_evidence_card_has_exact_three_rows(self) -> None:
         self.assert_invalid_with(make_report(bad_card_rows=True), "3行にする")
@@ -162,7 +251,7 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
         self.assert_invalid_with(make_report(duplicate_id=True), "idが重複")
 
     def test_empty_image_alt_fails(self) -> None:
-        source = make_report().replace("</main>", '<img src="x.png" alt=""></main>')
+        source = make_report().replace('alt="検査画面"', 'alt=""')
         self.assert_invalid_with(source, "altがない")
 
     def test_hidden_content_is_rejected(self) -> None:
@@ -171,8 +260,34 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
     def test_vague_words_are_rejected(self) -> None:
         self.assert_invalid_with(make_report(banned_word=True), "曖昧な省略")
 
+    def test_banned_plain_style_is_rejected(self) -> None:
+        self.assert_invalid_with(make_report(bad_style=True), "文体は")
+
+    def test_polite_style_is_rejected(self) -> None:
+        for sentence in ["旧版は読みやすいです。", "旧版は読みやすくなります。"]:
+            source = make_report().replace("完了報告を読みやすくする。", sentence)
+            self.assert_invalid_with(source, "文体は")
+
     def test_ai_done_claim_is_rejected(self) -> None:
         self.assert_invalid_with(make_report(ai_done_claim=True), "AIによるDone可否")
+
+    def test_feedback_finding_pending_for_po_passes(self) -> None:
+        self.assert_valid(make_report(feedback_present=True, feedback_decision="pending"))
+
+    def test_feedback_rejected_by_po_is_recordable(self) -> None:
+        self.assert_valid(make_report(feedback_present=True, feedback_decision="rejected_by_po"))
+
+    def test_ai_cannot_reject_feedback(self) -> None:
+        self.assert_invalid_with(
+            make_report(feedback_present=True, feedback_decision="rejected_by_ai"),
+            "指摘の採否をAIが決めず",
+        )
+
+    def test_feedback_needs_a_source_link(self) -> None:
+        self.assert_invalid_with(
+            make_report(feedback_present=True, feedback_source_link=False),
+            "各指摘に内容と一次資料へのリンク",
+        )
 
     def test_milestone_keeps_action_field(self) -> None:
         source = (
@@ -183,12 +298,17 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
         errors, _ = validate_template.validate_structure(source)
         self.assertEqual([], errors)
 
-    def test_template_has_no_old_summary_and_uses_nonfixed_card_ids(self) -> None:
+    def test_template_has_required_safeguards(self) -> None:
         template = Path(__file__).resolve().parents[1] / "assets" / "confirmation.html"
         source = template.read_text(encoding="utf-8")
         self.assertNotIn('id="overall-picture"', source)
         self.assertNotIn('id="overall-conclusion"', source)
-        self.assertNotRegex(source, r'<article[^>]+id="evidence-')
+        self.assertIn('class="issue-title"', source)
+        self.assertIn('id="origin-issue"', source)
+        self.assertIn('id="requirement-coverage"', source)
+        self.assertIn('id="pull-request-status"', source)
+        self.assertIn('id="out-of-scope"', source)
+        self.assertIn('id="feedback-findings"', source)
         self.assertIn('class="evidence-card"', source)
         self.assertIn('id="supplemental-info"', source)
 

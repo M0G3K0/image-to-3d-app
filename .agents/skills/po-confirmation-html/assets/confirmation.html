@@ -13,16 +13,15 @@
       background: #f4f6f8;
     }
     body { max-width: 980px; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
-    h1, h2, h3 { line-height: 1.3; }
+    h1, h2, h3, h4 { line-height: 1.3; }
     h1 { margin-bottom: .7rem; }
     h2 { margin-top: 1.4rem; border-bottom: 1px solid #c9d2dc; padding-bottom: .35rem; }
-    h3 { margin-top: 0; }
+    h3, h4 { margin-top: .8rem; }
     a { color: #0645ad; }
-    .meta, .muted { color: #4b5968; }
-    .panel, article { margin: .8rem 0; padding: .8rem 1rem; border: 1px solid #c9d2dc; border-radius: .55rem; background: #fff; }
-    .result { border-left: .35rem solid #315c9b; }
+    .muted { color: #4b5968; }
+    article, .panel { margin: .8rem 0; padding: .8rem 1rem; border: 1px solid #c9d2dc; border-radius: .55rem; background: #fff; }
+    .evidence-card { border-left: .35rem solid #315c9b; }
     .action-panel { border-left: .35rem solid #a34b00; }
-    .status { font-weight: 700; }
     dl { display: grid; grid-template-columns: minmax(7rem, 1fr) 3fr; gap: .35rem .9rem; }
     dt { font-weight: 700; }
     dd { margin: 0; }
@@ -39,7 +38,10 @@
 </head>
 <body data-report-kind="{{completion_milestone_or_decision}}" data-action-needed="{{true_or_false}}">
   <header>
-    <h1>{{formal_report_title}}</h1>
+    <h1 id="report-title">
+      <span>Issue #{{issue_number_1}} — </span><a class="issue-title" data-issue-number="{{issue_number_1}}" href="{{canonical_issue_url_1}}">{{issue_1_official_title}}</a>
+      <!-- 対象Issueが複数なら、番号と正式タイトルへのリンクをh1の中に追加する。 -->
+    </h1>
   </header>
 
   <main>
@@ -51,30 +53,38 @@
 
     <section id="purpose">
       <h2>目的</h2>
-      <ul id="issue-titles">
-        <li class="issue-title">{{issue_1_official_title}}</li>
-        <!-- 対象Issueが複数なら正式タイトルごとにliを複製する。 -->
-      </ul>
-      <p>{{what_the_issues_aim_to_change}}</p>
-      <p>{{scope_of_this_work}}</p>
+      <p id="origin-issue" data-origin-state="linked">発端Issue: <a href="{{canonical_origin_issue_url}}">{{origin_issue_title_and_number}}</a></p>
+      <!-- 発端Issueがない場合はdata-origin-state="none"とし、独立した依頼である理由を書く。 -->
+      <p id="report-purpose">目的: {{what_the_issues_aim_to_change}}</p>
+      <p id="report-scope">今回の範囲: {{scope_of_this_work}}</p>
+      <p id="pull-request-status">PRの状態: {{each_relevant_pr_and_merged_or_unmerged_state_or_no_pr}}</p>
+      <p id="out-of-scope">今回の対象外: {{specific_exclusions_or_none}}</p>
     </section>
 
     <section id="work-done">
       <h2>やったこと</h2>
-      <ul>
-        <li>{{one_change_one_sentence_about_how_it_removed_a_problem}}</li>
-        <!-- 変更ごとにliを複製する。DoD外の修正も含め、短い一文で書く。 -->
+      <ul id="work-items">
+        <li class="work-item">{{one_change_one_sentence_about_how_it_removed_a_problem}}</li>
+        <!-- 変更ごとに短い一文を追加する。DoD外の修正も書く。 -->
       </ul>
+      <div id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <p>対象Issueに書かれた要件を一件ずつ記し、実施・変更・廃止・対象外・未完了の扱いと理由を書く。Issue本文と関連コメントを照合し、要件の抜けがないことを人が確かめる。</p>
+        <ul>
+          <li class="issue-requirement" data-issue-number="{{issue_number_1}}" data-disposition="{{implemented_changed_removed_out_of_scope_pending_or_not_applicable}}"><strong>Issue #{{issue_number_1}}の要件:</strong> {{exact_requirement}} <strong>扱いと理由:</strong> {{what_happened_and_why}}</li>
+          <!-- 要件ごとにliを複製する。複数Issueでは各行に対応するIssue番号を書く。 -->
+        </ul>
+      </div>
     </section>
 
     <section id="completion-evidence">
       <h2>完了の根拠</h2>
       <ul>
         <li><a href="#{{evidence_card_1_id}}">{{verified_fact_1_and_what_its_record_shows}}</a></li>
-        <!-- 根拠ごとにliを複製し、同じ番号のカードへリンクする。未実施の確認は具体名で書く。 -->
+        <!-- 根拠ごとにliを複製し、同じ根拠の証跡カードへリンクする。未実施の確認は具体的に書く。 -->
       </ul>
-      <!-- 標準のDone判断以外にPOの行動が要るときだけ、行動欄をこの区分の中に追加する。 -->
-      <!-- 特別な行動をPOに頼む場合だけ、次の行動欄をここへ追加する。
+      <!-- 標準のDone判断以外にPOの行動が要るときだけ行動欄を置く。 -->
+      <!-- 特別な行動をPOに頼む場合だけ、次の行動欄を追加する。
       <aside id="actions" class="panel action-panel">
         <h3>あなたがすること</h3>
         <p>{{one_action_that_only_the_po_can_take}}</p>
@@ -92,18 +102,17 @@
           <dt>結果</dt>
           <dd>
             {{short_verified_result}}
-            <!-- 画面で確かめる証拠がある場合は画像を載せる。Before/Afterが役立つときは並べて比べる。 -->
+            <!-- 各行は表示文字180字以内。画面証拠がある場合は画像を載せ、変更前後の比較が役立つ場合は並べる。 -->
             <figure>
               <img src="{{image_data_uri_or_marker}}" alt="{{what_the_image_shows}}">
               <figcaption>{{image_context_or_before_after_caption}}</figcaption>
             </figure>
           </dd>
           <dt>記録</dt>
-          <dd><a href="{{primary_source_url}}">{{primary_source_title}}</a></dd>
+          <dd><a href="{{canonical_primary_source_url}}">{{primary_source_title}}</a></dd>
         </dl>
       </article>
-      <!-- 根拠ごとにカードを複製する。見出しには確かめたいことを書く。各カードはやり方・結果・記録の3行にする。画面の成果がない確認は画像を外し、結果を文章で書く。 -->
-
+      <!-- 根拠ごとにカードを複製する。画面の成果がない確認ではfigureを外す。各カードは3行、各行180字以内。 -->
     </section>
 
     <section id="supplemental-info">
@@ -111,29 +120,21 @@
       <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
       <dl>
         <dt>依頼者と受注者</dt><dd>{{requester_and_recipient}}</dd>
-        <dt>作成者</dt><dd>{{person_who_created_this_html}}</dd>
+        <dt>HTML作成者</dt><dd>{{person_who_created_this_html}}</dd>
         <dt>役割</dt><dd>{{roles_of_sigma_codex_and_po_for_this_work}}</dd>
         <dt>正本の版</dt><dd>{{commit_hashes_or_fixed_source_versions}}</dd>
         <dt>一次資料</dt><dd>{{links_to_primary_sources}}</dd>
       </dl>
-      <!-- 個別の判断カードが必要な場合だけ、次を補足情報へ追加する。
-      <article class="decision-card">
-        <h3>{{optional_decision_card_heading}}</h3>
-        <dl>
-          <dt>決めること</dt><dd>{{decision_target}}</dd>
-          <dt>そのままの場合</dt><dd>{{outcome_if_unchanged}}</dd>
-          <dt>変える場合</dt><dd>{{outcome_if_changed}}</dd>
-          <dt>根拠</dt><dd>{{evidence_and_reason}}</dd>
-          <dt>記録</dt><dd><a href="{{decision_source_url}}">{{decision_source_title}}</a></dd>
-        </dl>
-      </article>
-      -->
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="{{none_or_present}}">
+        <li class="feedback-finding" data-po-decision="pending">{{finding_text_and_location}} <a href="{{canonical_source_link}}">指摘の記録</a></li>
+        <!-- 指摘がない場合はulをdata-findings="none"にし、「指摘なし」と書く。指摘がある場合は一件ずつ記録し、採否はPO判断待ち・PO採用・PO不採用のいずれかを示す。 -->
+      </ul>
       <h3>実際に起きたこと</h3>
       <ol>
         <li><time datetime="{{event_1_datetime}}">{{event_1_time}}</time> — {{confirmed_event_1}}</li>
         <!-- 実際に確認できた出来事を古い順に追加する。今後の予定はここに混ぜない。 -->
       </ol>
-      <p><strong>未実施:</strong> {{specific_unfinished_check_or_none}}</p>
     </section>
   </main>
 </body>
