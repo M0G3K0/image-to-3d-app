@@ -39,8 +39,9 @@
 <body data-report-kind="{{completion_milestone_or_decision}}" data-action-needed="{{true_or_false}}">
   <header>
     <h1 id="report-title">
-      <span>Issue #{{issue_number_1}} — </span><a class="issue-title" data-issue-number="{{issue_number_1}}" href="{{canonical_issue_url_1}}">{{issue_1_official_title}}</a>
-      <!-- 対象Issueが複数なら、番号と正式タイトルへのリンクをh1の中に追加する。 -->
+      <a class="issue-title" data-issue-number="{{issue_number_1}}" href="{{canonical_issue_url_1}}">{{issue_1_official_title}}</a>
+      <span class="muted issue-number-label">（<a class="issue-number" href="{{canonical_issue_url_1}}">Issue #{{issue_number_1}}</a>）</span>
+      <!-- 複数Issueを扱う場合は、正式タイトルと「Issue #番号」のリンクを交互に追加する。 -->
     </h1>
   </header>
 
@@ -53,44 +54,30 @@
 
     <section id="purpose">
       <h2>目的</h2>
-      <p id="origin-issue" data-origin-state="linked">発端Issue: <a href="{{canonical_origin_issue_url}}">{{origin_issue_title_and_number}}</a></p>
-      <!-- 発端Issueがない場合はdata-origin-state="none"とし、独立した依頼である理由を書く。 -->
-      <p id="report-purpose">目的: {{what_the_issues_aim_to_change}}</p>
-      <p id="report-scope">今回の範囲: {{scope_of_this_work}}</p>
-      <p id="pull-request-status">PRの状態: {{each_relevant_pr_and_merged_or_unmerged_state_or_no_pr}}</p>
-      <p id="out-of-scope">今回の対象外: {{specific_exclusions_or_none}}</p>
+      <p id="origin-issue" data-origin-state="linked">発端の<a href="{{canonical_origin_issue_url}}">Issue #{{origin_issue_number}}</a>を引き継ぎ、{{purpose_and_scope_in_one_or_two_sentences}}。</p>
+      <!-- 発端Issueがない場合はdata-origin-state="none"にし、独立した依頼の理由と目的を書く。PRの状態と対象外は補足情報へ移す。 -->
     </section>
 
     <section id="work-done">
       <h2>やったこと</h2>
       <ul id="work-items">
-        <li class="work-item">{{one_change_one_sentence_about_how_it_removed_a_problem}}</li>
-        <!-- 変更ごとに短い一文を追加する。DoD外の修正も書く。 -->
+        <li class="work-item">{{one_change_in_one_short_plain_sentence}} <a href="#evidence-1">[証跡1]</a></li>
+        <!-- 変更ごとに一文を追加し、末尾に対応する証跡カードへの短いリンクを付ける。 -->
       </ul>
-      <div id="requirement-coverage">
-        <h3>対象Issueの要件と扱い</h3>
-        <p>対象Issueに書かれた要件を一件ずつ記し、実施・変更・廃止・対象外・未完了の扱いと理由を書く。Issue本文と関連コメントを照合し、要件の抜けがないことを人が確かめる。</p>
-        <ul>
-          <li class="issue-requirement" data-issue-number="{{issue_number_1}}" data-disposition="{{implemented_changed_removed_out_of_scope_pending_or_not_applicable}}"><strong>Issue #{{issue_number_1}}の要件:</strong> {{exact_requirement}} <strong>扱いと理由:</strong> {{what_happened_and_why}}</li>
-          <!-- 要件ごとにliを複製する。複数Issueでは各行に対応するIssue番号を書く。 -->
-        </ul>
-      </div>
     </section>
 
     <section id="completion-evidence">
       <h2>完了の根拠</h2>
       <ul>
-        <li><a href="#{{evidence_card_1_id}}">{{verified_fact_1_and_what_its_record_shows}}</a></li>
-        <!-- 根拠ごとにliを複製し、同じ根拠の証跡カードへリンクする。未実施の確認は具体的に書く。 -->
+        <li>{{verified_fact_and_result_in_plain_text}} <a href="#evidence-1">[証跡1]</a></li>
+        <!-- 根拠ごとにliを複製し、本文をリンクにせず文末へ短い証跡リンクを置く。未実施は具体名で書く。 -->
       </ul>
-      <!-- 標準のDone判断以外にPOの行動が要るときだけ行動欄を置く。 -->
-      <!-- 特別な行動をPOに頼む場合だけ、次の行動欄を追加する。
-      <aside id="actions" class="panel action-panel">
-        <h3>あなたがすること</h3>
-        <p>{{one_action_that_only_the_po_can_take}}</p>
-      </aside>
+      <!-- 標準のDone判断以外にPOの行動が要るときだけ、簡潔なpを追加する。
+      <p id="actions">{{one_action_that_only_the_po_can_take}}</p>
       -->
     </section>
+
+    <p id="opening-note">関連PRの状態と今回の対象外は、<a href="#supplemental-info">補足情報</a>に記載。</p>
 
     <section id="evidence-details">
       <h2>証跡</h2>
@@ -112,12 +99,28 @@
           <dd><a href="{{canonical_primary_source_url}}">{{primary_source_title}}</a></dd>
         </dl>
       </article>
-      <!-- 根拠ごとにカードを複製する。画面の成果がない確認ではfigureを外す。各カードは3行、各行180字以内。 -->
+      <!-- 完了の根拠1件につきカードを1枚置く。画面の成果がない確認ではfigureを外す。各カードは3行、各行180字以内。 -->
     </section>
 
     <section id="supplemental-info">
       <h2>補足情報</h2>
       <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul id="related-prs">
+          <li><a href="{{canonical_pr_url}}">PR #{{pr_number}}</a>は{{merged_or_unmerged}}。</li>
+          <!-- 関係するPRごとに項目を追加する。なければ「PRなし」と書く。 -->
+        </ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: {{specific_exclusions_or_no_exclusions}}</p>
+      <div id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <p>対象Issueに書かれた要件を一件ずつ記し、実施・変更・廃止・対象外・未完了の扱いと理由を書く。Issue本文と関連コメントを照合し、要件の抜けがないことを人が確かめる。</p>
+        <ul>
+          <li class="issue-requirement" data-issue-number="{{issue_number_1}}" data-disposition="{{implemented_changed_removed_out_of_scope_pending_or_not_applicable}}"><strong><a href="{{canonical_issue_url_1}}">Issue #{{issue_number_1}}</a>の要件:</strong> {{exact_requirement}} <strong>扱いと理由:</strong> {{what_happened_and_why}}</li>
+          <!-- 要件ごとにliを複製する。複数Issueでは各行に対応するIssueリンクを置く。 -->
+        </ul>
+      </div>
       <dl>
         <dt>依頼者と受注者</dt><dd>{{requester_and_recipient}}</dd>
         <dt>HTML作成者</dt><dd>{{person_who_created_this_html}}</dd>

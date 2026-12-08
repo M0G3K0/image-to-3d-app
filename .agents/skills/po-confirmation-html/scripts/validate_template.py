@@ -23,6 +23,9 @@ CANONICAL_GITHUB_HOST = "github.com"
 CANONICAL_GITHUB_OWNER = "M0G3K0"
 CANONICAL_REPOSITORY = "image-to-3d-app"
 MAX_EVIDENCE_ROW_CHARS = 180
+MAX_OPENING_ITEMS = 7
+MAX_OPENING_CHARS = 1200
+MAX_SHORT_LINK_CHARS = 20
 VALID_REQUIREMENT_DISPOSITIONS = {
     "implemented", "changed", "removed", "out-of-scope", "pending", "not-applicable"
 }
@@ -68,6 +71,7 @@ class ReportParser(HTMLParser):
         self.id_attrs: dict[str, dict[str, str | None]] = {}
         self.id_text: dict[str, list[str]] = {}
         self.id_links: dict[str, list[str]] = {}
+        self.id_section: dict[str, str | None] = {}
         self.all_links: list[str] = []
         self.internal_links: list[str] = []
         self.image_alts: list[str | None] = []
@@ -76,6 +80,7 @@ class ReportParser(HTMLParser):
         self.section_text: dict[str, list[str]] = {}
         self.current_heading: list[str] | None = None
         self.h1_parts: list[str] = []
+        self.h1_anchor_sequence: list[tuple[list[str], str]] = []
         self.h1_count = 0
         self.h1_active = False
         self.opening_seen_after_title = False
@@ -116,6 +121,8 @@ class ReportParser(HTMLParser):
             if not self.section_stack:
                 self.opening_seen_after_title = self.h1_count > 0
             self.section_stack.append({"id": identifier, "heading": None})
+        if identifier:
+            self.id_section[identifier] = self.current_section_id
         if tag == "h1":
             self.h1_count += 1
             self.h1_parts = []
@@ -125,6 +132,8 @@ class ReportParser(HTMLParser):
         elif tag == "a":
             href = attributes.get("href") or ""
             self.all_links.append(href)
+            if self.h1_active:
+                self.h1_anchor_sequence.append((classes, href))
             for node in self.element_stack:
                 node_id = node.get("id")
                 if node_id:
@@ -331,11 +340,220 @@ class EvidenceCardParser(HTMLParser):
             self.capture[1].append(data)
 
 
+class OpeningAuditParser(HTMLParser):
+    """Check that the opening stays short and uses only its four simple sections."""
+
+    INLINE_TAGS = {"a", "b", "em", "i", "span", "strong"}
+    OPENING_TAGS = INLINE_TAGS | {"h2", "li", "p", "section", "ul"}
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.section_stack: list[str | None] = []
+        self.section_tags: dict[str, Counter[str]] = {}
+        self.paragraph_counts: Counter[str] = Counter()
+        self.work_items: list[dict[str, object]] = []
+        self.completion_items: list[dict[str, object]] = []
+        self.current_item: dict[str, object] | None = None
+        self.current_item_kind: str | None = None
+        self.current_anchor: dict[str, object] | None = None
+        self.opening_text: list[str] = []
+        self.h1_text: list[str] = []
+        self.note_text: list[str] = []
+        self.note_count = 0
+        self.note_outside_section = False
+        self.top_level_flow: list[tuple[str, str | None]] = []
+        self.h1_active = False
+        self.note_active = False
+        self.errors: list[str] = []
+
+    @property
+    def current_section_id(self) -> str | None:
+        return self.section_stack[-1] if self.section_stack else None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = dict(attrs)
+        identifier = attributes.get("id")
+        classes = (attributes.get("class") or "").split()
+        if tag == "section":
+            if not self.section_stack:
+                self.top_level_flow.append(("section", identifier))
+            elif self.current_section_id in {item[0] for item in OPENING_SECTIONS}:
+                self.errors.append("冒頭4区分の中に別の区分を入れない")
+            self.section_stack.append(identifier)
+        section_id = self.current_section_id
+        if section_id in {item[0] for item in OPENING_SECTIONS}:
+            self.section_tags.setdefault(section_id, Counter())[tag] += 1
+            is_opening_section_root = tag == "section" and identifier == section_id
+            if not is_opening_section_root and tag not in self.OPENING_TAGS:
+                self.errors.append("冒頭4区分に小見出しや別ブロックを入れない")
+            if tag == "p" and section_id not in {"background", "purpose"}:
+                if not (section_id == "completion-evidence" and identifier == "actions"):
+                    self.errors.append("冒頭の段落は背景・目的か、必要なPO行動だけにする")
+            if tag in {"ul", "li"} and section_id not in {"work-done", "completion-evidence"}:
+                self.errors.append("冒頭の一覧はやったこと・完了の根拠だけに置く")
+            if tag == "p":
+                self.paragraph_counts[section_id] += 1
+        if tag == "h1":
+            self.h1_active = True
+        if identifier == "opening-note":
+            self.note_count += 1
+            self.note_outside_section = not self.section_stack
+            self.note_active = True
+            if not self.section_stack:
+                self.top_level_flow.append(("opening-note", identifier))
+        if tag == "li" and section_id == "work-done" and "work-item" in classes:
+            self.current_item_kind = "work"
+            self.current_item = {"text": [], "plain": [], "links": [], "link_started": False, "text_after_link": False}
+        elif tag == "li" and section_id == "completion-evidence":
+            self.current_item_kind = "completion"
+            self.current_item = {"text": [], "plain": [], "links": [], "link_started": False, "text_after_link": False}
+        elif tag == "a" and self.current_item is not None:
+            self.current_anchor = {"href": attributes.get("href") or "", "text": []}
+            self.current_item["link_started"] = True
+            links = self.current_item["links"]
+            assert isinstance(links, list)
+            links.append(self.current_anchor)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "h1":
+            self.h1_active = False
+        if tag == "a" and self.current_anchor is not None:
+            parts = self.current_anchor["text"]
+            assert isinstance(parts, list)
+            self.current_anchor["text"] = normalize("".join(parts))
+            self.current_anchor = None
+        if tag == "li" and self.current_item is not None:
+            self.current_item["text"] = normalize("".join(self.current_item["text"]))
+            self.current_item["plain"] = normalize("".join(self.current_item["plain"]))
+            if self.current_item_kind == "work":
+                self.work_items.append(self.current_item)
+            else:
+                self.completion_items.append(self.current_item)
+            self.current_item = None
+            self.current_item_kind = None
+        if tag == "p" and self.note_active:
+            self.note_active = False
+        if tag == "section" and self.section_stack:
+            self.section_stack.pop()
+
+    def handle_data(self, data: str) -> None:
+        if not data.strip():
+            return
+        section_id = self.current_section_id
+        if self.h1_active:
+            self.h1_text.append(data)
+            self.opening_text.append(data)
+        if section_id in {item[0] for item in OPENING_SECTIONS}:
+            self.opening_text.append(data)
+        if self.note_active:
+            self.note_text.append(data)
+            self.opening_text.append(data)
+        if self.current_item is not None:
+            text_parts = self.current_item["text"]
+            assert isinstance(text_parts, list)
+            text_parts.append(data)
+            if self.current_anchor is not None:
+                anchor_parts = self.current_anchor["text"]
+                assert isinstance(anchor_parts, list)
+                anchor_parts.append(data)
+            else:
+                plain_parts = self.current_item["plain"]
+                assert isinstance(plain_parts, list)
+                plain_parts.append(data)
+                if self.current_item["link_started"]:
+                    self.current_item["text_after_link"] = True
+
+
+class LinkAuditParser(HTMLParser):
+    """Reject bare issue/PR numbers and long links in visible report text."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.in_body = False
+        self.current_anchor: dict[str, object] | None = None
+        self.anchors: list[dict[str, object]] = []
+        self.unlinked_numbers: list[str] = []
+        self.h1_active = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = dict(attrs)
+        if tag == "body":
+            self.in_body = True
+        elif tag == "h1":
+            self.h1_active = True
+        elif tag == "a":
+            self.current_anchor = {
+                "href": attributes.get("href") or "",
+                "classes": (attributes.get("class") or "").split(),
+                "text": [],
+                "in_h1": self.h1_active,
+            }
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "a" and self.current_anchor is not None:
+            parts = self.current_anchor["text"]
+            assert isinstance(parts, list)
+            self.current_anchor["text"] = normalize("".join(parts))
+            self.anchors.append(self.current_anchor)
+            self.current_anchor = None
+        elif tag == "body":
+            self.in_body = False
+        elif tag == "h1":
+            self.h1_active = False
+
+    def handle_data(self, data: str) -> None:
+        if not self.in_body:
+            return
+        if self.current_anchor is not None:
+            parts = self.current_anchor["text"]
+            assert isinstance(parts, list)
+            parts.append(data)
+        else:
+            self.unlinked_numbers.extend(re.findall(r"#\d+", data))
+
+
+def pull_number_from_github_url(href: str) -> str | None:
+    parsed = urlsplit(href)
+    parts = [unquote(part) for part in parsed.path.split("/") if part]
+    if parsed.hostname != CANONICAL_GITHUB_HOST or len(parts) < 4:
+        return None
+    if parts[:3] != [CANONICAL_GITHUB_OWNER, CANONICAL_REPOSITORY, "pull"]:
+        return None
+    return parts[3] if parts[3].isdigit() else None
+
+
+def validate_evidence_index_item(item: dict[str, object], card_ids: set[str], label: str) -> list[str]:
+    errors: list[str] = []
+    links = item.get("links", [])
+    assert isinstance(links, list)
+    if not item.get("plain"):
+        errors.append(f"{label}は説明を本文で書き、短い証跡リンクを末尾に置く")
+    if len(links) != 1:
+        errors.append(f"{label}は証跡カードへの短いリンクを1つ置く")
+        return errors
+    link = links[0]
+    assert isinstance(link, dict)
+    href = str(link.get("href", ""))
+    text = str(link.get("text", ""))
+    if href not in {f"#{card_id}" for card_id in card_ids}:
+        errors.append(f"{label}のリンク先が証跡カードではない")
+    if not re.fullmatch(r"\[?証跡\d+\]?", text):
+        errors.append(f"{label}のリンク文字は「証跡」と番号だけにする")
+    if item.get("text_after_link"):
+        errors.append(f"{label}の短い証跡リンクを文末に置く")
+    return errors
+
+
 def validate_structure(source: str) -> tuple[list[str], list[str]]:
     report = ReportParser()
     report.feed(source)
+    opening = OpeningAuditParser()
+    opening.feed(source)
+    link_audit = LinkAuditParser()
+    link_audit.feed(source)
     errors: list[str] = []
     warnings: list[str] = []
+    errors.extend(opening.errors)
 
     kind = report.body_attrs.get("data-report-kind")
     action_needed = report.body_attrs.get("data-action-needed")
@@ -367,6 +585,26 @@ def validate_structure(source: str) -> tuple[list[str], list[str]]:
                     f"GitHubのリンク先が正しい所有者・リポジトリではない: {href}"
                 )
 
+    if link_audit.unlinked_numbers:
+        errors.append("Issue番号・PR番号は種類を示す短い言葉とリンクを付ける: " + ", ".join(link_audit.unlinked_numbers))
+    for anchor in link_audit.anchors:
+        anchor_text = str(anchor.get("text", ""))
+        classes = anchor.get("classes", [])
+        assert isinstance(classes, list)
+        if len(anchor_text) > MAX_SHORT_LINK_CHARS and "issue-title" not in classes:
+            errors.append(f"長い文章をリンクにせず、本文の末尾に短いリンクを置く（{MAX_SHORT_LINK_CHARS}字以内）")
+        if "issue-title" in classes:
+            continue
+        for number in re.findall(r"#(\d+)", anchor_text):
+            if re.search(rf"Issue\s+#{re.escape(number)}(?!\d)", anchor_text):
+                if issue_number_from_github_url(str(anchor.get("href", ""))) != number:
+                    errors.append(f"Issue番号の表示とリンク先が一致しない: Issue #{number}")
+            elif re.search(rf"PR\s+#{re.escape(number)}(?!\d)", anchor_text):
+                if pull_number_from_github_url(str(anchor.get("href", ""))) != number:
+                    errors.append(f"PR番号の表示とリンク先が一致しない: PR #{number}")
+            else:
+                errors.append("番号リンクにIssueまたはPRの種類を添える: " + anchor_text)
+
     if kind == "completion":
         expected_sections = OPENING_SECTIONS + DETAIL_SECTIONS
         if report.sections[:len(OPENING_SECTIONS)] != OPENING_SECTIONS:
@@ -388,16 +626,34 @@ def validate_structure(source: str) -> tuple[list[str], list[str]]:
                 errors.append("各Issueの正式タイトルとリンクをh1の中に置く")
             else:
                 title_numbers.append(issue_number)
-        h1_numbers = re.findall(r"#(\d+)", normalize("".join(report.h1_parts)))
-        if not title_numbers or len(title_numbers) != len(set(title_numbers)) or set(title_numbers) != set(h1_numbers):
-            errors.append("h1内にある正式タイトルとIssue番号が一致しない")
+        number_links = [
+            anchor for anchor in link_audit.anchors
+            if "issue-number" in anchor.get("classes", [])
+        ]
+        number_targets = [
+            issue_number_from_github_url(str(anchor.get("href", "")))
+            for anchor in number_links
+        ]
+        if not title_numbers or len(title_numbers) != len(set(title_numbers)) or set(title_numbers) != set(number_targets):
+            errors.append("正式タイトルと末尾に添えたIssue番号リンクが一致しない")
+        if any(not anchor.get("in_h1") for anchor in number_links):
+            errors.append("Issue番号は正式タイトルの末尾にあるh1内でリンクする")
+        expected_h1_classes = [item for _ in title_numbers for item in (["issue-title"], ["issue-number"])]
+        actual_h1_classes = [classes for classes, _ in report.h1_anchor_sequence]
+        if actual_h1_classes != expected_h1_classes:
+            errors.append("h1は正式タイトルを先に置き、Issue番号を末尾に添える")
 
         background = normalize("".join(report.section_text.get("background", [])))
-        if background.count("。") != 2:
+        if len(re.findall(r"[。！？]", background)) != 2:
             errors.append("背景は人が大切にすることと今回の困りごとを2文で書く")
         purpose = normalize("".join(report.section_text.get("purpose", [])))
         if not purpose or "{{" in purpose:
-            errors.append("目的区分に目的と今回の範囲がない")
+            errors.append("目的区分に目的と発端がない")
+        if opening.paragraph_counts.get("purpose", 0) != 1:
+            errors.append("目的は発端への言及を含む1つの簡潔な段落にする")
+        purpose_sentences = len(re.findall(r"[。！？]", purpose))
+        if not 1 <= purpose_sentences <= 2:
+            errors.append("目的は1〜2文に収める")
         if "origin-issue" not in ids:
             errors.append("発端Issueまたは発端がない理由を明記する")
         else:
@@ -409,13 +665,48 @@ def validate_structure(source: str) -> tuple[list[str], list[str]]:
             if origin_state not in {"linked", "none"}:
                 errors.append("発端Issue欄にdata-origin-state=linkedまたはnoneが必要")
         if "pull-request-status" not in ids:
-            errors.append("PRのマージ状態を明記する")
+            errors.append("補足情報にPRのマージ状態を明記する")
         else:
             pr_text = normalize("".join(report.id_text.get("pull-request-status", [])))
+            if report.id_section.get("pull-request-status") != "supplemental-info":
+                errors.append("PR一覧と状態は補足情報に置く")
             if not pr_text or not re.search(r"未マージ|マージ済み|PRなし", pr_text):
                 errors.append("PRの状態を未マージ・マージ済み・PRなしのいずれかで示す")
         if "out-of-scope" not in ids or not normalize("".join(report.id_text.get("out-of-scope", []))):
-            errors.append("今回の対象外を具体的に書く。該当がなければ該当なしと書く")
+            errors.append("補足情報に今回の対象外を具体的に書く")
+        elif report.id_section.get("out-of-scope") != "supplemental-info":
+            errors.append("対象外の説明は補足情報に置く")
+
+        expected_flow = [
+            ("section", section_id) for section_id, _ in OPENING_SECTIONS
+        ] + [
+            ("opening-note", "opening-note"),
+            ("section", "evidence-details"),
+            ("section", "supplemental-info"),
+        ]
+        if opening.top_level_flow != expected_flow:
+            errors.append("冒頭4区分の後に1行注記を置き、証跡と補足情報を続ける")
+        if opening.note_count != 1 or not opening.note_outside_section:
+            errors.append("冒頭4区分の直後に補足情報へ進む1行注記を置く")
+        elif "#supplemental-info" not in report.id_links.get("opening-note", []):
+            errors.append("冒頭の1行注記から補足情報へ移れるようにする")
+        opening_chars = len(normalize("".join(opening.opening_text)))
+        if opening_chars > MAX_OPENING_CHARS:
+            errors.append(f"冒頭4区分と注記は{MAX_OPENING_CHARS}字以内にする（現在{opening_chars}字）")
+        if len(opening.work_items) > MAX_OPENING_ITEMS:
+            errors.append(f"やったことは{MAX_OPENING_ITEMS}項目以内にする")
+        if len(opening.completion_items) > MAX_OPENING_ITEMS:
+            errors.append(f"完了の根拠は{MAX_OPENING_ITEMS}項目以内にする")
+        if opening.section_tags.get("work-done", Counter()).get("ul", 0) != 1:
+            errors.append("やったことは1つの一覧にまとめる")
+        if opening.section_tags.get("completion-evidence", Counter()).get("ul", 0) != 1:
+            errors.append("完了の根拠は1つの一覧にまとめる")
+        if opening.section_tags.get("work-done", Counter()).get("li", 0) != len(opening.work_items):
+            errors.append("やったことの各項目を単純な一覧にする")
+        if opening.section_tags.get("completion-evidence", Counter()).get("li", 0) != len(opening.completion_items):
+            errors.append("完了の根拠の各項目を単純な一覧にする")
+        if opening.paragraph_counts.get("background", 0) != 1:
+            errors.append("背景は一つの2文段落にする")
 
         work_items = [normalize("".join(parts)) for parts in report.work_item_text]
         if not work_items:
@@ -424,16 +715,26 @@ def validate_structure(source: str) -> tuple[list[str], list[str]]:
             if item.count("。") != 1 or not (20 <= len(item) <= 100):
                 errors.append("やったことは変更ごとに20〜100字の1文で書く")
                 break
+        card_parser = EvidenceCardParser()
+        card_parser.feed(source)
+        card_heading_ids = [str(card["heading_id"]) for card in card_parser.cards]
+        card_id_set = set(card_heading_ids)
+        for index_item in opening.work_items:
+            errors.extend(validate_evidence_index_item(index_item, card_id_set, "やったことの各項目"))
+        for index_item in opening.completion_items:
+            errors.extend(validate_evidence_index_item(index_item, card_id_set, "完了の根拠の各項目"))
 
         if "requirement-coverage" not in ids or not report.requirement_rows:
-            errors.append("対象Issueの要件を一件ずつ扱いと理由に結びつける")
+            errors.append("補足情報に対象Issueの要件と扱いを一件ずつ記録する")
+        elif report.id_section.get("requirement-coverage") != "supplemental-info":
+            errors.append("対象Issueの要件一覧は補足情報に置く")
         requirement_numbers: list[str] = []
         for row in report.requirement_rows:
             issue_number = row.get("issue_number")
             disposition = row.get("disposition")
             row_text = normalize(str(row.get("text", "")))
-            if row.get("section_id") != "work-done":
-                errors.append("対象Issueの要件と扱いを「やったこと」に置く")
+            if row.get("section_id") != "supplemental-info":
+                errors.append("対象Issueの要件と扱いを補足情報に置く")
             if not issue_number or disposition not in VALID_REQUIREMENT_DISPOSITIONS or len(row_text) < 30:
                 errors.append("要件ごとにIssue番号・扱い・理由を明記する")
             elif not re.search(rf"#{re.escape(str(issue_number))}(?!\d)", row_text):
@@ -461,8 +762,8 @@ def validate_structure(source: str) -> tuple[list[str], list[str]]:
             errors.append("標準のDone判断だけなのに行動欄がある")
         if has_action and "completion-evidence" not in report.action_section_ids:
             errors.append("行動欄は完了の根拠の中に置く")
-        if has_action and "あなたがすること" not in normalize("".join(report.action_text)):
-            errors.append("行動欄の見出しがない")
+        if has_action and not normalize("".join(report.action_text)):
+            errors.append("POに頼む行動が空欄")
 
         if "feedback-findings" not in ids:
             errors.append("初見チェック・レビューの指摘を記録する欄がない")
@@ -485,9 +786,6 @@ def validate_structure(source: str) -> tuple[list[str], list[str]]:
 
         if not report.evidence_index_links:
             errors.append("完了の根拠に証跡カードへのリンクがない")
-        card_parser = EvidenceCardParser()
-        card_parser.feed(source)
-        card_heading_ids = [card["heading_id"] for card in card_parser.cards]
         if report.evidence_index_links != card_heading_ids:
             errors.append("完了の根拠と証跡カードが1対1で対応していない")
         errors.extend(card_parser.errors)
@@ -527,7 +825,7 @@ def main() -> int:
             print(f"警告: {warning}", file=sys.stderr)
         return 1
     print(
-        f"冒頭4区分、正式タイトル、要件の扱い、URL、証跡3行（各行{MAX_EVIDENCE_ROW_CHARS}字以内）を確認: {args.html_file}"
+        f"冒頭4区分（{MAX_OPENING_CHARS}字以内）、短いリンクと番号、正式タイトル、要件の扱い、URL、証跡3行（各行{MAX_EVIDENCE_ROW_CHARS}字以内）を確認: {args.html_file}"
     )
     for warning in warnings:
         print(f"警告: {warning}", file=sys.stderr)
