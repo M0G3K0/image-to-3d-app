@@ -238,6 +238,13 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
         )
         self.assert_invalid_with(source, "区分が必須の6つ")
 
+    def test_historical_mention_of_retired_section_is_allowed(self) -> None:
+        source = make_report().replace(
+            "Issue #235の要件: 証拠を見せる。",
+            "Issue #235の要件: 旧版の総合結論区分を廃止する。証拠を見せる。",
+        )
+        self.assert_valid(source)
+
     def test_broken_evidence_link_fails(self) -> None:
         self.assert_invalid_with(make_report(bad_internal_link=True), "参照先がない")
 

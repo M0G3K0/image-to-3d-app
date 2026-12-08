@@ -491,8 +491,11 @@ def validate_structure(source: str) -> tuple[list[str], list[str]]:
             errors.append("完了の根拠と証跡カードが1対1で対応していない")
         errors.extend(card_parser.errors)
 
-        full_text = " ".join(report.visible_text)
-        if 'id="overall-picture"' in source or "成果物の全体像" in full_text or "総合結論" in full_text:
+        retired_section_ids = {"overall-picture", "overall-conclusion"}
+        retired_section_headings = {"成果物の全体像", "総合結論"}
+        if retired_section_ids.intersection(report.ids) or any(
+            heading in retired_section_headings for _, heading in report.sections
+        ):
             errors.append("廃止した要約区分が残っている")
     elif kind == "milestone":
         has_action = report.ids.count("actions") == 1
