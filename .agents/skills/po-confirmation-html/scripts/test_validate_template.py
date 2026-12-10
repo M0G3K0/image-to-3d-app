@@ -55,6 +55,10 @@ def make_report(
     title_number_first: bool = False,
     bad_number_link: bool = False,
     missing_work_evidence_link: bool = False,
+    missing_problem_reference: bool = False,
+    missing_work_purpose_reference: bool = False,
+    missing_evidence_work_reference: bool = False,
+    bad_chain_target: bool = False,
 ) -> str:
     flag = action if action_flag is None else action_flag
     owner = "MOG3KO" if bad_owner else "M0G3K0"
@@ -74,21 +78,23 @@ def make_report(
     h1 = f'<h1 id="report-title">{h1_title}</h1>'
     if title_moved_out_of_h1:
         h1 = '<h1 id="report-title">完了確認</h1>'
-    background = "人が結果を少ない手間で判断できることが大切である。旧版は説明が長く、必要な内容を探しにくかった。"
+    background = '人が結果を少ない手間で判断できることが大切である。<span id="problem-1" data-chain-problem="true">旧版は説明が長く、必要な内容を探しにくかった。</span>'
     if background_sentences == 1:
         background = "人が結果を少ない手間で判断できることが大切である。"
     elif background_sentences == 3:
         background += "読み返す負担も増えていた。"
     if bad_style:
-        background = "人が結果を少ない手間で判断できることが大切だ。旧版は説明が長く、必要な内容を探しにくかった。"
+        background = '人が結果を少ない手間で判断できることが大切だ。<span id="problem-1" data-chain-problem="true">旧版は説明が長く、必要な内容を探しにくかった。</span>'
     purpose_tail = "確認を短くする。さらに誤りを見つける。" if purpose_three_sentences else ""
     if opening_over_limit:
         purpose_tail = "あ" * (validate_template.MAX_OPENING_CHARS + 10) + "。"
     if bare_issue_number:
         purpose_tail += "参照先は #777。"
+    problem_refs = "problem-404" if bad_chain_target else ("" if missing_problem_reference else "problem-1")
     origin = "" if missing_origin else (
         f'<p id="origin-issue" data-origin-state="linked">発端の'
-        f'<a href="{source_issue_url}">Issue #120</a>を引き継ぎ、完了報告を読みやすくする。{purpose_tail}</p>'
+        f'<a href="{source_issue_url}">Issue #120</a>を引き継ぎ、'
+        f'<span id="purpose-1" data-chain-purpose="true" data-problem-refs="{problem_refs}">完了報告を読みやすくする。</span>{purpose_tail}</p>'
     )
     pr_status = "" if missing_pr_status else (
         f'<div id="pull-request-status"><h3>関係するPR</h3><ul id="related-prs">'
@@ -149,13 +155,25 @@ def make_report(
             f'<li>検査結果{i}を確かめる <a href="#evidence-1">[証跡1]</a></li>'
             for i in range(validate_template.MAX_OPENING_ITEMS + 1)
         )
-    work_items = f'<li class="work-item">{work_item}</li>'
+    purpose_ref = "purpose-404" if bad_chain_target else ("" if missing_work_purpose_reference else "purpose-1")
+    work_items = f'<li id="work-1" class="work-item" data-purpose-refs="{purpose_ref}">{work_item}</li>'
     if too_many_work_items:
         work_items = "".join(
-            f'<li class="work-item">確認内容を短い文章で記録した。 <a href="#evidence-1">[証跡1]</a></li>'
-            for _ in range(validate_template.MAX_OPENING_ITEMS + 1)
+            f'<li id="work-{index}" class="work-item" data-purpose-refs="purpose-1">確認内容を短い文章で記録した。 <a href="#evidence-1">[証跡1]</a></li>'
+            for index in range(1, validate_template.MAX_OPENING_ITEMS + 2)
         )
     work_done_html = f'<ul id="work-items">{work_items}</ul>'
+    evidence_work_ref = "work-404" if bad_chain_target else ("" if missing_evidence_work_reference else "work-1")
+    evidence_index = evidence_index.replace(
+        '<li>検査結果を確かめる',
+        f'<li id="completion-1" class="completion-item" data-work-refs="{evidence_work_ref}">検査結果を確かめる',
+        1,
+    )
+    if too_many_evidence_items:
+        evidence_index = "".join(
+            f'<li id="completion-{index}" class="completion-item" data-work-refs="work-1">検査結果{index}を確かめる <a href="#evidence-1">[証跡1]</a></li>'
+            for index in range(1, validate_template.MAX_OPENING_ITEMS + 2)
+        )
     if nested_opening_block:
         work_done_html = work_done_html.replace("</section>", "") + "<div>別ブロック</div>"
     sections = [
@@ -261,9 +279,9 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
     def test_multiple_evidence_cards_match_in_order(self) -> None:
         source = make_report()
         source = source.replace(
-            '<li>検査結果を確かめる <a href="#evidence-1">[証跡1]</a></li>',
-            '<li>検査結果を確かめる <a href="#evidence-1">[証跡1]</a></li>'
-            '<li>画面の変化を確かめる <a href="#evidence-2">[証跡2]</a></li>',
+            '<li id="completion-1" class="completion-item" data-work-refs="work-1">検査結果を確かめる <a href="#evidence-1">[証跡1]</a></li>',
+            '<li id="completion-1" class="completion-item" data-work-refs="work-1">検査結果を確かめる <a href="#evidence-1">[証跡1]</a></li>'
+            '<li id="completion-2" class="completion-item" data-work-refs="work-1">画面の変化を確かめる <a href="#evidence-2">[証跡2]</a></li>',
         )
         second = (
             '<article class="evidence-card"><h3 id="evidence-2">画面の変化が分かるか</h3>'
@@ -275,6 +293,18 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
 
     def test_work_item_must_link_to_evidence(self) -> None:
         self.assert_invalid_with(make_report(missing_work_evidence_link=True), "やったことの各項目")
+
+    def test_background_problem_must_connect_to_purpose(self) -> None:
+        self.assert_invalid_with(make_report(missing_problem_reference=True), "各目的から背景の具体的な困りごと")
+
+    def test_work_item_must_connect_to_purpose(self) -> None:
+        self.assert_invalid_with(make_report(missing_work_purpose_reference=True), "やったことの各項目から目的への参照")
+
+    def test_completion_evidence_must_connect_to_work_item(self) -> None:
+        self.assert_invalid_with(make_report(missing_evidence_work_reference=True), "完了の根拠の各項目から")
+
+    def test_chain_reference_must_point_to_an_existing_node(self) -> None:
+        self.assert_invalid_with(make_report(bad_chain_target=True), "参照を正しく置く")
 
     def test_long_prose_link_fails(self) -> None:
         self.assert_invalid_with(make_report(long_link=True), "長い文章をリンクにせず")
@@ -408,6 +438,10 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
         self.assertIn('id="opening-note"', source)
         self.assertIn('href="#evidence-1">[証跡1]</a>', source)
         self.assertIn('id="origin-issue"', source)
+        self.assertIn('data-chain-problem="true"', source)
+        self.assertIn('data-chain-purpose="true"', source)
+        self.assertIn('data-purpose-refs="purpose-1"', source)
+        self.assertIn('data-work-refs="work-1"', source)
         self.assertIn('id="requirement-coverage"', source)
         self.assertIn('id="pull-request-status"', source)
         self.assertIn('id="out-of-scope"', source)

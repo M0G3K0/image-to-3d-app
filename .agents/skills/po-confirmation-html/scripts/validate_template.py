@@ -403,10 +403,19 @@ class OpeningAuditParser(HTMLParser):
                 self.top_level_flow.append(("opening-note", identifier))
         if tag == "li" and section_id == "work-done" and "work-item" in classes:
             self.current_item_kind = "work"
-            self.current_item = {"text": [], "plain": [], "links": [], "link_started": False, "text_after_link": False}
+            self.current_item = {
+                "text": [], "plain": [], "links": [], "link_started": False,
+                "text_after_link": False, "id": identifier,
+                "purpose_refs": attributes.get("data-purpose-refs"),
+            }
         elif tag == "li" and section_id == "completion-evidence":
             self.current_item_kind = "completion"
-            self.current_item = {"text": [], "plain": [], "links": [], "link_started": False, "text_after_link": False}
+            self.current_item = {
+                "text": [], "plain": [], "links": [], "link_started": False,
+                "text_after_link": False, "id": identifier,
+                "work_refs": attributes.get("data-work-refs"),
+                "classes": classes,
+            }
         elif tag == "a" and self.current_item is not None:
             self.current_anchor = {"href": attributes.get("href") or "", "text": []}
             self.current_item["link_started"] = True
@@ -541,6 +550,79 @@ def validate_evidence_index_item(item: dict[str, object], card_ids: set[str], la
         errors.append(f"{label}のリンク文字は「証跡」と番号だけにする")
     if item.get("text_after_link"):
         errors.append(f"{label}の短い証跡リンクを文末に置く")
+    return errors
+
+
+def validate_causal_chain(report: ReportParser, opening: OpeningAuditParser) -> list[str]:
+    """Check recorded links from background problems through purpose, work, and evidence."""
+    errors: list[str] = []
+    problem_nodes = {
+        identifier: attrs
+        for identifier, attrs in report.id_attrs.items()
+        if attrs.get("data-chain-problem") == "true"
+    }
+    purpose_nodes = {
+        identifier: attrs
+        for identifier, attrs in report.id_attrs.items()
+        if attrs.get("data-chain-purpose") == "true"
+    }
+    work_nodes = {
+        str(item.get("id")): item for item in opening.work_items if item.get("id")
+    }
+    completion_nodes = {
+        str(item.get("id")): item for item in opening.completion_items if item.get("id")
+    }
+
+    if not problem_nodes or not purpose_nodes or not work_nodes or not completion_nodes:
+        errors.append("背景→目的→やったこと→根拠をつなぐ参照情報が不足している")
+
+    for identifier in problem_nodes:
+        if report.id_section.get(identifier) != "background" or not normalize("".join(report.id_text.get(identifier, []))):
+            errors.append("具体的な困りごとの参照要素は背景区分内に置く")
+
+    purpose_to_problems: dict[str, list[str]] = {}
+    for identifier, attrs in purpose_nodes.items():
+        if report.id_section.get(identifier) != "purpose" or not normalize("".join(report.id_text.get(identifier, []))):
+            errors.append("目的の参照要素は目的区分内に置く")
+        refs = (attrs.get("data-problem-refs") or "").split()
+        if not refs or any(ref not in problem_nodes for ref in refs):
+            errors.append("各目的から背景の具体的な困りごとへの参照を正しく置く")
+        purpose_to_problems[identifier] = refs
+    covered_problems = {ref for refs in purpose_to_problems.values() for ref in refs}
+    if set(problem_nodes) - covered_problems:
+        errors.append("背景の具体的な困りごとが目的に結びついていない")
+
+    work_to_purposes: dict[str, list[str]] = {}
+    for identifier, item in work_nodes.items():
+        if report.id_section.get(identifier) != "work-done":
+            errors.append("目的を実施する項目はやったこと区分内に置く")
+        refs = str(item.get("purpose_refs") or "").split()
+        if not refs or any(ref not in purpose_nodes for ref in refs):
+            errors.append("やったことの各項目から目的への参照を正しく置く")
+        work_to_purposes[identifier] = refs
+    covered_purposes = {ref for refs in work_to_purposes.values() for ref in refs}
+    if set(purpose_nodes) - covered_purposes:
+        errors.append("目的がやったことの項目に結びついていない")
+
+    evidence_to_work: dict[str, list[str]] = {}
+    for identifier, item in completion_nodes.items():
+        if report.id_section.get(identifier) != "completion-evidence":
+            errors.append("完了の根拠の各項目を完了の根拠区分内に置く")
+        classes = item.get("classes", [])
+        if not isinstance(classes, list) or "completion-item" not in classes:
+            errors.append("完了の根拠の各項目にcompletion-itemを付ける")
+        refs = str(item.get("work_refs") or "").split()
+        if not refs or any(ref not in work_nodes for ref in refs):
+            errors.append("完了の根拠の各項目から、確かめた作業への参照を正しく置く")
+        evidence_to_work[identifier] = refs
+    covered_work = {ref for refs in evidence_to_work.values() for ref in refs}
+    if set(work_nodes) - covered_work:
+        errors.append("やったことの項目が完了の根拠に結びついていない")
+
+    if len(work_nodes) != len(opening.work_items):
+        errors.append("やったことの各項目に一意のidを付ける")
+    if len(completion_nodes) != len(opening.completion_items):
+        errors.append("完了の根拠の各項目に一意のidを付ける")
     return errors
 
 
@@ -719,6 +801,7 @@ def validate_structure(source: str) -> tuple[list[str], list[str]]:
         card_parser.feed(source)
         card_heading_ids = [str(card["heading_id"]) for card in card_parser.cards]
         card_id_set = set(card_heading_ids)
+        errors.extend(validate_causal_chain(report, opening))
         for index_item in opening.work_items:
             errors.extend(validate_evidence_index_item(index_item, card_id_set, "やったことの各項目"))
         for index_item in opening.completion_items:
@@ -825,7 +908,7 @@ def main() -> int:
             print(f"警告: {warning}", file=sys.stderr)
         return 1
     print(
-        f"冒頭4区分（{MAX_OPENING_CHARS}字以内）、短いリンクと番号、正式タイトル、要件の扱い、URL、証跡3行（各行{MAX_EVIDENCE_ROW_CHARS}字以内）を確認: {args.html_file}"
+        f"冒頭4区分（{MAX_OPENING_CHARS}字以内）のつながり、短いリンクと番号、正式タイトル、要件の扱い、URL、証跡3行（各行{MAX_EVIDENCE_ROW_CHARS}字以内）を確認: {args.html_file}"
     )
     for warning in warnings:
         print(f"警告: {warning}", file=sys.stderr)

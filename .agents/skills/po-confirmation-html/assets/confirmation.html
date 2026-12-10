@@ -48,29 +48,29 @@
   <main>
     <section id="background">
       <h2>背景</h2>
-      <!-- 1文目は人が大切にすること、2文目は今回の具体的な困りごと。 -->
-      <p>{{human_goal_sentence}}{{specific_bottleneck_sentence}}</p>
+      <!-- 1文目は人が大切にすること、2文目は今回の具体的な困りごと。困りごとを複数に分ける場合は問題ごとにspanを置き、一意のidを付ける。 -->
+      <p>{{human_goal_sentence}}<span id="problem-1" data-chain-problem="true">{{specific_bottleneck_sentence}}</span></p>
     </section>
 
     <section id="purpose">
       <h2>目的</h2>
-      <p id="origin-issue" data-origin-state="linked">発端の<a href="{{canonical_origin_issue_url}}">Issue #{{origin_issue_number}}</a>を引き継ぎ、{{purpose_and_scope_in_one_or_two_sentences}}。</p>
-      <!-- 発端Issueがない場合はdata-origin-state="none"にし、独立した依頼の理由と目的を書く。PRの状態と対象外は補足情報へ移す。 -->
+      <p id="origin-issue" data-origin-state="linked">発端の<a href="{{canonical_origin_issue_url}}">Issue #{{origin_issue_number}}</a>を引き継ぎ、<span id="purpose-1" data-chain-purpose="true" data-problem-refs="problem-1">{{purpose_and_scope_answering_the_background_problem}}。</span></p>
+      <!-- 発端Issueがない場合はdata-origin-state="none"にし、独立した依頼の理由と目的を書く。目的の参照属性は解く困りごとのidをすべて記す。PRの状態と対象外は補足情報へ移す。 -->
     </section>
 
     <section id="work-done">
       <h2>やったこと</h2>
       <ul id="work-items">
-        <li class="work-item">{{one_change_in_one_short_plain_sentence}} <a href="#evidence-1">[証跡1]</a></li>
-        <!-- 変更ごとに一文を追加し、末尾に対応する証跡カードへの短いリンクを付ける。 -->
+        <li id="work-1" class="work-item" data-purpose-refs="purpose-1">{{one_change_in_one_short_plain_sentence}} <a href="#evidence-1">[証跡1]</a></li>
+        <!-- 変更ごとに一意のidを付け、実現する目的のidをdata-purpose-refsへ記す。末尾に対応する証跡カードへの短いリンクを付ける。 -->
       </ul>
     </section>
 
     <section id="completion-evidence">
       <h2>完了の根拠</h2>
       <ul>
-        <li>{{verified_fact_and_result_in_plain_text}} <a href="#evidence-1">[証跡1]</a></li>
-        <!-- 根拠ごとにliを複製し、本文をリンクにせず文末へ短い証跡リンクを置く。未実施は具体名で書く。 -->
+        <li id="completion-1" class="completion-item" data-work-refs="work-1">{{verified_fact_and_result_in_plain_text}} <a href="#evidence-1">[証跡1]</a></li>
+        <!-- 根拠ごとに一意のidを付け、確かめたwork-itemのidをdata-work-refsへ記す。本文をリンクにせず文末へ短い証跡リンクを置く。未実施は具体名で書く。 -->
       </ul>
       <!-- 標準のDone判断以外にPOの行動が要るときだけ、簡潔なpを追加する。
       <p id="actions">{{one_action_that_only_the_po_can_take}}</p>
