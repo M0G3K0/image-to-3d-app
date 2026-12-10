@@ -13,3 +13,6 @@
 **/.venv/
 **/__pycache__/
 *.py[cod]
+
+# Locally installed Impeccable skill
+.agents/skills/impeccable/
