@@ -61,6 +61,7 @@ def make_report(
     bad_chain_target: bool = False,
     multiple_problems: bool = False,
     orphaned_problem: bool = False,
+    mismatched_card_work_reference: bool = False,
 ) -> str:
     flag = action if action_flag is None else action_flag
     owner = "MOG3KO" if bad_owner else "M0G3K0"
@@ -129,15 +130,22 @@ def make_report(
     record = "記録" if bad_record_link else f'<a href="{record_url}">Issue #235の確認記録</a>'
     extra_label = '<dt>補足</dt><dd>不要な行</dd>' if bad_card_rows else ""
     image = '<img src="image.png" alt="検査画面">' if empty_alt else '<img src="image.png" alt="検査画面">'
+    first_card_work_refs = "work-2" if mismatched_card_work_reference else "work-1"
     card = "" if missing_card else (
         f'<article class="evidence-card"{card_id}>'
-        f'<h3 id="evidence-1">自動チェックがリンク切れを防ぐか</h3>'
+        f'<h3 id="evidence-1" data-work-refs="{first_card_work_refs}">自動チェックがリンク切れを防ぐか</h3>'
         f'<dl><dt>やり方</dt><dd>検査器を実行した</dd>'
         f'<dt>結果</dt><dd>{result}{image}</dd>'
         f'<dt>記録</dt><dd>{record}</dd>{extra_label}</dl></article>'
     )
+    if mismatched_card_work_reference:
+        card += (
+            '<article class="evidence-card"><h3 id="evidence-2" data-work-refs="work-2">別の記録が正しく読めるか</h3>'
+            f'<dl><dt>やり方</dt><dd>補足を確認した</dd><dt>結果</dt><dd>表示を確認した</dd>'
+            f'<dt>記録</dt><dd><a href="{ISSUE_236}">Issue #236の記録</a></dd></dl></article>'
+        )
     if duplicate_id and card:
-        card = card.replace('<h3 id="evidence-1">', '<span id="same"></span><h3 id="evidence-1">')
+        card = card.replace('<h3 id="evidence-1"', '<span id="same"></span><h3 id="evidence-1"', 1)
     action_html = (
         '<p id="actions">期限までに選択肢を選ぶ</p>'
         if action else ""
@@ -161,6 +169,8 @@ def make_report(
         )
     purpose_ref = "purpose-404" if bad_chain_target else ("" if missing_work_purpose_reference else "purpose-1")
     work_items = f'<li id="work-1" class="work-item" data-purpose-refs="{purpose_ref}">{work_item}</li>'
+    if mismatched_card_work_reference:
+        work_items += '<li id="work-2" class="work-item" data-purpose-refs="purpose-1">補足の説明を追加して、必要な内容を明確にした。 <a href="#evidence-2">[証跡2]</a></li>'
     if too_many_work_items:
         work_items = "".join(
             f'<li id="work-{index}" class="work-item" data-purpose-refs="purpose-1">確認内容を短い文章で記録した。 <a href="#evidence-1">[証跡1]</a></li>'
@@ -173,6 +183,8 @@ def make_report(
         f'<li id="completion-1" class="completion-item" data-work-refs="{evidence_work_ref}">検査結果を確かめる',
         1,
     )
+    if mismatched_card_work_reference:
+        evidence_index += '<li id="completion-2" class="completion-item" data-work-refs="work-2">説明の追加を確かめる <a href="#evidence-2">[証跡2]</a></li>'
     if too_many_evidence_items:
         evidence_index = "".join(
             f'<li id="completion-{index}" class="completion-item" data-work-refs="work-1">検査結果{index}を確かめる <a href="#evidence-1">[証跡1]</a></li>'
@@ -288,7 +300,7 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
             '<li id="completion-2" class="completion-item" data-work-refs="work-1">画面の変化を確かめる <a href="#evidence-2">[証跡2]</a></li>',
         )
         second = (
-            '<article class="evidence-card"><h3 id="evidence-2">画面の変化が分かるか</h3>'
+            '<article class="evidence-card"><h3 id="evidence-2" data-work-refs="work-1">画面の変化が分かるか</h3>'
             '<dl><dt>やり方</dt><dd>変更前後を比べた</dd><dt>結果</dt><dd>差を確認した</dd>'
             f'<dt>記録</dt><dd><a href="{ISSUE_236}">Issue #236の記録</a></dd></dl></article>'
         )
@@ -306,6 +318,12 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
 
     def test_completion_evidence_must_connect_to_work_item(self) -> None:
         self.assert_invalid_with(make_report(missing_evidence_work_reference=True), "完了の根拠の各項目から")
+
+    def test_work_and_evidence_links_must_describe_the_same_work(self) -> None:
+        self.assert_invalid_with(
+            make_report(mismatched_card_work_reference=True),
+            "やったことのリンク先カードに、その作業の記録があること",
+        )
 
     def test_chain_reference_must_point_to_an_existing_node(self) -> None:
         self.assert_invalid_with(make_report(bad_chain_target=True), "参照を正しく置く")

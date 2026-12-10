@@ -62,7 +62,7 @@
       <h2>やったこと</h2>
       <ul id="work-items">
         <li id="work-1" class="work-item" data-purpose-refs="purpose-1">{{one_change_in_one_short_plain_sentence}} <a href="#evidence-1">[証跡1]</a></li>
-        <!-- 変更ごとに一意のidを付け、実現する目的のidをdata-purpose-refsへ記す。末尾に対応する証跡カードへの短いリンクを付ける。 -->
+        <!-- 変更ごとに一意のidを付け、実現する目的のidをdata-purpose-refsへ記す。末尾に対応する証跡カードへの短いリンクを付け、カード見出しのdata-work-refsにも同じ作業IDを記す。 -->
       </ul>
     </section>
 
@@ -82,7 +82,7 @@
     <section id="evidence-details">
       <h2>証跡</h2>
       <article class="evidence-card">
-        <h3 id="{{evidence_card_1_id}}">{{what_this_evidence_checks}}</h3>
+        <h3 id="{{evidence_card_1_id}}" data-work-refs="{{work_item_ids_checked_by_this_card}}">{{what_this_evidence_checks}}</h3>
         <dl>
           <dt>やり方</dt>
           <dd>{{what_was_done_to_check}}</dd>
@@ -99,7 +99,7 @@
           <dd><a href="{{canonical_primary_source_url}}">{{primary_source_title}}</a></dd>
         </dl>
       </article>
-      <!-- 完了の根拠1件につきカードを1枚置く。画面の成果がない確認ではfigureを外す。各カードは3行、各行180字以内。 -->
+      <!-- 完了の根拠1件につきカードを1枚置く。data-work-refsは、対応する完了の根拠と同じ作業IDにする。画面の成果がない確認ではfigureを外す。各カードは3行、各行180字以内。 -->
     </section>
 
     <section id="supplemental-info">

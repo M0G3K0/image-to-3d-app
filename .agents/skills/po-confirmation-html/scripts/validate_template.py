@@ -279,12 +279,14 @@ class EvidenceCardParser(HTMLParser):
             self.current_card = {
                 "heading_id": None, "heading": "", "labels": [], "values": 0,
                 "row_lengths": [], "record_links": 0, "tables": 0,
+                "work_refs": [],
             }
         if self.current_card is None:
             return
         if tag == "h3":
             self.capture = ("heading", [])
             self.current_card["heading_id"] = attributes.get("id")
+            self.current_card["work_refs"] = (attributes.get("data-work-refs") or "").split()
         elif tag == "dt":
             self.capture = ("label", [])
         elif tag == "dd":
@@ -553,7 +555,11 @@ def validate_evidence_index_item(item: dict[str, object], card_ids: set[str], la
     return errors
 
 
-def validate_causal_chain(report: ReportParser, opening: OpeningAuditParser) -> list[str]:
+def validate_causal_chain(
+    report: ReportParser,
+    opening: OpeningAuditParser,
+    evidence_cards: list[dict[str, object]],
+) -> list[str]:
     """Check recorded links from background problems through purpose, work, and evidence."""
     errors: list[str] = []
     problem_nodes = {
@@ -571,6 +577,11 @@ def validate_causal_chain(report: ReportParser, opening: OpeningAuditParser) -> 
     }
     completion_nodes = {
         str(item.get("id")): item for item in opening.completion_items if item.get("id")
+    }
+    cards_by_id = {
+        str(card.get("heading_id")): card
+        for card in evidence_cards
+        if card.get("heading_id")
     }
 
     if not problem_nodes or not purpose_nodes or not work_nodes or not completion_nodes:
@@ -600,6 +611,15 @@ def validate_causal_chain(report: ReportParser, opening: OpeningAuditParser) -> 
         if not refs or any(ref not in purpose_nodes for ref in refs):
             errors.append("やったことの各項目から目的への参照を正しく置く")
         work_to_purposes[identifier] = refs
+        links = item.get("links", [])
+        assert isinstance(links, list)
+        for link in links:
+            assert isinstance(link, dict)
+            target = str(link.get("href", "")).removeprefix("#")
+            card = cards_by_id.get(target)
+            card_refs = card.get("work_refs", []) if card is not None else []
+            if card is not None and identifier not in card_refs:
+                errors.append("やったことのリンク先カードに、その作業の記録があることを示す")
     covered_purposes = {ref for refs in work_to_purposes.values() for ref in refs}
     if set(purpose_nodes) - covered_purposes:
         errors.append("目的がやったことの項目に結びついていない")
@@ -615,6 +635,15 @@ def validate_causal_chain(report: ReportParser, opening: OpeningAuditParser) -> 
         if not refs or any(ref not in work_nodes for ref in refs):
             errors.append("完了の根拠の各項目から、確かめた作業への参照を正しく置く")
         evidence_to_work[identifier] = refs
+        links = item.get("links", [])
+        assert isinstance(links, list)
+        for link in links:
+            assert isinstance(link, dict)
+            target = str(link.get("href", "")).removeprefix("#")
+            card = cards_by_id.get(target)
+            card_refs = card.get("work_refs", []) if card is not None else []
+            if card is not None and set(card_refs) != set(refs):
+                errors.append("完了の根拠とリンク先カードに書かれた対象作業が一致する")
     covered_work = {ref for refs in evidence_to_work.values() for ref in refs}
     if set(work_nodes) - covered_work:
         errors.append("やったことの項目が完了の根拠に結びついていない")
@@ -801,7 +830,7 @@ def validate_structure(source: str) -> tuple[list[str], list[str]]:
         card_parser.feed(source)
         card_heading_ids = [str(card["heading_id"]) for card in card_parser.cards]
         card_id_set = set(card_heading_ids)
-        errors.extend(validate_causal_chain(report, opening))
+        errors.extend(validate_causal_chain(report, opening, card_parser.cards))
         for index_item in opening.work_items:
             errors.extend(validate_evidence_index_item(index_item, card_id_set, "やったことの各項目"))
         for index_item in opening.completion_items:
