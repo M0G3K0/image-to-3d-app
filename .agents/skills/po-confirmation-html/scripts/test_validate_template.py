@@ -59,6 +59,8 @@ def make_report(
     missing_work_purpose_reference: bool = False,
     missing_evidence_work_reference: bool = False,
     bad_chain_target: bool = False,
+    multiple_problems: bool = False,
+    orphaned_problem: bool = False,
 ) -> str:
     flag = action if action_flag is None else action_flag
     owner = "MOG3KO" if bad_owner else "M0G3K0"
@@ -79,6 +81,8 @@ def make_report(
     if title_moved_out_of_h1:
         h1 = '<h1 id="report-title">完了確認</h1>'
     background = '人が結果を少ない手間で判断できることが大切である。<span id="problem-1" data-chain-problem="true">旧版は説明が長く、必要な内容を探しにくかった。</span>'
+    if multiple_problems:
+        background = '人が結果を少ない手間で判断できることが大切である。<span id="problem-1" data-chain-problem="true">旧版は説明が長く、</span><span id="problem-2" data-chain-problem="true">必要な内容も探しにくかった。</span>'
     if background_sentences == 1:
         background = "人が結果を少ない手間で判断できることが大切である。"
     elif background_sentences == 3:
@@ -90,7 +94,7 @@ def make_report(
         purpose_tail = "あ" * (validate_template.MAX_OPENING_CHARS + 10) + "。"
     if bare_issue_number:
         purpose_tail += "参照先は #777。"
-    problem_refs = "problem-404" if bad_chain_target else ("" if missing_problem_reference else "problem-1")
+    problem_refs = "problem-404" if bad_chain_target else ("" if missing_problem_reference else ("problem-1" if orphaned_problem else "problem-1 problem-2" if multiple_problems else "problem-1"))
     origin = "" if missing_origin else (
         f'<p id="origin-issue" data-origin-state="linked">発端の'
         f'<a href="{source_issue_url}">Issue #120</a>を引き継ぎ、'
@@ -305,6 +309,15 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
 
     def test_chain_reference_must_point_to_an_existing_node(self) -> None:
         self.assert_invalid_with(make_report(bad_chain_target=True), "参照を正しく置く")
+
+    def test_distinct_background_problems_can_share_a_purpose(self) -> None:
+        self.assert_valid(make_report(multiple_problems=True))
+
+    def test_every_distinct_background_problem_needs_a_purpose_reference(self) -> None:
+        self.assert_invalid_with(
+            make_report(multiple_problems=True, orphaned_problem=True),
+            "背景の具体的な困りごとが目的に結びついていない",
+        )
 
     def test_long_prose_link_fails(self) -> None:
         self.assert_invalid_with(make_report(long_link=True), "長い文章をリンクにせず")
