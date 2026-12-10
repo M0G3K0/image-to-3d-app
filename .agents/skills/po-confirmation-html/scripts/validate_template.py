@@ -279,7 +279,7 @@ class EvidenceCardParser(HTMLParser):
             self.current_card = {
                 "heading_id": None, "heading": "", "labels": [], "values": 0,
                 "row_lengths": [], "record_links": 0, "tables": 0,
-                "work_refs": [],
+                "work_refs": [], "regression_key": None, "test_refs": [],
             }
         if self.current_card is None:
             return
@@ -287,6 +287,8 @@ class EvidenceCardParser(HTMLParser):
             self.capture = ("heading", [])
             self.current_card["heading_id"] = attributes.get("id")
             self.current_card["work_refs"] = (attributes.get("data-work-refs") or "").split()
+            self.current_card["regression_key"] = attributes.get("data-regression-key")
+            self.current_card["test_refs"] = (attributes.get("data-test-refs") or "").split()
         elif tag == "dt":
             self.capture = ("label", [])
         elif tag == "dd":
@@ -652,6 +654,125 @@ def validate_causal_chain(
         errors.append("やったことの各項目に一意のidを付ける")
     if len(completion_nodes) != len(opening.completion_items):
         errors.append("完了の根拠の各項目に一意のidを付ける")
+
+    errors.extend(validate_regression_traces(report, opening, evidence_cards))
+    return errors
+
+
+def validate_regression_traces(
+    report: ReportParser,
+    opening: OpeningAuditParser,
+    evidence_cards: list[dict[str, object]],
+) -> list[str]:
+    """Require each named prior failure to reach its own control, test and evidence."""
+    errors: list[str] = []
+    problem_by_key: dict[str, list[str]] = {}
+    purpose_by_key: dict[str, list[str]] = {}
+    work_by_key: dict[str, list[dict[str, object]]] = {}
+    completion_by_key: dict[str, list[dict[str, object]]] = {}
+    card_by_key: dict[str, list[dict[str, object]]] = {}
+
+    for identifier, attrs in report.id_attrs.items():
+        key = (attrs.get("data-regression-key") or "").strip()
+        if not key:
+            continue
+        if attrs.get("data-chain-problem") == "true":
+            problem_by_key.setdefault(key, []).append(identifier)
+        if attrs.get("data-chain-purpose") == "true":
+            purpose_by_key.setdefault(key, []).append(identifier)
+
+    for item in opening.work_items:
+        key = (report.id_attrs.get(str(item.get("id")), {}).get("data-regression-key") or "").strip()
+        if key:
+            work_by_key.setdefault(key, []).append(item)
+    for item in opening.completion_items:
+        key = (report.id_attrs.get(str(item.get("id")), {}).get("data-regression-key") or "").strip()
+        if key:
+            completion_by_key.setdefault(key, []).append(item)
+    for card in evidence_cards:
+        key = str(card.get("regression_key") or "").strip()
+        if key:
+            card_by_key.setdefault(key, []).append(card)
+
+    keys = set(problem_by_key)
+    if not keys:
+        if purpose_by_key or work_by_key or completion_by_key or card_by_key:
+            errors.append("過去の不備のキーを背景から証跡まで同じ形で記録する")
+        return errors
+
+    layers = [problem_by_key, purpose_by_key, work_by_key, completion_by_key, card_by_key]
+    for layer in layers:
+        if any(len(items) != 1 for items in layer.values()):
+            errors.append("過去の不備のキーは各段階で一意にする")
+            break
+    if any(set(layer) != keys for layer in layers):
+        errors.append("過去の不備ごとに背景・目的・作業・根拠・証跡を同じキーで一対一につなぐ")
+
+    problem_ids_to_keys = {
+        identifiers[0]: key
+        for key, identifiers in problem_by_key.items()
+        if len(identifiers) == 1
+    }
+    purpose_ids_to_keys = {
+        identifiers[0]: key
+        for key, identifiers in purpose_by_key.items()
+        if len(identifiers) == 1
+    }
+    work_ids_to_keys = {
+        str(items[0].get("id")): key
+        for key, items in work_by_key.items()
+        if len(items) == 1
+    }
+
+    for key, identifiers in purpose_by_key.items():
+        if len(identifiers) != 1:
+            continue
+        attrs = report.id_attrs.get(identifiers[0], {})
+        refs = (attrs.get("data-problem-refs") or "").split()
+        if len(refs) != 1 or problem_ids_to_keys.get(refs[0]) != key:
+            errors.append("過去の不備の目的は同じキーを持つ背景の一件だけを参照する")
+
+    for key, items in work_by_key.items():
+        if len(items) != 1:
+            continue
+        item = items[0]
+        refs = str(item.get("purpose_refs") or "").split()
+        test_refs = (report.id_attrs.get(str(item.get("id")), {}).get("data-test-refs") or "").split()
+        if len(refs) != 1 or purpose_ids_to_keys.get(refs[0]) != key:
+            errors.append("過去の不備の作業は同じキーを持つ目的の一件だけを参照する")
+        if not test_refs or any(not re.fullmatch(r"test_[a-z0-9_]+", ref) for ref in test_refs):
+            errors.append("過去の不備の作業に自動テスト名を記す")
+
+    for key, items in completion_by_key.items():
+        if len(items) != 1:
+            continue
+        item = items[0]
+        refs = str(item.get("work_refs") or "").split()
+        attrs = report.id_attrs.get(str(item.get("id")), {})
+        work_tests = (
+            report.id_attrs.get(refs[0], {}).get("data-test-refs", "").split()
+            if len(refs) == 1 else []
+        )
+        test_refs = (attrs.get("data-test-refs") or "").split()
+        if len(refs) != 1 or work_ids_to_keys.get(refs[0]) != key:
+            errors.append("過去の不備の根拠は同じキーを持つ作業の一件だけを参照する")
+        if sorted(test_refs) != sorted(work_tests):
+            errors.append("過去の不備の根拠に作業と同じ自動テスト名を記す")
+
+    for key, cards in card_by_key.items():
+        if len(cards) != 1:
+            continue
+        card = cards[0]
+        refs = card.get("work_refs", [])
+        tests = card.get("test_refs", [])
+        completion_tests = (
+            (report.id_attrs.get(str(completion_by_key[key][0].get("id")), {}).get("data-test-refs") or "").split()
+            if key in completion_by_key and len(completion_by_key[key]) == 1 else []
+        )
+        if len(refs) != 1 or work_ids_to_keys.get(str(refs[0])) != key:
+            errors.append("過去の不備の証跡カードは同じキーを持つ作業の一件だけを参照する")
+        if sorted(tests) != sorted(completion_tests):
+            errors.append("過去の不備の証跡カードに根拠と同じ自動テスト名を記す")
     return errors
 
 

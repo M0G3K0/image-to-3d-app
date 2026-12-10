@@ -231,6 +231,83 @@ def make_report(
     )
 
 
+def make_keyed_regression_report(
+    *,
+    missing_stage: str | None = None,
+    wrong_stage_key: str | None = None,
+    missing_test_refs: str | None = None,
+    second_problem: bool = False,
+    duplicate_problem_key: bool = False,
+) -> str:
+    source = make_report()
+    source = source.replace(
+        'data-chain-problem="true"',
+        'data-chain-problem="true" data-regression-key="owner-url"',
+        1,
+    )
+    source = source.replace(
+        'data-chain-purpose="true"',
+        'data-chain-purpose="true" data-regression-key="owner-url"',
+        1,
+    )
+    source = source.replace(
+        'class="work-item" data-purpose-refs="purpose-1"',
+        'class="work-item" data-purpose-refs="purpose-1" data-regression-key="owner-url" data-test-refs="test_github_owner_typo_with_letter_o_fails"',
+        1,
+    )
+    source = source.replace(
+        'class="completion-item" data-work-refs="work-1"',
+        'class="completion-item" data-work-refs="work-1" data-regression-key="owner-url" data-test-refs="test_github_owner_typo_with_letter_o_fails"',
+        1,
+    )
+    source = source.replace(
+        'id="evidence-1" data-work-refs="work-1"',
+        'id="evidence-1" data-work-refs="work-1" data-regression-key="owner-url" data-test-refs="test_github_owner_typo_with_letter_o_fails"',
+        1,
+    )
+    if missing_stage:
+        replacements = {
+            "problem": 'data-chain-problem="true" data-regression-key="owner-url"',
+            "purpose": 'data-chain-purpose="true" data-regression-key="owner-url"',
+            "work": 'data-purpose-refs="purpose-1" data-regression-key="owner-url"',
+            "completion": 'data-work-refs="work-1" data-regression-key="owner-url"',
+            "card": 'id="evidence-1" data-work-refs="work-1" data-regression-key="owner-url"',
+        }
+        target = replacements[missing_stage]
+        source = source.replace(target, target.replace(' data-regression-key="owner-url"', ""), 1)
+    if wrong_stage_key:
+        markers = {
+            "problem": 'data-chain-problem="true" data-regression-key="owner-url"',
+            "purpose": 'data-chain-purpose="true" data-regression-key="owner-url"',
+            "work": 'data-purpose-refs="purpose-1" data-regression-key="owner-url"',
+            "completion": 'data-work-refs="work-1" data-regression-key="owner-url"',
+            "card": 'id="evidence-1" data-work-refs="work-1" data-regression-key="owner-url"',
+        }
+        marker = markers[wrong_stage_key]
+        source = source.replace(marker, marker.replace("owner-url", "title-position"), 1)
+    if missing_test_refs:
+        if missing_test_refs == "work":
+            marker = 'data-regression-key="owner-url" data-test-refs="test_github_owner_typo_with_letter_o_fails"'
+            source = source.replace(marker, 'data-regression-key="owner-url"', 1)
+        elif missing_test_refs == "card":
+            marker = 'id="evidence-1" data-work-refs="work-1" data-regression-key="owner-url" data-test-refs="test_github_owner_typo_with_letter_o_fails"'
+            source = source.replace(marker, marker.replace(' data-test-refs="test_github_owner_typo_with_letter_o_fails"', ""), 1)
+    if second_problem:
+        source = source.replace(
+            '</span></p></section>',
+            '<span id="problem-2" data-chain-problem="true" data-regression-key="formal-title">別の不備がある。</span></p></section>',
+            1,
+        )
+        source = source.replace('data-problem-refs="problem-1"', 'data-problem-refs="problem-1 problem-2"', 1)
+    if duplicate_problem_key:
+        source = source.replace(
+            '</span></p></section>',
+            '<span id="problem-2" data-chain-problem="true" data-regression-key="owner-url">同じ不備が重複している。</span></p></section>',
+            1,
+        )
+    return source
+
+
 class ValidateTemplateRegressionTests(unittest.TestCase):
     def assert_valid(self, source: str) -> None:
         errors, _ = validate_template.validate_structure(source)
@@ -335,6 +412,55 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
         self.assert_invalid_with(
             make_report(multiple_problems=True, orphaned_problem=True),
             "背景の具体的な困りごとが目的に結びついていない",
+        )
+
+    def test_regression_failure_has_one_trace_through_test_and_evidence(self) -> None:
+        self.assert_valid(make_keyed_regression_report())
+
+    def test_regression_trace_cannot_omit_a_stage(self) -> None:
+        for stage in ["purpose", "work", "completion", "card"]:
+            with self.subTest(stage=stage):
+                self.assert_invalid_with(
+                    make_keyed_regression_report(missing_stage=stage),
+                    "背景・目的・作業・根拠・証跡を同じキー",
+                )
+
+    def test_regression_trace_cannot_change_failure_key_midway(self) -> None:
+        for stage in ["purpose", "work", "completion", "card"]:
+            with self.subTest(stage=stage):
+                self.assert_invalid_with(
+                    make_keyed_regression_report(wrong_stage_key=stage),
+                    "背景・目的・作業・根拠・証跡を同じキー",
+                )
+
+    def test_regression_work_and_evidence_must_name_tests(self) -> None:
+        self.assert_invalid_with(
+            make_keyed_regression_report(missing_test_refs="work"),
+            "作業に自動テスト名を記す",
+        )
+        self.assert_invalid_with(
+            make_keyed_regression_report(missing_test_refs="card"),
+            "証跡カードに根拠と同じ自動テスト名",
+        )
+
+    def test_regression_test_names_must_match_across_evidence(self) -> None:
+        source = make_keyed_regression_report().replace(
+            'data-test-refs="test_github_owner_typo_with_letter_o_fails"',
+            'data-test-refs="test_issue_titles_must_be_in_the_h1"',
+            1,
+        )
+        self.assert_invalid_with(source, "根拠に作業と同じ自動テスト名")
+
+    def test_regression_failures_cannot_share_a_purpose(self) -> None:
+        self.assert_invalid_with(
+            make_keyed_regression_report(second_problem=True),
+            "目的は同じキーを持つ背景の一件だけ",
+        )
+
+    def test_regression_problem_key_must_be_unique(self) -> None:
+        self.assert_invalid_with(
+            make_keyed_regression_report(duplicate_problem_key=True),
+            "各段階で一意にする",
         )
 
     def test_long_prose_link_fails(self) -> None:
@@ -471,6 +597,8 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
         self.assertIn('id="origin-issue"', source)
         self.assertIn('data-chain-problem="true"', source)
         self.assertIn('data-chain-purpose="true"', source)
+        self.assertIn('data-regression-key=', source)
+        self.assertIn('data-test-refs=', source)
         self.assertIn('data-purpose-refs="purpose-1"', source)
         self.assertIn('data-work-refs="work-1"', source)
         self.assertIn('id="requirement-coverage"', source)
@@ -479,6 +607,16 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
         self.assertIn('id="feedback-findings"', source)
         self.assertIn('class="evidence-card"', source)
         self.assertIn('id="supplemental-info"', source)
+
+    def test_first_look_rules_cover_failure_mapping_tests_and_memory(self) -> None:
+        skill = Path(__file__).resolve().parents[1] / "SKILL.md"
+        workflow = Path(__file__).resolve().parents[4] / "docs" / "project-workflow.md"
+        skill_text = skill.read_text(encoding="utf-8")
+        workflow_text = workflow.read_text(encoding="utf-8")
+        for text in [skill_text, workflow_text]:
+            self.assertIn("不備を一つずつ", text)
+            self.assertIn("自動テスト", text)
+            self.assertIn("シグマの記憶", text)
 
     def test_requirement_inventory_moved_into_opening_fails(self) -> None:
         source = make_report()
