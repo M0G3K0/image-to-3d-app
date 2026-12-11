@@ -4,7 +4,7 @@ coverage_status: complete
 coverage_start: issue-39
 coverage_end: 2026-12-11
 checked_sources: issue-body, all-comments, predecessor-issues, related-prs
-comment_counts: "39=5/5, 94=5/5, 120=35/35"
+comment_counts: "39=5/5, 94=5/5, 120=36/36"
 ---
 
 # Issue #120 の経緯記録
@@ -92,6 +92,7 @@ Issue #120の本文では、#39の独立した証跡HTML案は不採用になっ
 | 2026-12-08 | POの意図を読み違えてIssueを分割したことを訂正し、#235・#236・#254・#256を完了ではなく#120への集約として扱うと確定。以降は同じIssue内で差し戻しの版を重ねる。 | [集約記録](https://github.com/M0G3K0/image-to-3d-app/issues/120#issuecomment-7517667515) |
 | 2026-12-08 | PR #257で旧検査・ひな形・正本の不足を調べて修正し、HTMLを再生成したと記録。v3にあった6件の問題と、当時のv7に残った別問題（冒頭1,944字で上限1,200字超過）を区別。初見チェックや独立再作成の範囲も記録。 | [PR #257と再生成の照合記録](https://github.com/M0G3K0/image-to-3d-app/issues/120#issuecomment-7519195506) |
 | 2026-12-11 | 新規チャットで初見チェックを2回行い、各版で伝わった点と残った指摘を記録。第2回ではIssue #39からIssue #94への順序は読めたが、背景の密度、履歴手順が要る理由、比較対象、シグマの役割が残った。 | [2回分の初見チェック記録](https://github.com/M0G3K0/image-to-3d-app/issues/120#issuecomment-7612897588) |
+| 2026-12-11 | 新しい再生成版で初見チェックを実施。背景と目的の因果は伝わった一方、確認済みと未確認の区別、資料だけで作れた根拠、各仕組みの検証範囲、背景の必要性と情報密度、比較で確かめた内容に指摘が残った。 | [再生成版の初見チェック記録](https://github.com/M0G3K0/image-to-3d-app/issues/120#issuecomment-7614061594) |
 
 ## 関連するPRの確認
 
@@ -103,13 +104,13 @@ Issue #120の本文では、#39の独立した証跡HTML案は不採用になっ
 | [PR #230](https://github.com/M0G3K0/image-to-3d-app/pull/230) | DoDグリルの開始条件に関する段階1の担当先として記録。 | オープン、未マージ |
 | [PR #233](https://github.com/M0G3K0/image-to-3d-app/pull/233) | PO確認HTMLの最初の専用スキルを追加。 | マージ済み |
 | [PR #234](https://github.com/M0G3K0/image-to-3d-app/pull/234)、[#237](https://github.com/M0G3K0/image-to-3d-app/pull/237)、[#255](https://github.com/M0G3K0/image-to-3d-app/pull/255) | 後続の正本・ひな形・検査・情報設計の改訂。 | オープン、未マージ |
-| [PR #257](https://github.com/M0G3K0/image-to-3d-app/pull/257) | #120へ集約された差し戻しの現在の仕組み改訂。 | 履歴記録を最初に作った時点はオープン、未マージ。確認時のheadは `58df247c4936572548d059226d50d0f5c6271f90` |
+| [PR #257](https://github.com/M0G3K0/image-to-3d-app/pull/257) | #120へ集約された差し戻しの現在の仕組み改訂。 | オープン、未マージ。2026-12-11時点のheadは[コミット4832102](https://github.com/M0G3K0/image-to-3d-app/commit/48321020a4d01b690c7c5910d992726940891823) |
 
 ## 完全性の確認結果
 
 - [Issue #39](https://github.com/M0G3K0/image-to-3d-app/issues/39): 本文と5コメントを取得。最初の提案、PR #63への反映、不採用決定、#120へ役割を引き継ぐ流れを確認。
 - [Issue #94](https://github.com/M0G3K0/image-to-3d-app/issues/94): 本文と5コメントを取得。作業の開始、判断、後続Issueの切り出しと訂正を確認。[#120の事故記録](https://github.com/M0G3K0/image-to-3d-app/issues/120#issuecomment-7345378076)が、HTMLの形式喪失の具体的な一次記録。
-- [Issue #120](https://github.com/M0G3K0/image-to-3d-app/issues/120): 本文と35コメントを取得。すべてを確認し、関連する決定・差し戻し・検証結果を上の時系列表にまとめた。DoD案と確定、様式設計、模擬1〜5、第三者評価、独立作成、文体・状態判定の改訂、Issue分割の集約、PR #257での改訂、2026-12-11の初見チェック2回を含む。
+- [Issue #120](https://github.com/M0G3K0/image-to-3d-app/issues/120): 本文と36コメントを取得。すべてを確認し、関連する決定・差し戻し・検証結果を上の時系列表にまとめた。DoD案と確定、様式設計、模擬1〜5、第三者評価、独立作成、文体・状態判定の改訂、Issue分割の集約、PR #257での改訂、2026-12-11の初見チェック3回分を含む。
 - 各一覧はコメントの全件数と照合した。コメントがない期間や、GitHubに記録されていないチャット上の指示を、GitHub上の事実として補っていない。
 - 旧優先度判定は経緯として残し、現在の方針として使わない。PR #182を含む関連PRの状態は、GitHubのPR情報で照合した。
 
