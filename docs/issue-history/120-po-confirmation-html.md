@@ -15,7 +15,7 @@ comment_counts: "39=5/5, 94=5/5, 120=36/36"
 - 起点: [Issue #39「人間向け証跡HTMLの作り方」](https://github.com/M0G3K0/image-to-3d-app/issues/39)
 - 形式喪失の実例: [Issue #94「『確認してから決める』項目の棚卸しと、実装先行への切り替え判断」](https://github.com/M0G3K0/image-to-3d-app/issues/94)
 - 確認日: 2026-12-11
-- 確認範囲: 上記3 Issue の本文と全コメント。GitHub公式読み取りツールで取得し、Issue #39 は5件中5件、Issue #94 は5件中5件、Issue #120 は35件中35件を時系列で照合。
+- 確認範囲: 上記3 Issue の本文と全コメント。GitHub公式読み取りツールで取得し、Issue #39 は5件中5件、Issue #94 は5件中5件、Issue #120 は36件中36件を時系列で照合。
 - 確認した関連PR: #63、#182、#195、#197、#199、#200、#230、#233、#234、#237、#255、#257。各URLはコメント本文から拾い、GitHubのPR情報を照合した。
 - 位置づけ: 2026-12-08までにGitHubへ記録された履歴を、現在の生成作業に必要な順にまとめたもの。2026-12-11のこの作業の追加指示はチャットで受け取った指示であり、GitHub上の履歴コメントではない。追加指示は「本記録を必須入力とする」「記録が未整備なら生成しない」「全履歴の範囲と最新差分への縮小を初見確認する」である。
 
@@ -104,7 +104,7 @@ Issue #120の本文では、#39の独立した証跡HTML案は不採用になっ
 | [PR #230](https://github.com/M0G3K0/image-to-3d-app/pull/230) | DoDグリルの開始条件に関する段階1の担当先として記録。 | オープン、未マージ |
 | [PR #233](https://github.com/M0G3K0/image-to-3d-app/pull/233) | PO確認HTMLの最初の専用スキルを追加。 | マージ済み |
 | [PR #234](https://github.com/M0G3K0/image-to-3d-app/pull/234)、[#237](https://github.com/M0G3K0/image-to-3d-app/pull/237)、[#255](https://github.com/M0G3K0/image-to-3d-app/pull/255) | 後続の正本・ひな形・検査・情報設計の改訂。 | オープン、未マージ |
-| [PR #257](https://github.com/M0G3K0/image-to-3d-app/pull/257) | #120へ集約された差し戻しの現在の仕組み改訂。 | オープン、未マージ。2026-12-11時点のheadは[コミット4832102](https://github.com/M0G3K0/image-to-3d-app/commit/48321020a4d01b690c7c5910d992726940891823) |
+| [PR #257](https://github.com/M0G3K0/image-to-3d-app/pull/257) | #120へ集約された差し戻しの現在の仕組み改訂。 | 状態と最新のheadは生成時に[PR #257の一次資料](https://github.com/M0G3K0/image-to-3d-app/pull/257)から再取得する。 |
 
 ## 完全性の確認結果
 
