@@ -87,9 +87,9 @@ def make_report(
     h1 = f'<h1 id="report-title">{h1_title}</h1>'
     if title_moved_out_of_h1:
         h1 = '<h1 id="report-title">完了確認</h1>'
-    background = '人が結果を少ない手間で判断できることが大切である。<span id="problem-1" data-chain-problem="true">旧版は説明が長く、必要な内容を探しにくかった。</span>'
+    background = f'人が結果を少ない手間で判断できることが大切である。<span id="problem-1" data-chain-problem="true" data-origin-issue-number="235" data-origin-source="{title_url}">旧版は説明が長く、必要な内容を探しにくかった。 <a href="{title_url}">[Issue #235]</a></span>'
     if multiple_problems:
-        background = '人が結果を少ない手間で判断できることが大切である。<span id="problem-1" data-chain-problem="true">旧版は説明が長く、</span><span id="problem-2" data-chain-problem="true">必要な内容も探しにくかった。</span>'
+        background = f'人が結果を少ない手間で判断できることが大切である。<span id="problem-1" data-chain-problem="true" data-origin-issue-number="235" data-origin-source="{title_url}">旧版は説明が長く、 <a href="{title_url}">[Issue #235]</a></span><span id="problem-2" data-chain-problem="true" data-origin-issue-number="235" data-origin-source="{title_url}">必要な内容も探しにくかった。 <a href="{title_url}">[Issue #235]</a></span>'
     if background_sentences == 1:
         background = "人が結果を少ない手間で判断できることが大切である。"
     elif background_sentences == 3:
@@ -314,11 +314,42 @@ def make_keyed_regression_report(
     return source
 
 
+def make_rework_regression_report() -> str:
+    source = make_report()
+    source = source.replace(
+        'data-chain-purpose="true" data-problem-refs="problem-1"',
+        'data-chain-purpose="true" data-problem-refs="problem-1" data-rework-finding-refs="rework-finding-1" data-regression-key="later-owner-url"',
+        1,
+    )
+    source = source.replace(
+        'class="work-item" data-purpose-refs="purpose-1"',
+        'class="work-item" data-purpose-refs="purpose-1" data-regression-key="later-owner-url" data-test-refs="test_github_owner_typo_with_letter_o_fails"',
+        1,
+    )
+    source = source.replace(
+        'class="completion-item" data-work-refs="work-1"',
+        'class="completion-item" data-work-refs="work-1" data-regression-key="later-owner-url" data-test-refs="test_github_owner_typo_with_letter_o_fails"',
+        1,
+    )
+    source = source.replace(
+        'id="evidence-1" data-work-refs="work-1"',
+        'id="evidence-1" data-work-refs="work-1" data-regression-key="later-owner-url" data-test-refs="test_github_owner_typo_with_letter_o_fails"',
+        1,
+    )
+    rework_finding = (
+        '<div id="revision-findings"><h3>今回の改訂につながった指摘</h3><ul>'
+        '<li id="rework-finding-1" data-rework-finding="true" data-regression-key="later-owner-url">'
+        f'後の検品で見つかった誤り <a href="{ISSUE_235}">Issue #235の指摘</a></li></ul></div>'
+    )
+    return source.replace('<ul id="feedback-findings"', rework_finding + '<ul id="feedback-findings"', 1)
+
+
 class ValidateTemplateRegressionTests(unittest.TestCase):
     def assert_valid(self, source: str, official_title: str = "docs: 確認HTMLの形と証拠を直す") -> None:
         errors, _ = validate_template.validate_structure(
             source,
             expected_issue_titles={"235": official_title},
+            expected_origin_sources={"235": f"{REPO}/issues/235"},
         )
         self.assertEqual([], errors)
 
@@ -326,6 +357,7 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
         errors, _ = validate_template.validate_structure(
             source,
             expected_issue_titles={"235": "docs: 確認HTMLの形と証拠を直す"},
+            expected_origin_sources={"235": f"{REPO}/issues/235"},
         )
         self.assertTrue(any(expected in error for error in errors), errors)
 
@@ -387,6 +419,7 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
             )
             self.assertNotEqual(0, missing_title.returncode)
             self.assertIn("--official-title", missing_title.stderr)
+            self.assertIn("--origin-source", missing_title.stderr)
 
             result = subprocess.run(
                 [
@@ -395,6 +428,8 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
                     str(report_path),
                     "--official-title",
                     "235=docs: 確認HTMLの形と証拠を直す",
+                    "--origin-source",
+                    f"235={REPO}/issues/235",
                 ],
                 capture_output=True,
                 text=True,
@@ -454,6 +489,25 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
     def test_background_problem_must_connect_to_purpose(self) -> None:
         self.assert_invalid_with(make_report(missing_problem_reference=True), "各目的から背景の具体的な困りごと")
 
+    def test_background_problem_must_link_its_origin_record(self) -> None:
+        source = make_report().replace(' data-origin-source="https://github.com/M0G3K0/image-to-3d-app/issues/235"', "", 1)
+        self.assert_invalid_with(source, "背景の困りごとに起点の一次資料リンク")
+
+    def test_background_origin_metadata_must_match_its_visible_link(self) -> None:
+        source = make_report().replace(
+            'data-origin-source="https://github.com/M0G3K0/image-to-3d-app/issues/235"',
+            'data-origin-source="https://github.com/M0G3K0/image-to-3d-app/issues/94"',
+            1,
+        )
+        self.assert_invalid_with(source, "背景の困りごとに起点の一次資料リンク")
+
+    def test_origin_source_must_be_supplied_by_the_checker_operator(self) -> None:
+        errors, _ = validate_template.validate_structure(
+            make_report(),
+            expected_issue_titles={"235": "docs: 確認HTMLの形と証拠を直す"},
+        )
+        self.assertTrue(any("--origin-source" in error for error in errors), errors)
+
     def test_work_item_must_connect_to_purpose(self) -> None:
         self.assert_invalid_with(make_report(missing_work_purpose_reference=True), "やったことの各項目から目的への参照")
 
@@ -486,7 +540,7 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
             with self.subTest(stage=stage):
                 self.assert_invalid_with(
                     make_keyed_regression_report(missing_stage=stage),
-                    "背景・目的・作業・根拠・証跡を同じキー",
+                    "不備ごとに出典・目的・作業・根拠・証跡を同じキー",
                 )
 
     def test_regression_trace_cannot_change_failure_key_midway(self) -> None:
@@ -494,7 +548,7 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
             with self.subTest(stage=stage):
                 self.assert_invalid_with(
                     make_keyed_regression_report(wrong_stage_key=stage),
-                    "背景・目的・作業・根拠・証跡を同じキー",
+                    "不備ごとに出典・目的・作業・根拠・証跡を同じキー",
                 )
 
     def test_regression_work_and_evidence_must_name_tests(self) -> None:
@@ -513,12 +567,12 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
             'data-test-refs="test_issue_titles_must_be_in_the_h1"',
             1,
         )
-        self.assert_invalid_with(source, "根拠に作業と同じ自動テスト名")
+        self.assert_invalid_with(source, "不備の根拠に作業と同じ自動テスト名")
 
     def test_regression_failures_cannot_share_a_purpose(self) -> None:
         self.assert_invalid_with(
             make_keyed_regression_report(second_problem=True),
-            "目的は同じキーを持つ背景の一件だけ",
+            "起点の不備の目的は同じキーを持つ背景の一件だけ",
         )
 
     def test_regression_problem_key_must_be_unique(self) -> None:
@@ -526,6 +580,26 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
             make_keyed_regression_report(duplicate_problem_key=True),
             "各段階で一意にする",
         )
+
+    def test_later_rework_finding_is_traced_without_becoming_background(self) -> None:
+        self.assert_valid(make_rework_regression_report())
+
+    def test_rework_purpose_must_reference_the_supplemental_finding(self) -> None:
+        source = make_rework_regression_report().replace(
+            'data-rework-finding-refs="rework-finding-1"',
+            'data-rework-finding-refs="rework-finding-404"',
+            1,
+        )
+        self.assert_invalid_with(source, "目的から今回の差し戻し指摘へ正しく参照する")
+
+    def test_later_rework_finding_must_be_outside_background(self) -> None:
+        source = make_rework_regression_report()
+        finding = re.search(r'<li id="rework-finding-1".*?</li>', source, re.DOTALL)
+        self.assertIsNotNone(finding)
+        assert finding is not None
+        source = source.replace(finding.group(0), "", 1)
+        source = source.replace("</span></p></section>", finding.group(0) + "</span></p></section>", 1)
+        self.assert_invalid_with(source, "後の差し戻し指摘は背景ではなく補足情報")
 
     def test_long_prose_link_fails(self) -> None:
         self.assert_invalid_with(make_report(long_link=True), "長い文章をリンクにせず")
@@ -660,7 +734,10 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
         self.assertIn('href="#evidence-1">[証跡1]</a>', source)
         self.assertIn('id="origin-issue"', source)
         self.assertIn('data-chain-problem="true"', source)
+        self.assertIn('data-origin-issue-number=', source)
+        self.assertIn('data-origin-source=', source)
         self.assertIn('data-chain-purpose="true"', source)
+        self.assertIn('data-rework-finding-refs=', source)
         self.assertIn('data-regression-key=', source)
         self.assertIn('data-test-refs=', source)
         self.assertIn('data-purpose-refs="purpose-1"', source)
@@ -669,6 +746,8 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
         self.assertIn('id="pull-request-status"', source)
         self.assertIn('id="out-of-scope"', source)
         self.assertIn('id="feedback-findings"', source)
+        self.assertIn('id="revision-findings"', source)
+        self.assertIn('data-rework-finding="true"', source)
         self.assertIn('class="evidence-card"', source)
         self.assertIn('id="supplemental-info"', source)
         self.assertIn("報告用の題名や質問への回答で置き換えない", source)
@@ -682,6 +761,8 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
             self.assertIn("不備を一つずつ", text)
             self.assertIn("自動テスト", text)
             self.assertIn("シグマの記憶", text)
+            self.assertIn("最初に起票された", text)
+            self.assertIn("後の差し戻し", text)
 
     def test_requirement_inventory_moved_into_opening_fails(self) -> None:
         source = make_report()

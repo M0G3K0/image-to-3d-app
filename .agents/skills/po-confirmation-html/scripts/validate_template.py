@@ -562,6 +562,7 @@ def validate_causal_chain(
     report: ReportParser,
     opening: OpeningAuditParser,
     evidence_cards: list[dict[str, object]],
+    expected_origin_sources: dict[str, str] | None = None,
 ) -> list[str]:
     """Check recorded links from background problems through purpose, work, and evidence."""
     errors: list[str] = []
@@ -593,8 +594,30 @@ def validate_causal_chain(
     for identifier in problem_nodes:
         if report.id_section.get(identifier) != "background" or not normalize("".join(report.id_text.get(identifier, []))):
             errors.append("具体的な困りごとの参照要素は背景区分内に置く")
+        attrs = report.id_attrs.get(identifier, {})
+        origin_source = (attrs.get("data-origin-source") or "").strip()
+        origin_issue_number = (attrs.get("data-origin-issue-number") or "").strip()
+        source_links = report.id_links.get(identifier, [])
+        expected_source = (expected_origin_sources or {}).get(origin_issue_number)
+        if not origin_issue_number or origin_issue_number not in {
+            str(item.get("issue_number")) for item in report.issue_title_records
+        }:
+            errors.append("背景の起点を、h1にある対象Issue番号へ結びつける")
+        if not expected_source or origin_source != expected_source or origin_source not in source_links:
+            errors.append("背景の困りごとに起点の一次資料リンクを付ける")
+        elif not re.fullmatch(
+            r"https://github\.com/M0G3K0/image-to-3d-app/(?:issues|pull)/\d+(?:#issuecomment-\d+)?",
+            origin_source,
+        ):
+            errors.append("背景の起点リンクは対象リポジトリのIssueかPRにする")
 
     purpose_to_problems: dict[str, list[str]] = {}
+    rework_finding_ids = {
+        identifier
+        for identifier, attrs in report.id_attrs.items()
+        if attrs.get("data-rework-finding") == "true"
+        and report.id_section.get(identifier) == "supplemental-info"
+    }
     for identifier, attrs in purpose_nodes.items():
         if report.id_section.get(identifier) != "purpose" or not normalize("".join(report.id_text.get(identifier, []))):
             errors.append("目的の参照要素は目的区分内に置く")
@@ -602,6 +625,9 @@ def validate_causal_chain(
         if not refs or any(ref not in problem_nodes for ref in refs):
             errors.append("各目的から背景の具体的な困りごとへの参照を正しく置く")
         purpose_to_problems[identifier] = refs
+        rework_refs = (attrs.get("data-rework-finding-refs") or "").split()
+        if any(ref not in rework_finding_ids for ref in rework_refs):
+            errors.append("目的から今回の差し戻し指摘へ正しく参照する")
     covered_problems = {ref for refs in purpose_to_problems.values() for ref in refs}
     if set(problem_nodes) - covered_problems:
         errors.append("背景の具体的な困りごとが目的に結びついていない")
@@ -665,9 +691,10 @@ def validate_regression_traces(
     opening: OpeningAuditParser,
     evidence_cards: list[dict[str, object]],
 ) -> list[str]:
-    """Require each named prior failure to reach its own control, test and evidence."""
+    """Trace root failures or later rework findings without conflating their location."""
     errors: list[str] = []
     problem_by_key: dict[str, list[str]] = {}
+    rework_by_key: dict[str, list[str]] = {}
     purpose_by_key: dict[str, list[str]] = {}
     work_by_key: dict[str, list[dict[str, object]]] = {}
     completion_by_key: dict[str, list[dict[str, object]]] = {}
@@ -675,10 +702,20 @@ def validate_regression_traces(
 
     for identifier, attrs in report.id_attrs.items():
         key = (attrs.get("data-regression-key") or "").strip()
+        is_rework_finding = attrs.get("data-rework-finding") == "true"
+        if is_rework_finding:
+            if not key:
+                errors.append("今回の改訂につながった指摘に一意の不備キーを付ける")
+            if report.id_section.get(identifier) != "supplemental-info":
+                errors.append("後の差し戻し指摘は背景ではなく補足情報に記録する")
+            if not normalize("".join(report.id_text.get(identifier, []))) or not report.id_links.get(identifier):
+                errors.append("後の差し戻し指摘に内容と一次資料リンクを付ける")
         if not key:
             continue
         if attrs.get("data-chain-problem") == "true":
             problem_by_key.setdefault(key, []).append(identifier)
+        if is_rework_finding:
+            rework_by_key.setdefault(key, []).append(identifier)
         if attrs.get("data-chain-purpose") == "true":
             purpose_by_key.setdefault(key, []).append(identifier)
 
@@ -695,23 +732,32 @@ def validate_regression_traces(
         if key:
             card_by_key.setdefault(key, []).append(card)
 
-    keys = set(problem_by_key)
+    duplicate_source_keys = set(problem_by_key) & set(rework_by_key)
+    if duplicate_source_keys:
+        errors.append("同じ不備を起点の問題と後の差し戻し指摘の両方に置かない")
+    keys = set(problem_by_key) | set(rework_by_key)
     if not keys:
         if purpose_by_key or work_by_key or completion_by_key or card_by_key:
-            errors.append("過去の不備のキーを背景から証跡まで同じ形で記録する")
+            errors.append("不備の出典から目的・作業・根拠・証跡まで同じキーで記録する")
         return errors
 
-    layers = [problem_by_key, purpose_by_key, work_by_key, completion_by_key, card_by_key]
+    source_by_key = {**problem_by_key, **rework_by_key}
+    layers = [source_by_key, purpose_by_key, work_by_key, completion_by_key, card_by_key]
     for layer in layers:
         if any(len(items) != 1 for items in layer.values()):
-            errors.append("過去の不備のキーは各段階で一意にする")
+            errors.append("不備のキーは出典・目的・作業・根拠・証跡の各段階で一意にする")
             break
     if any(set(layer) != keys for layer in layers):
-        errors.append("過去の不備ごとに背景・目的・作業・根拠・証跡を同じキーで一対一につなぐ")
+        errors.append("不備ごとに出典・目的・作業・根拠・証跡を同じキーで一対一につなぐ")
 
     problem_ids_to_keys = {
         identifiers[0]: key
         for key, identifiers in problem_by_key.items()
+        if len(identifiers) == 1
+    }
+    rework_ids_to_keys = {
+        identifiers[0]: key
+        for key, identifiers in rework_by_key.items()
         if len(identifiers) == 1
     }
     purpose_ids_to_keys = {
@@ -730,8 +776,13 @@ def validate_regression_traces(
             continue
         attrs = report.id_attrs.get(identifiers[0], {})
         refs = (attrs.get("data-problem-refs") or "").split()
-        if len(refs) != 1 or problem_ids_to_keys.get(refs[0]) != key:
-            errors.append("過去の不備の目的は同じキーを持つ背景の一件だけを参照する")
+        rework_refs = (attrs.get("data-rework-finding-refs") or "").split()
+        if key in problem_by_key:
+            if len(refs) != 1 or problem_ids_to_keys.get(refs[0]) != key:
+                errors.append("起点の不備の目的は同じキーを持つ背景の一件だけを参照する")
+        elif key in rework_by_key:
+            if len(rework_refs) != 1 or rework_ids_to_keys.get(rework_refs[0]) != key:
+                errors.append("後の差し戻しに対応する目的は補足情報の指摘を参照する")
 
     for key, items in work_by_key.items():
         if len(items) != 1:
@@ -740,9 +791,9 @@ def validate_regression_traces(
         refs = str(item.get("purpose_refs") or "").split()
         test_refs = (report.id_attrs.get(str(item.get("id")), {}).get("data-test-refs") or "").split()
         if len(refs) != 1 or purpose_ids_to_keys.get(refs[0]) != key:
-            errors.append("過去の不備の作業は同じキーを持つ目的の一件だけを参照する")
+            errors.append("不備に対応する作業は同じキーを持つ目的の一件だけを参照する")
         if not test_refs or any(not re.fullmatch(r"test_[a-z0-9_]+", ref) for ref in test_refs):
-            errors.append("過去の不備の作業に自動テスト名を記す")
+            errors.append("不備に対応する作業に自動テスト名を記す")
 
     for key, items in completion_by_key.items():
         if len(items) != 1:
@@ -756,9 +807,9 @@ def validate_regression_traces(
         )
         test_refs = (attrs.get("data-test-refs") or "").split()
         if len(refs) != 1 or work_ids_to_keys.get(refs[0]) != key:
-            errors.append("過去の不備の根拠は同じキーを持つ作業の一件だけを参照する")
+            errors.append("不備の根拠は同じキーを持つ作業の一件だけを参照する")
         if sorted(test_refs) != sorted(work_tests):
-            errors.append("過去の不備の根拠に作業と同じ自動テスト名を記す")
+            errors.append("不備の根拠に作業と同じ自動テスト名を記す")
 
     for key, cards in card_by_key.items():
         if len(cards) != 1:
@@ -771,15 +822,16 @@ def validate_regression_traces(
             if key in completion_by_key and len(completion_by_key[key]) == 1 else []
         )
         if len(refs) != 1 or work_ids_to_keys.get(str(refs[0])) != key:
-            errors.append("過去の不備の証跡カードは同じキーを持つ作業の一件だけを参照する")
+            errors.append("不備の証跡カードは同じキーを持つ作業の一件だけを参照する")
         if sorted(tests) != sorted(completion_tests):
-            errors.append("過去の不備の証跡カードに根拠と同じ自動テスト名を記す")
+            errors.append("不備の証跡カードに根拠と同じ自動テスト名を記す")
     return errors
 
 
 def validate_structure(
     source: str,
     expected_issue_titles: dict[str, str] | None = None,
+    expected_origin_sources: dict[str, str] | None = None,
 ) -> tuple[list[str], list[str]]:
     report = ReportParser()
     report.feed(source)
@@ -873,6 +925,21 @@ def validate_structure(
                 actual_title = titles_by_number.get(issue_number)
                 if actual_title is not None and actual_title != normalize(expected_title):
                     errors.append(f"Issue #{issue_number}のh1が一次資料の正式タイトルと一致しない")
+        if expected_origin_sources is None:
+            errors.append("一次資料の起点URLを --origin-source ISSUE番号=URL で渡す")
+        elif set(expected_origin_sources) != set(title_numbers):
+            errors.append("h1のIssue番号と一次資料から渡した起点URLの対象が一致しない")
+        else:
+            for issue_number, origin_url in expected_origin_sources.items():
+                parsed_origin = urlsplit(origin_url)
+                if (
+                    parsed_origin.hostname != CANONICAL_GITHUB_HOST
+                    or not re.fullmatch(
+                        r"/M0G3K0/image-to-3d-app/(?:issues|pull)/\d+",
+                        parsed_origin.path,
+                    )
+                ):
+                    errors.append(f"Issue #{issue_number}の起点URLが正しいGitHub記録ではない")
         number_links = [
             anchor for anchor in link_audit.anchors
             if "issue-number" in anchor.get("classes", [])
@@ -966,7 +1033,7 @@ def validate_structure(
         card_parser.feed(source)
         card_heading_ids = [str(card["heading_id"]) for card in card_parser.cards]
         card_id_set = set(card_heading_ids)
-        errors.extend(validate_causal_chain(report, opening, card_parser.cards))
+        errors.extend(validate_causal_chain(report, opening, card_parser.cards, expected_origin_sources))
         for index_item in opening.work_items:
             errors.extend(validate_evidence_index_item(index_item, card_id_set, "やったことの各項目"))
         for index_item in opening.completion_items:
@@ -1064,6 +1131,13 @@ def main() -> int:
         metavar="ISSUE_NUMBER=TITLE",
         help="一次資料から確認した正式タイトル。対象Issueごとに指定する",
     )
+    parser.add_argument(
+        "--origin-source",
+        action="append",
+        default=[],
+        metavar="ISSUE_NUMBER=URL",
+        help="Issue本文または最初の起点記録で確認したURL。対象Issueごとに指定する",
+    )
     args = parser.parse_args()
     try:
         source = args.html_file.read_text(encoding="utf-8")
@@ -1082,11 +1156,23 @@ def main() -> int:
             return 2
         expected_issue_titles[issue_number] = title
 
+    expected_origin_sources: dict[str, str] = {}
+    for value in args.origin_source:
+        issue_number, separator, url = value.partition("=")
+        if not separator or not issue_number.isdigit() or not normalize(url):
+            print("起点URLは ISSUE_NUMBER=URL の形で指定する", file=sys.stderr)
+            return 2
+        if issue_number in expected_origin_sources:
+            print(f"Issue #{issue_number}の起点URLが重複している", file=sys.stderr)
+            return 2
+        expected_origin_sources[issue_number] = url
+
     digest = hashlib.sha256(source.encode("utf-8")).hexdigest()
     print(f"検査対象のSHA-256: {digest}")
     errors, warnings = validate_structure(
         source,
         expected_issue_titles=expected_issue_titles or None,
+        expected_origin_sources=expected_origin_sources or None,
     )
     if errors:
         print("構造検査に失敗:", file=sys.stderr)
