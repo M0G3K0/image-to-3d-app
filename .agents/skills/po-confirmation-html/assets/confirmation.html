@@ -76,7 +76,7 @@
     <section id="evidence-details">
       <h2>証跡</h2>
       <article class="evidence-card">
-        <!-- data-proof-kindは証拠の種類。cause-analysis、tests-ci、regeneration-structure、first-look、visual-comparison、otherのいずれか。 -->
+        <!-- data-proof-kindは証拠の種類。cause-analysis、tests-ci、regeneration-structure、first-look、visual-comparison、visual-screen、otherのいずれか。比較画像のカードはvisual-comparison、単一の実画面画像のカードはvisual-screenを使う。 -->
         <h3 id="evidence-1" data-proof-kind="{{verification_kind}}">{{what_this_evidence_checks}}</h3>
         <dl>
           <dt>やり方</dt>
@@ -89,6 +89,12 @@
               <img src="{{embedded_before_after_image_data_uri}}" alt="{{what_the_before_after_comparison_shows}}">
               <figcaption>{{before_and_after_caption}}</figcaption>
             </figure>
+            <!-- 単一の実画面を示す場合は、カードをdata-proof-kind="visual-screen"にし、次の形を使う。
+            <figure data-visual-screen="true">
+              <img src="{{embedded_real_screen_image_data_uri}}" alt="{{what_the_real_screen_shows}}">
+              <figcaption>{{real_screen_caption}}</figcaption>
+            </figure>
+            -->
           </dd>
           <dt>記録</dt>
           <dd><a href="{{canonical_primary_source_url}}">{{short_primary_source_label}}</a></dd>

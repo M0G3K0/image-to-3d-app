@@ -314,10 +314,12 @@ class ValidatorTests(unittest.TestCase):
         self.assertTrue(is_primary_source_url(f"{ROOT}/blob/{sha}/docs/issue-history/120-po-confirmation-html.md"))
         self.assertTrue(is_primary_source_url(f"{ROOT}/blob/{sha}/docs/issue-history/120-po-confirmation.md#L12-L18"))
 
-    def test_089_docs_blob_permalink_requires_full_sha_and_docs_path(self) -> None:
+    def test_089_blob_permalink_requires_full_sha_but_allows_repository_paths(self) -> None:
         sha = "75a3636c90f3149211fe7c234929417211780365"
         self.assertFalse(is_primary_source_url(f"{ROOT}/blob/75a3636/docs/issue-history/120-po-confirmation-html.md"))
-        self.assertFalse(is_primary_source_url(f"{ROOT}/blob/{sha}/.agents/skills/po-confirmation-html/SKILL.md"))
+        self.assertTrue(is_primary_source_url(f"{ROOT}/blob/{sha}/.agents/skills/po-confirmation-html/SKILL.md"))
+        self.assertTrue(is_primary_source_url(f"{ROOT}/blob/{sha}/scripts/validate_template.py"))
+        self.assertFalse(is_primary_source_url(f"{ROOT}/blob/{sha}"))
 
     def test_084_visual_requirement_needs_true_flag(self) -> None:
         errors, _ = validate_structure(make_report(), {"120": TITLE}, self.history, require_visual_change=True)
@@ -327,7 +329,8 @@ class ValidatorTests(unittest.TestCase):
         comparison = '''<figure data-visual-comparison="true"><img src="data:image/png;base64,aGVsbG8=" alt="変更前と変更後"><figcaption>変更前と変更後</figcaption></figure>'''
         html = make_report(
             visual_change="true",
-            cards=card(1, "other", result=comparison) + card(2, "tests-ci"),
+            completion_items='<li class="completion-item" data-proof-kind="visual-comparison">画面を比較した。 <a href="#evidence-1">[証跡1]</a></li><li class="completion-item" data-proof-kind="tests-ci">自動検査が通った。 <a href="#evidence-2">[証跡2]</a></li>',
+            cards=card(1, "visual-comparison", result=comparison) + card(2, "tests-ci"),
         )
         errors, _ = validate_structure(html, {"120": TITLE}, self.history, require_visual_change=True)
         self.assertEqual([], errors)
@@ -347,7 +350,8 @@ class ValidatorTests(unittest.TestCase):
         screen = '<figure data-visual-screen="true"><img src="data:image/png;base64,YQ==" alt="設定画面の実際の表示"><figcaption>設定画面の実際の表示</figcaption></figure>'
         html = make_report(
             visual_change="true",
-            cards=card(1, "other", result="実際の画面を確認した。" + screen) + card(2, "tests-ci"),
+            completion_items='<li class="completion-item" data-proof-kind="visual-screen">実画面を確認した。 <a href="#evidence-1">[証跡1]</a></li><li class="completion-item" data-proof-kind="tests-ci">自動検査が通った。 <a href="#evidence-2">[証跡2]</a></li>',
+            cards=card(1, "visual-screen", result="実際の画面を確認した。" + screen) + card(2, "tests-ci"),
         )
         errors, _ = validate_structure(html, {"120": TITLE}, self.history, require_visual_change=True)
         self.assertEqual([], errors)
@@ -356,7 +360,7 @@ class ValidatorTests(unittest.TestCase):
         screen = '<figure data-visual-screen="true"><img src="data:image/png;base64,YQ==" alt="設定画面"><figcaption></figcaption></figure>'
         html = make_report(
             visual_change="true",
-            cards=card(1, "other", result="実際の画面を確認した。" + screen) + card(2, "tests-ci"),
+            cards=card(1, "visual-screen", result="実際の画面を確認した。" + screen) + card(2, "tests-ci"),
         )
         errors, _ = validate_structure(html, {"120": TITLE}, self.history, require_visual_change=True)
         self.assertTrue(any("証拠画像" in error for error in errors), errors)
@@ -366,6 +370,30 @@ class ValidatorTests(unittest.TestCase):
         html = make_report(
             visual_change="true",
             cards=card(1, "other", result="実際の画面を確認した。" + image) + card(2, "tests-ci"),
+        )
+        errors, _ = validate_structure(html, {"120": TITLE}, self.history, require_visual_change=True)
+        self.assertTrue(any("証拠画像" in error for error in errors), errors)
+
+    def test_095_visual_screen_card_needs_visual_screen_proof_kind(self) -> None:
+        screen = '<figure data-visual-screen="true"><img src="data:image/png;base64,YQ==" alt="設定画面"><figcaption>設定画面</figcaption></figure>'
+        html = make_report(
+            visual_change="true",
+            cards=card(1, "other", result=screen) + card(2, "tests-ci"),
+        )
+        errors, _ = validate_structure(html, {"120": TITLE}, self.history, require_visual_change=True)
+        self.assertTrue(any("証拠画像" in error for error in errors), errors)
+
+    def test_096_visual_screen_proof_kind_is_allowed(self) -> None:
+        html = make_report(completion_items='<li class="completion-item" data-proof-kind="visual-screen">画面を確かめた。 <a href="#evidence-1">[証跡1]</a></li><li class="completion-item" data-proof-kind="tests-ci">自動検査が通った。 <a href="#evidence-2">[証跡2]</a></li>', cards=card(1, "visual-screen") + card(2, "tests-ci"))
+        errors, _ = validate_structure(html, {"120": TITLE}, self.history)
+        self.assertEqual([], errors)
+
+    def test_097_visual_comparison_card_needs_visual_comparison_proof_kind(self) -> None:
+        comparison = '<figure data-visual-comparison="true"><img src="data:image/png;base64,YQ==" alt="変更前"><img src="data:image/png;base64,Yg==" alt="変更後"><figcaption>変更前と変更後</figcaption></figure>'
+        html = make_report(
+            visual_change="true",
+            completion_items='<li class="completion-item" data-proof-kind="other">画面を比較した。 <a href="#evidence-1">[証跡1]</a></li><li class="completion-item" data-proof-kind="tests-ci">自動検査が通った。 <a href="#evidence-2">[証跡2]</a></li>',
+            cards=card(1, "other", result=comparison) + card(2, "tests-ci"),
         )
         errors, _ = validate_structure(html, {"120": TITLE}, self.history, require_visual_change=True)
         self.assertTrue(any("証拠画像" in error for error in errors), errors)
@@ -429,7 +457,7 @@ class ValidatorTests(unittest.TestCase):
 
     def test_065_embedded_comparison_passes(self) -> None:
         figure = '<figure data-visual-comparison="true"><img src="data:image/png;base64,YQ==" alt="変更前"><img src="data:image/png;base64,Yg==" alt="変更後"><figcaption>変更前と変更後の比較</figcaption></figure>'
-        html = make_report(visual_change="true", cards=card(1, "other").replace("変更点を確認した。", "変更点を確認した。" + figure) + card(2, "tests-ci"))
+        html = make_report(visual_change="true", completion_items='<li class="completion-item" data-proof-kind="visual-comparison">画面を比較した。 <a href="#evidence-1">[証跡1]</a></li><li class="completion-item" data-proof-kind="tests-ci">自動検査が通った。 <a href="#evidence-2">[証跡2]</a></li>', cards=card(1, "visual-comparison").replace("変更点を確認した。", "変更点を確認した。" + figure) + card(2, "tests-ci"))
         self.assertEqual([], self.inspect(html))
 
     def test_066_feedback_section_is_required(self) -> None:

@@ -29,7 +29,7 @@ MAX_OPENING_CHARS = 1200
 MAX_SHORT_LINK_CHARS = 20
 VALID_PROOF_KINDS = {
     "cause-analysis", "tests-ci", "regeneration-structure", "first-look",
-    "visual-comparison", "other",
+    "visual-comparison", "visual-screen", "other",
 }
 VALID_PO_FEEDBACK_DECISIONS = {"pending", "accepted_by_po", "rejected_by_po"}
 BANNED_WORDS = re.compile(r"など|(?<![一-龯々])等(?![一-龯々])|所定の|N個|言い戻し検定|接続モック|文書CI|回帰テスト|地図")
@@ -96,10 +96,9 @@ def is_primary_source_url(href: str) -> bool:
     ):
         return True
     if (
-        len(parts) >= 6
+        len(parts) >= 5
         and parts[2] == "blob"
         and re.fullmatch(r"[0-9a-fA-F]{40}", parts[3])
-        and parts[4] == "docs"
         and (not parsed.fragment or re.fullmatch(r"L\d+(?:-L\d+)?", parsed.fragment))
     ):
         return True
@@ -445,6 +444,7 @@ class VisualAuditParser(HTMLParser):
         self.figure: dict[str, object] | None = None
         self.figures: list[dict[str, object]] = []
         self.caption: list[str] | None = None
+        self.current_proof_kind: str | None = None
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attributes = dict(attrs)
@@ -453,6 +453,9 @@ class VisualAuditParser(HTMLParser):
             self.visual_change = attributes.get("data-visual-change")
         elif tag == "article" and "evidence-card" in classes:
             self.card_depth += 1
+            self.current_proof_kind = None
+        elif tag == "h3" and self.card_depth:
+            self.current_proof_kind = attributes.get("data-proof-kind")
         elif tag == "figure" and self.card_depth:
             figure_kind = None
             if attributes.get("data-visual-comparison") == "true":
@@ -460,7 +463,12 @@ class VisualAuditParser(HTMLParser):
             elif attributes.get("data-visual-screen") == "true":
                 figure_kind = "screen"
             if figure_kind:
-                self.figure = {"kind": figure_kind, "images": [], "caption": []}
+                self.figure = {
+                    "kind": figure_kind,
+                    "proof_kind": self.current_proof_kind,
+                    "images": [],
+                    "caption": [],
+                }
         elif tag == "img" and self.figure is not None:
             self.figure["images"].append({"src": attributes.get("src") or "", "alt": attributes.get("alt") or ""})
         elif tag == "figcaption" and self.figure is not None:
@@ -475,6 +483,8 @@ class VisualAuditParser(HTMLParser):
             self.figure = None
         elif tag == "article" and self.card_depth:
             self.card_depth -= 1
+            if self.card_depth == 0:
+                self.current_proof_kind = None
 
     def handle_data(self, data: str) -> None:
         if self.caption is not None:
@@ -806,11 +816,13 @@ def validate_structure(
                 )
                 is_comparison = (
                     figure.get("kind") == "comparison"
+                    and figure.get("proof_kind") == "visual-comparison"
                     and "変更前" in caption
                     and "変更後" in caption
                 )
                 is_real_screen = (
                     figure.get("kind") == "screen"
+                    and figure.get("proof_kind") == "visual-screen"
                     and bool(caption)
                 )
                 if images_are_embedded and (is_comparison or is_real_screen):
