@@ -35,6 +35,7 @@
 </head>
 <body data-report-kind="{{completion_milestone_or_decision}}" data-action-needed="{{true_or_false}}">
   <header>
+    <!-- h1にはIssue本文の正式タイトルをそのまま写す。報告用の題名や質問への回答で置き換えない。 -->
     <h1 id="report-title">
       <a class="issue-title" data-issue-number="{{issue_number_1}}" href="{{canonical_issue_url_1}}">{{issue_1_official_title}}</a>
       <span class="muted issue-number-label">（<a class="issue-number" href="{{canonical_issue_url_1}}">Issue #{{issue_number_1}}</a>）</span>

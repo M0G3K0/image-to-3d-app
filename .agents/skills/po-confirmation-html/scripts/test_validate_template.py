@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
-import sys
+import hashlib
 import re
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -29,6 +32,7 @@ def make_report(
     background_sentences: int = 2,
     missing_title: bool = False,
     title_moved_out_of_h1: bool = False,
+    wrong_title_text: bool = False,
     bad_work_item: bool = False,
     missing_card: bool = False,
     hidden_content: bool = False,
@@ -69,9 +73,11 @@ def make_report(
     title_url = f"{repo}/issues/235"
     source_issue_url = f"{repo}/issues/120"
     record_url = "" if bad_record_link else f'{repo}/issues/235'
+    official_title = "docs: 確認HTMLの形と証拠を直す"
+    displayed_title = "作業報告：見つけたこと" if wrong_title_text else official_title
     title = "" if missing_title else (
         '<a class="issue-title" data-issue-number="235" '
-        f'href="{title_url}">docs: 確認HTMLの形と証拠を直す</a>'
+        f'href="{title_url}">{displayed_title}</a>'
     )
     number_href = f'{repo}/issues/236' if bad_number_link else title_url
     issue_number_link = f'<a class="issue-number" href="{number_href}">Issue #235</a>'
@@ -309,12 +315,18 @@ def make_keyed_regression_report(
 
 
 class ValidateTemplateRegressionTests(unittest.TestCase):
-    def assert_valid(self, source: str) -> None:
-        errors, _ = validate_template.validate_structure(source)
+    def assert_valid(self, source: str, official_title: str = "docs: 確認HTMLの形と証拠を直す") -> None:
+        errors, _ = validate_template.validate_structure(
+            source,
+            expected_issue_titles={"235": official_title},
+        )
         self.assertEqual([], errors)
 
     def assert_invalid_with(self, source: str, expected: str) -> None:
-        errors, _ = validate_template.validate_structure(source)
+        errors, _ = validate_template.validate_structure(
+            source,
+            expected_issue_titles={"235": "docs: 確認HTMLの形と証拠を直す"},
+        )
         self.assertTrue(any(expected in error for error in errors), errors)
 
     def test_complete_report_passes(self) -> None:
@@ -332,12 +344,64 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
     def test_opening_sections_must_be_in_order(self) -> None:
         self.assert_invalid_with(make_report(wrong_section_order=True), "4区分が")
 
+    def test_question_led_opening_cannot_replace_the_four_fixed_sections(self) -> None:
+        source = make_report()
+        source = re.sub(
+            r'<section id="background">.*?<section id="evidence-details">',
+            '<section id="question-led"><h2>冒頭で確認する3点</h2><p>3問への回答</p></section>'
+            '<section id="evidence-details">',
+            source,
+            count=1,
+            flags=re.DOTALL,
+        )
+        self.assert_invalid_with(source, "区分が必須の6つと一致しない")
+
     def test_background_must_have_two_sentences(self) -> None:
         self.assert_invalid_with(make_report(background_sentences=1), "背景は")
         self.assert_invalid_with(make_report(background_sentences=3), "背景は")
 
     def test_issue_titles_must_be_in_the_h1(self) -> None:
         self.assert_invalid_with(make_report(title_moved_out_of_h1=True), "正式タイトル")
+
+    def test_h1_title_must_match_the_primary_source_title(self) -> None:
+        self.assert_invalid_with(
+            make_report(wrong_title_text=True),
+            "一次資料の正式タイトルと一致しない",
+        )
+
+    def test_primary_source_title_is_required_for_completion_reports(self) -> None:
+        errors, _ = validate_template.validate_structure(make_report())
+        self.assertTrue(any("--official-title" in error for error in errors), errors)
+
+    def test_cli_requires_primary_title_and_reports_checked_file_hash(self) -> None:
+        source = make_report()
+        with tempfile.TemporaryDirectory() as directory:
+            report_path = Path(directory) / "report.html"
+            report_path.write_text(source, encoding="utf-8")
+            script_path = Path(__file__).resolve().with_name("validate_template.py")
+            missing_title = subprocess.run(
+                [sys.executable, str(script_path), str(report_path)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(0, missing_title.returncode)
+            self.assertIn("--official-title", missing_title.stderr)
+
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(script_path),
+                    str(report_path),
+                    "--official-title",
+                    "235=docs: 確認HTMLの形と証拠を直す",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertIn(hashlib.sha256(source.encode("utf-8")).hexdigest(), result.stdout)
 
     def test_missing_formal_issue_title_fails(self) -> None:
         self.assert_invalid_with(make_report(missing_title=True), "正式タイトル")
@@ -553,7 +617,7 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
 
     def test_official_issue_title_is_not_subject_to_prose_rules(self) -> None:
         source = make_report().replace("docs: 確認HTMLの形と証拠を直す", "docs: 回帰テストを追加する")
-        self.assert_valid(source)
+        self.assert_valid(source, official_title="docs: 回帰テストを追加する")
 
     def test_ai_done_claim_is_rejected(self) -> None:
         self.assert_invalid_with(make_report(ai_done_claim=True), "AIによるDone可否")
@@ -607,6 +671,7 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
         self.assertIn('id="feedback-findings"', source)
         self.assertIn('class="evidence-card"', source)
         self.assertIn('id="supplemental-info"', source)
+        self.assertIn("報告用の題名や質問への回答で置き換えない", source)
 
     def test_first_look_rules_cover_failure_mapping_tests_and_memory(self) -> None:
         skill = Path(__file__).resolve().parents[1] / "SKILL.md"

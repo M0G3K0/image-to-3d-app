@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import sys
 from collections import Counter
@@ -776,7 +777,10 @@ def validate_regression_traces(
     return errors
 
 
-def validate_structure(source: str) -> tuple[list[str], list[str]]:
+def validate_structure(
+    source: str,
+    expected_issue_titles: dict[str, str] | None = None,
+) -> tuple[list[str], list[str]]:
     report = ReportParser()
     report.feed(source)
     opening = OpeningAuditParser()
@@ -851,6 +855,7 @@ def validate_structure(source: str) -> tuple[list[str], list[str]]:
             errors.append("4つの冒頭区分がタイトルより後にない")
 
         title_numbers: list[str] = []
+        titles_by_number: dict[str, str] = {}
         for title in report.issue_title_records:
             href = str(title["href"])
             issue_number = issue_number_from_github_url(href)
@@ -858,6 +863,16 @@ def validate_structure(source: str) -> tuple[list[str], list[str]]:
                 errors.append("各Issueの正式タイトルとリンクをh1の中に置く")
             else:
                 title_numbers.append(issue_number)
+                titles_by_number[issue_number] = normalize(str(title["text"]))
+        if expected_issue_titles is None:
+            errors.append("一次資料の正式タイトルを --official-title ISSUE番号=正式タイトル で渡す")
+        else:
+            if set(expected_issue_titles) != set(title_numbers):
+                errors.append("h1のIssue番号と一次資料から渡した正式タイトルの対象が一致しない")
+            for issue_number, expected_title in expected_issue_titles.items():
+                actual_title = titles_by_number.get(issue_number)
+                if actual_title is not None and actual_title != normalize(expected_title):
+                    errors.append(f"Issue #{issue_number}のh1が一次資料の正式タイトルと一致しない")
         number_links = [
             anchor for anchor in link_audit.anchors
             if "issue-number" in anchor.get("classes", [])
@@ -1042,6 +1057,13 @@ def validate_structure(source: str) -> tuple[list[str], list[str]]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("html_file", type=Path, help="HTML report to check")
+    parser.add_argument(
+        "--official-title",
+        action="append",
+        default=[],
+        metavar="ISSUE_NUMBER=TITLE",
+        help="一次資料から確認した正式タイトル。対象Issueごとに指定する",
+    )
     args = parser.parse_args()
     try:
         source = args.html_file.read_text(encoding="utf-8")
@@ -1049,7 +1071,23 @@ def main() -> int:
         print(f"検査対象を読めない: {error}", file=sys.stderr)
         return 2
 
-    errors, warnings = validate_structure(source)
+    expected_issue_titles: dict[str, str] = {}
+    for value in args.official_title:
+        issue_number, separator, title = value.partition("=")
+        if not separator or not issue_number.isdigit() or not normalize(title):
+            print("正式タイトルは ISSUE_NUMBER=TITLE の形で指定する", file=sys.stderr)
+            return 2
+        if issue_number in expected_issue_titles:
+            print(f"Issue #{issue_number}の正式タイトルが重複している", file=sys.stderr)
+            return 2
+        expected_issue_titles[issue_number] = title
+
+    digest = hashlib.sha256(source.encode("utf-8")).hexdigest()
+    print(f"検査対象のSHA-256: {digest}")
+    errors, warnings = validate_structure(
+        source,
+        expected_issue_titles=expected_issue_titles or None,
+    )
     if errors:
         print("構造検査に失敗:", file=sys.stderr)
         for error in errors:
@@ -1058,7 +1096,7 @@ def main() -> int:
             print(f"警告: {warning}", file=sys.stderr)
         return 1
     print(
-        f"冒頭4区分（{MAX_OPENING_CHARS}字以内）のつながり、短いリンクと番号、正式タイトル、要件の扱い、URL、証跡3行（各行{MAX_EVIDENCE_ROW_CHARS}字以内）を確認: {args.html_file}"
+        f"理想形の冒頭4区分（{MAX_OPENING_CHARS}字以内）、一次資料との正式タイトル一致、短いリンクと番号、要件の扱い、URL、証跡3行（各行{MAX_EVIDENCE_ROW_CHARS}字以内）を確認: {args.html_file}"
     )
     for warning in warnings:
         print(f"警告: {warning}", file=sys.stderr)

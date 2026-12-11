@@ -183,5 +183,5 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/yomiyasu_check.py verify --final 提出す�
 - 完了確認HTMLの日本語を整える依頼では、まず [`po-confirmation-html-rules.md`](references/po-confirmation-html-rules.md) と [`po-confirmation-html-format.md`](references/po-confirmation-html-format.md) を読む。前者には、このリポジトリの日本語文体と検査の決まりを全文で収録し、後者にはPOが固定した様式の理想サンプルを全文で収録している。
 - Yomiyasuを使う範囲はHTMLの日本語本文だけ。HTMLタグ、見出しの種類と順番、4区分、証跡カードの3行、補足情報の位置、リンク、ID、属性、画像、検証済みの事実を変更しない。理想サンプルにない区分を足したり、既存の区分を移動・削除したりしない。
 - 文章を整えるときも、POが固定した様式を守る。背景・目的・やったこと・完了の根拠のつながり、各カードの「やり方・結果・記録」、短い証跡リンク、補足情報という配置を変えない。言い回しだけを直す。
-- HTML全体をYomiyasuの入力として書き換えない。対象の日本語本文を別の作業用テキストに取り出して確認し、採用した文面だけを対応する本文へ戻す。戻した後にHTML全体の構造を目視し、`.agents/skills/po-confirmation-html/scripts/validate_template.py` を実行する。
+- HTML全体をYomiyasuの入力として書き換えない。対象の日本語本文を別の作業用テキストに取り出して確認し、採用した文面だけを対応する本文へ戻す。戻した後にHTML全体の構造を目視し、`.agents/skills/po-confirmation-html/scripts/validate_template.py` を実行する。完了確認では、Issue本文から取得した正式タイトルごとに `--official-title ISSUE番号=正式タイトル` を指定し、出力されたSHA-256が検品対象HTMLと一致することも確認する。
 - Yomiyasuのlintが出す候補は直すべき欠陥の判定ではない。意味・事実・条件を変えない候補だけ採用し、書き換えたら元資料と照合する。Yomiyasuの確認結果をHTML構造検査やPO様式への適合確認の代わりにしない。
