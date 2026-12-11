@@ -650,6 +650,11 @@ def validate_structure(
             issue_number = re.search(rf"Issue\s+#{re.escape(number)}(?!\d)", text)
             pr_number = re.search(rf"PR\s+#{re.escape(number)}(?!\d)", text)
             href = str(anchor.get("href", ""))
+            title_number = "issue-number" in classes and anchor.get("in_h1") is True
+            if title_number:
+                if text != f"#{number}" or issue_number_from_github_url(href) != number:
+                    errors.append(f"h1末尾のIssue番号は（#{number}）の短い表記にする")
+                continue
             if issue_number and issue_number_from_github_url(href) != number:
                 errors.append(f"Issue番号の表示とリンク先が一致しない: Issue #{number}")
             elif pr_number and pull_number_from_github_url(href) != number:
@@ -693,7 +698,7 @@ def validate_structure(
             or any(not a.get("in_h1") for a in number_anchors)
             or number_targets != title_numbers
         ):
-            errors.append("h1のIssue番号リンクは直前の正式タイトルと同じ対象を示す")
+            errors.append("h1末尾の（#番号）リンクは直前の正式タイトルと同じ対象を示す")
         expected_h1_sequence = [part for _ in title_numbers for part in ("formal-title", "issue-number")]
         h1_sequence = report.h1_flow
         if h1_sequence != expected_h1_sequence:

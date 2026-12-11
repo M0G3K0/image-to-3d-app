@@ -83,7 +83,7 @@ def make_report(
     return f'''<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{title}</title></head>
 <body data-report-kind="completion" data-action-needed="false" data-visual-change="{visual_change}">
-<header><h1 id="report-title"><span class="formal-title">{title}</span>（<a class="issue-number" href="{ISSUE}">Issue #120</a>）</h1></header>
+<header><h1 id="report-title"><span class="formal-title">{title}</span>（<a class="issue-number" href="{ISSUE}">#120</a>）</h1></header>
 <main>{sections}{supplemental}</main></body></html>'''
 
 
@@ -153,8 +153,8 @@ class ValidatorTests(unittest.TestCase):
         self.assert_rejected(make_report().replace("<h1 id=\"report-title\">", "<h2 id=\"report-title\">").replace("</h1>", "</h2>"), "正式タイトルのh1")
 
     def test_013_issue_number_link_must_follow_title(self) -> None:
-        original = f'<span class="formal-title">{TITLE}</span>（<a class="issue-number" href="{ISSUE}">Issue #120</a>）'
-        reordered = f'<a class="issue-number" href="{ISSUE}">Issue #120</a> <span class="formal-title">{TITLE}</span>'
+        original = f'<span class="formal-title">{TITLE}</span>（<a class="issue-number" href="{ISSUE}">#120</a>）'
+        reordered = f'<a class="issue-number" href="{ISSUE}">#120</a> <span class="formal-title">{TITLE}</span>'
         html = make_report().replace(original, reordered)
         self.assert_rejected(html, "h1はプレーンな正式タイトル")
 
@@ -383,12 +383,13 @@ class ValidatorTests(unittest.TestCase):
         self.assert_rejected(html, "番号に種類表示とリンク")
 
     def test_054_number_link_requires_issue_or_pr_label(self) -> None:
-        html = make_report().replace('>Issue #120</a>', '> #120</a>')
+        note = f'関連PR: <a href="{PR}">PR #257</a>は未マージ。対象外: <a href="{ROOT}/issues/156">Issue #156</a>。未実施: 表示。<a href="{ISSUE}">#120</a>'
+        html = make_report(note=note)
         self.assert_rejected(html, "番号リンクにIssueまたはPR")
 
     def test_055_issue_number_text_must_match_link(self) -> None:
-        html = make_report().replace('>Issue #120</a>', '>Issue #39</a>')
-        self.assert_rejected(html, "番号の表示とリンク先が一致しない")
+        html = make_report().replace('>#120</a>', '> #39</a>')
+        self.assert_rejected(html, "h1末尾のIssue番号は")
 
     def test_056_pr_number_must_use_pull_url(self) -> None:
         html = make_report(note=f'関連PR: <a href="{ISSUE}">PR #257</a>は未マージ。対象外: 保存。未実施: 表示。')
@@ -457,6 +458,10 @@ class ValidatorTests(unittest.TestCase):
     def test_072_banned_reference_word_is_rejected(self) -> None:
         self.assert_rejected(make_report().replace("人が結果を", "上記の人が結果を"), "離れた箇所")
 
+    def test_094_h1_number_suffix_matches_fixed_sample(self) -> None:
+        html = make_report().replace('>#120</a>', '>Issue #120</a>')
+        self.assert_rejected(html, "h1末尾のIssue番号は（#120）")
+
     def test_093_compound_with等_is_not_a_banned_standalone_word(self) -> None:
         html = make_report().replace("ひな形の区分を固定した。", "ひな形の区分を同等の条件で固定した。")
         self.assertEqual([], self.inspect(html))
@@ -490,7 +495,7 @@ class ValidatorTests(unittest.TestCase):
             source,
         )
         self.assertIn(
-            '<span class="formal-title">{{issue_1_official_title}}</span>（<a class="issue-number" href="{{canonical_issue_url_1}}">Issue #{{issue_number_1}}</a>）',
+            '<span class="formal-title">{{issue_1_official_title}}</span>（<a class="issue-number" href="{{canonical_issue_url_1}}">#{{issue_number_1}}</a>）',
             source,
         )
         self.assertNotIn('<span class="muted">（<a class="issue-number"', source)
