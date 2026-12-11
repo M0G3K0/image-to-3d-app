@@ -309,6 +309,16 @@ class ValidatorTests(unittest.TestCase):
     def test_083_pull_commit_url_is_allowed(self) -> None:
         self.assertTrue(is_primary_source_url(f"{PR}/commits/75a3636c90f3149211fe7c234929417211780365"))
 
+    def test_088_docs_blob_permalink_is_a_primary_source(self) -> None:
+        sha = "75a3636c90f3149211fe7c234929417211780365"
+        self.assertTrue(is_primary_source_url(f"{ROOT}/blob/{sha}/docs/issue-history/120-po-confirmation-html.md"))
+        self.assertTrue(is_primary_source_url(f"{ROOT}/blob/{sha}/docs/issue-history/120-po-confirmation.md#L12-L18"))
+
+    def test_089_docs_blob_permalink_requires_full_sha_and_docs_path(self) -> None:
+        sha = "75a3636c90f3149211fe7c234929417211780365"
+        self.assertFalse(is_primary_source_url(f"{ROOT}/blob/75a3636/docs/issue-history/120-po-confirmation-html.md"))
+        self.assertFalse(is_primary_source_url(f"{ROOT}/blob/{sha}/.agents/skills/po-confirmation-html/SKILL.md"))
+
     def test_084_visual_requirement_needs_true_flag(self) -> None:
         errors, _ = validate_structure(make_report(), {"120": TITLE}, self.history, require_visual_change=True)
         self.assertTrue(any("data-visual-changeをtrue" in error for error in errors), errors)
@@ -324,7 +334,7 @@ class ValidatorTests(unittest.TestCase):
 
     def test_086_visual_requirement_needs_embedded_image(self) -> None:
         errors, _ = validate_structure(make_report(visual_change="true"), {"120": TITLE}, self.history, require_visual_change=True)
-        self.assertTrue(any("変更前後の画像" in error for error in errors), errors)
+        self.assertTrue(any("証拠画像" in error for error in errors), errors)
 
     def test_087_h1_title_is_not_a_link(self) -> None:
         html = make_report().replace(
@@ -332,6 +342,33 @@ class ValidatorTests(unittest.TestCase):
             f'<a href="{ISSUE}">{TITLE}</a>',
         )
         self.assert_rejected(html, "h1はプレーンな正式タイトル")
+
+    def test_090_visual_requirement_passes_with_single_real_screen_image(self) -> None:
+        screen = '<figure data-visual-screen="true"><img src="data:image/png;base64,YQ==" alt="設定画面の実際の表示"><figcaption>設定画面の実際の表示</figcaption></figure>'
+        html = make_report(
+            visual_change="true",
+            cards=card(1, "other", result="実際の画面を確認した。" + screen) + card(2, "tests-ci"),
+        )
+        errors, _ = validate_structure(html, {"120": TITLE}, self.history, require_visual_change=True)
+        self.assertEqual([], errors)
+
+    def test_091_real_screen_evidence_requires_description(self) -> None:
+        screen = '<figure data-visual-screen="true"><img src="data:image/png;base64,YQ==" alt="設定画面"><figcaption></figcaption></figure>'
+        html = make_report(
+            visual_change="true",
+            cards=card(1, "other", result="実際の画面を確認した。" + screen) + card(2, "tests-ci"),
+        )
+        errors, _ = validate_structure(html, {"120": TITLE}, self.history, require_visual_change=True)
+        self.assertTrue(any("証拠画像" in error for error in errors), errors)
+
+    def test_092_visual_evidence_is_not_inferred_from_unmarked_images(self) -> None:
+        image = '<img src="data:image/png;base64,YQ==" alt="画面の表示">'
+        html = make_report(
+            visual_change="true",
+            cards=card(1, "other", result="実際の画面を確認した。" + image) + card(2, "tests-ci"),
+        )
+        errors, _ = validate_structure(html, {"120": TITLE}, self.history, require_visual_change=True)
+        self.assertTrue(any("証拠画像" in error for error in errors), errors)
 
     def test_051_wrong_github_owner_is_rejected(self) -> None:
         html = make_report().replace("github.com/M0G3K0/", "github.com/MOG3KO/")
@@ -386,8 +423,8 @@ class ValidatorTests(unittest.TestCase):
         html = make_report(cards=card(1, "other").replace('<dl>', '<table><tr><td>').replace('</dl>', '</td></tr></table>') + card(2, "tests-ci"))
         self.assert_rejected(html, "表・隠し要素")
 
-    def test_064_visual_change_requires_embedded_comparison(self) -> None:
-        self.assert_rejected(make_report(visual_change="true"), "変更前後の画像")
+    def test_064_visual_change_requires_embedded_evidence_image(self) -> None:
+        self.assert_rejected(make_report(visual_change="true"), "証拠画像")
 
     def test_065_embedded_comparison_passes(self) -> None:
         figure = '<figure data-visual-comparison="true"><img src="data:image/png;base64,YQ==" alt="変更前"><img src="data:image/png;base64,Yg==" alt="変更後"><figcaption>変更前と変更後の比較</figcaption></figure>'
@@ -419,6 +456,10 @@ class ValidatorTests(unittest.TestCase):
 
     def test_072_banned_reference_word_is_rejected(self) -> None:
         self.assert_rejected(make_report().replace("人が結果を", "上記の人が結果を"), "離れた箇所")
+
+    def test_093_compound_with等_is_not_a_banned_standalone_word(self) -> None:
+        html = make_report().replace("ひな形の区分を固定した。", "ひな形の区分を同等の条件で固定した。")
+        self.assertEqual([], self.inspect(html))
 
     def test_073_polite_style_is_rejected(self) -> None:
         self.assert_rejected(make_report().replace("ひな形の区分を固定した。", "ひな形の区分を固定しました。"), "文体は")

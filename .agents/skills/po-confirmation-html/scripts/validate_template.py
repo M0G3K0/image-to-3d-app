@@ -32,7 +32,7 @@ VALID_PROOF_KINDS = {
     "visual-comparison", "other",
 }
 VALID_PO_FEEDBACK_DECISIONS = {"pending", "accepted_by_po", "rejected_by_po"}
-BANNED_WORDS = re.compile(r"など|等|所定の|N個|言い戻し検定|接続モック|文書CI|回帰テスト|地図")
+BANNED_WORDS = re.compile(r"など|(?<![一-龯々])等(?![一-龯々])|所定の|N個|言い戻し検定|接続モック|文書CI|回帰テスト|地図")
 BANNED_REFERENCES = re.compile(r"上記|前述|上述|前項|前者|後者|先ほど|前の(?:節|項|欄)")
 BANNED_STYLE = re.compile(
     r"(?:です|でした|ます|ました|ません|ましょう|ください|ございます)(?=[。！？\s]|$)|"
@@ -93,6 +93,14 @@ def is_primary_source_url(href: str) -> bool:
         and parts[4] == "commits"
         and re.fullmatch(r"[0-9a-fA-F]{7,40}", parts[5])
         and not parsed.fragment
+    ):
+        return True
+    if (
+        len(parts) >= 6
+        and parts[2] == "blob"
+        and re.fullmatch(r"[0-9a-fA-F]{40}", parts[3])
+        and parts[4] == "docs"
+        and (not parsed.fragment or re.fullmatch(r"L\d+(?:-L\d+)?", parsed.fragment))
     ):
         return True
     return False
@@ -428,7 +436,7 @@ class EvidenceCardParser(HTMLParser):
 
 
 class VisualAuditParser(HTMLParser):
-    """Check embedded before/after images for reports that change screen appearance."""
+    """Check embedded comparison or real-screen evidence images."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -445,8 +453,14 @@ class VisualAuditParser(HTMLParser):
             self.visual_change = attributes.get("data-visual-change")
         elif tag == "article" and "evidence-card" in classes:
             self.card_depth += 1
-        elif tag == "figure" and self.card_depth and attributes.get("data-visual-comparison") == "true":
-            self.figure = {"images": [], "caption": []}
+        elif tag == "figure" and self.card_depth:
+            figure_kind = None
+            if attributes.get("data-visual-comparison") == "true":
+                figure_kind = "comparison"
+            elif attributes.get("data-visual-screen") == "true":
+                figure_kind = "screen"
+            if figure_kind:
+                self.figure = {"kind": figure_kind, "images": [], "caption": []}
         elif tag == "img" and self.figure is not None:
             self.figure["images"].append({"src": attributes.get("src") or "", "alt": attributes.get("alt") or ""})
         elif tag == "figcaption" and self.figure is not None:
@@ -776,19 +790,28 @@ def validate_structure(
             warnings.append("対象Issueの要件表に一次資料リンクがあるか人が確認する")
 
         if visual.visual_change == "true":
-            comparisons = []
+            acceptable_visual_evidence = []
             for figure in visual.figures:
                 images = figure.get("images", [])
                 caption = normalize("".join(figure.get("caption", [])))
-                if (
-                    images
-                    and all(re.fullmatch(r"data:image/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+", str(image.get("src", ""))) for image in images)
-                    and all(normalize(str(image.get("alt", ""))) for image in images)
-                    and "変更前" in caption and "変更後" in caption
-                ):
-                    comparisons.append(figure)
-            if not comparisons:
-                errors.append("画面を変える報告には変更前後の画像をHTMLへ埋め込む")
+                images_are_embedded = bool(images) and all(
+                    re.fullmatch(r"data:image/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+", str(image.get("src", "")))
+                    and normalize(str(image.get("alt", "")))
+                    for image in images
+                )
+                is_comparison = (
+                    figure.get("kind") == "comparison"
+                    and "変更前" in caption
+                    and "変更後" in caption
+                )
+                is_real_screen = (
+                    figure.get("kind") == "screen"
+                    and bool(caption)
+                )
+                if images_are_embedded and (is_comparison or is_real_screen):
+                    acceptable_visual_evidence.append(figure)
+            if not acceptable_visual_evidence:
+                errors.append("画面を変える報告には変更前後の比較画像または実画面の証拠画像をHTMLへ埋め込む")
 
         if "feedback-findings" not in ids:
             errors.append("初見チェックやレビューで出た指摘を記録する欄がない")

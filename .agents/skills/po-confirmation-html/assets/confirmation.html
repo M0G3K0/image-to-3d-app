@@ -84,7 +84,7 @@
           <dt>結果</dt>
           <dd>
             {{short_verified_result}}
-            <!-- UI・レイアウト・HTML様式の作成や改訂を扱う場合はdata-visual-changeをtrueにし、Before/After比較画像または実画面の証拠画像を埋め込む。画面のない確認では文章の記録でよい。 -->
+            <!-- UI・レイアウト・HTML様式の作成や改訂を扱う場合はdata-visual-changeをtrueにし、data-visual-comparison="true"のBefore/After比較画像またはdata-visual-screen="true"の実画面証拠画像を埋め込む。画面のない確認では文章の記録でよい。 -->
             <figure data-visual-comparison="true">
               <img src="{{embedded_before_after_image_data_uri}}" alt="{{what_the_before_after_comparison_shows}}">
               <figcaption>{{before_and_after_caption}}</figcaption>
