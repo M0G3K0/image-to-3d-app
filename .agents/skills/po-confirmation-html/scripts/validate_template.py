@@ -27,6 +27,9 @@ MAX_EVIDENCE_ROW_CHARS = 180
 MAX_OPENING_ITEMS = 7
 MAX_OPENING_CHARS = 1200
 MAX_SHORT_LINK_CHARS = 20
+VALID_PROOF_KINDS = {"cause-analysis", "tests-ci", "regeneration-structure", "first-look", "visual-comparison", "other"}
+OPENING_IMPLEMENTATION_TERMS = re.compile(r"data-[a-z][a-z0-9-]*|HTML属性|DOM|参照属性|同じ識別子")
+COMPLETION_ACTION_WORDS = re.compile(r"(?:規則|検査|ひな形|スキル|テスト|仕組み).{0,12}(?:追加|修正|変更|実装|整備|削除|作成)(?:した|している|する)")
 VALID_REQUIREMENT_DISPOSITIONS = {
     "implemented", "changed", "removed", "out-of-scope", "pending", "not-applicable"
 }
@@ -55,6 +58,34 @@ def issue_number_from_github_url(href: str) -> str | None:
     if parts[:3] != [CANONICAL_GITHUB_OWNER, CANONICAL_REPOSITORY, "issues"]:
         return None
     return parts[3] if parts[3].isdigit() else None
+
+
+def is_primary_source_url(href: str) -> bool:
+    """Accept only absolute direct links to primary GitHub records in this repo."""
+    parsed = urlsplit(href)
+    if parsed.scheme != "https" or parsed.hostname != CANONICAL_GITHUB_HOST:
+        return False
+    parts = [unquote(part) for part in parsed.path.split("/") if part]
+    if parts[:2] != [CANONICAL_GITHUB_OWNER, CANONICAL_REPOSITORY]:
+        return False
+    if len(parts) == 4 and parts[2] in {"issues", "pull"}:
+        return parts[3].isdigit()
+    if len(parts) == 4 and parts[2] == "commit":
+        return bool(re.fullmatch(r"[0-9a-fA-F]{7,40}", parts[3]))
+    if len(parts) == 5 and parts[2:4] == ["actions", "runs"]:
+        return parts[4].isdigit()
+    return False
+
+
+def issue_number_from_primary_source_url(href: str) -> str | None:
+    """Return the issue number for an Issue or its comment URL."""
+    if not is_primary_source_url(href):
+        return None
+    parsed = urlsplit(href)
+    parts = [unquote(part) for part in parsed.path.split("/") if part]
+    if len(parts) == 4 and parts[2] == "issues":
+        return parts[3]
+    return None
 
 
 class ReportParser(HTMLParser):
@@ -153,6 +184,10 @@ class ReportParser(HTMLParser):
                 }
             if self.current_feedback is not None:
                 self.current_feedback["links"] = int(self.current_feedback["links"]) + 1
+            if self.current_requirement is not None:
+                links = self.current_requirement["links"]
+                assert isinstance(links, list)
+                links.append(href)
         elif tag == "img":
             self.image_alts.append(attributes.get("alt"))
         elif tag in {"details", "summary"}:
@@ -166,8 +201,11 @@ class ReportParser(HTMLParser):
             self.current_work_item = {"text": []}
         if tag == "li" and "issue-requirement" in classes:
             self.current_requirement = {
+                "id": identifier,
                 "issue_number": attributes.get("data-issue-number"),
                 "disposition": attributes.get("data-disposition"),
+                "work_refs": (attributes.get("data-work-refs") or "").split(),
+                "links": [],
                 "text": [],
                 "section_id": self.current_section_id,
             }
@@ -279,8 +317,9 @@ class EvidenceCardParser(HTMLParser):
                 self.errors.append("証跡カードを入れ子にしない")
             self.current_card = {
                 "heading_id": None, "heading": "", "labels": [], "values": 0,
-                "row_lengths": [], "record_links": 0, "tables": 0,
+                "row_lengths": [], "record_links": [], "tables": 0,
                 "work_refs": [], "regression_key": None, "test_refs": [],
+                "proof_kind": None,
             }
         if self.current_card is None:
             return
@@ -290,6 +329,7 @@ class EvidenceCardParser(HTMLParser):
             self.current_card["work_refs"] = (attributes.get("data-work-refs") or "").split()
             self.current_card["regression_key"] = attributes.get("data-regression-key")
             self.current_card["test_refs"] = (attributes.get("data-test-refs") or "").split()
+            self.current_card["proof_kind"] = attributes.get("data-proof-kind")
         elif tag == "dt":
             self.capture = ("label", [])
         elif tag == "dd":
@@ -301,7 +341,9 @@ class EvidenceCardParser(HTMLParser):
             labels = self.current_card["labels"]
             assert isinstance(labels, list)
             if labels and labels[-1] == "記録":
-                self.current_card["record_links"] = int(self.current_card["record_links"]) + 1
+                links = self.current_card["record_links"]
+                assert isinstance(links, list)
+                links.append(attributes.get("href") or "")
 
     def handle_endtag(self, tag: str) -> None:
         if self.current_card is None:
@@ -329,8 +371,14 @@ class EvidenceCardParser(HTMLParser):
                 self.errors.append("証跡カードにidつきの見出しがない")
             if labels != ["やり方", "結果", "記録"] or int(card["values"]) != 3:
                 self.errors.append("証跡カードは「やり方・結果・記録」の3行にする")
-            if int(card["record_links"]) < 1:
+            record_links = card["record_links"]
+            assert isinstance(record_links, list)
+            if not record_links:
                 self.errors.append("証跡カードの記録行に根拠リンクがない")
+            elif any(not is_primary_source_url(str(href)) for href in record_links):
+                self.errors.append("証跡カードの記録リンクは一次資料の絶対URLにする")
+            if not card["proof_kind"]:
+                self.errors.append("証跡カードに検証の種類を記録する")
             if int(card["tables"]):
                 self.errors.append("証跡カードに長い表を入れない")
             lengths = card["row_lengths"]
@@ -343,6 +391,48 @@ class EvidenceCardParser(HTMLParser):
     def handle_data(self, data: str) -> None:
         if self.capture is not None:
             self.capture[1].append(data)
+
+
+class VisualAuditParser(HTMLParser):
+    """Check embedded before/after evidence when the report changes appearance."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.visual_change: str | None = None
+        self.card_depth = 0
+        self.figure: dict[str, object] | None = None
+        self.figures: list[dict[str, object]] = []
+        self.capture_caption: list[str] | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = dict(attrs)
+        classes = (attributes.get("class") or "").split()
+        if tag == "body":
+            self.visual_change = attributes.get("data-visual-change")
+        elif tag == "article" and "evidence-card" in classes:
+            self.card_depth += 1
+        elif tag == "figure" and self.card_depth and attributes.get("data-visual-comparison") == "true":
+            self.figure = {"images": [], "caption": []}
+        elif tag == "img" and self.figure is not None:
+            images = self.figure["images"]
+            assert isinstance(images, list)
+            images.append({"src": attributes.get("src") or "", "alt": attributes.get("alt") or ""})
+        elif tag == "figcaption" and self.figure is not None:
+            self.capture_caption = []
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "figcaption" and self.capture_caption is not None and self.figure is not None:
+            self.figure["caption"] = self.capture_caption
+            self.capture_caption = None
+        elif tag == "figure" and self.figure is not None:
+            self.figures.append(self.figure)
+            self.figure = None
+        elif tag == "article" and self.card_depth:
+            self.card_depth -= 1
+
+    def handle_data(self, data: str) -> None:
+        if self.capture_caption is not None:
+            self.capture_caption.append(data)
 
 
 class OpeningAuditParser(HTMLParser):
@@ -419,6 +509,7 @@ class OpeningAuditParser(HTMLParser):
                 "text": [], "plain": [], "links": [], "link_started": False,
                 "text_after_link": False, "id": identifier,
                 "work_refs": attributes.get("data-work-refs"),
+                "proof_kind": attributes.get("data-proof-kind"),
                 "classes": classes,
             }
         elif tag == "a" and self.current_item is not None:
@@ -691,7 +782,7 @@ def validate_regression_traces(
     opening: OpeningAuditParser,
     evidence_cards: list[dict[str, object]],
 ) -> list[str]:
-    """Trace root failures or later rework findings without conflating their location."""
+    """Trace findings through many-to-many work and verification groups."""
     errors: list[str] = []
     problem_by_key: dict[str, list[str]] = {}
     rework_by_key: dict[str, list[str]] = {}
@@ -735,96 +826,94 @@ def validate_regression_traces(
     duplicate_source_keys = set(problem_by_key) & set(rework_by_key)
     if duplicate_source_keys:
         errors.append("同じ不備を起点の問題と後の差し戻し指摘の両方に置かない")
-    keys = set(problem_by_key) | set(rework_by_key)
+    source_by_key = {**problem_by_key, **rework_by_key}
+    keys = set(source_by_key)
+    all_keys = set(source_by_key) | set(purpose_by_key) | set(work_by_key) | set(completion_by_key) | set(card_by_key)
     if not keys:
-        if purpose_by_key or work_by_key or completion_by_key or card_by_key:
+        if all_keys:
             errors.append("不備の出典から目的・作業・根拠・証跡まで同じキーで記録する")
         return errors
 
-    source_by_key = {**problem_by_key, **rework_by_key}
-    layers = [source_by_key, purpose_by_key, work_by_key, completion_by_key, card_by_key]
-    for layer in layers:
-        if any(len(items) != 1 for items in layer.values()):
-            errors.append("不備のキーは出典・目的・作業・根拠・証跡の各段階で一意にする")
-            break
-    if any(set(layer) != keys for layer in layers):
-        errors.append("不備ごとに出典・目的・作業・根拠・証跡を同じキーで一対一につなぐ")
+    for key in keys:
+        if key in problem_by_key and key not in purpose_by_key:
+            errors.append("起点の不備の目的は同じキーを持つ背景の一件だけを参照する")
+        if key in rework_by_key and key not in purpose_by_key:
+            errors.append("後の差し戻しに対応する目的は補足情報の指摘を参照する")
 
-    problem_ids_to_keys = {
-        identifiers[0]: key
-        for key, identifiers in problem_by_key.items()
-        if len(identifiers) == 1
-    }
-    rework_ids_to_keys = {
-        identifiers[0]: key
-        for key, identifiers in rework_by_key.items()
-        if len(identifiers) == 1
-    }
-    purpose_ids_to_keys = {
-        identifiers[0]: key
-        for key, identifiers in purpose_by_key.items()
-        if len(identifiers) == 1
-    }
-    work_ids_to_keys = {
-        str(items[0].get("id")): key
-        for key, items in work_by_key.items()
-        if len(items) == 1
-    }
+    for key, sources in source_by_key.items():
+        if len(sources) != 1:
+            errors.append("同じ不備キーの出典は一件にする")
+    if any(key not in layer for key in keys for layer in [purpose_by_key, work_by_key, completion_by_key, card_by_key]) or all_keys != keys:
+        errors.append("不備ごとに出典・目的・変更・検証結果・証跡カードを同じキーでつなぐ")
+
+    id_to_key: dict[str, str] = {}
+    for mapping in [problem_by_key, rework_by_key, purpose_by_key]:
+        for key, identifiers in mapping.items():
+            for identifier in identifiers:
+                id_to_key[identifier] = key
+    work_by_id: dict[str, dict[str, object]] = {}
+    for key, items in work_by_key.items():
+        for item in items:
+            identifier = str(item.get("id"))
+            id_to_key[identifier] = key
+            work_by_id[identifier] = item
+    for key, items in completion_by_key.items():
+        for item in items:
+            id_to_key[str(item.get("id"))] = key
 
     for key, identifiers in purpose_by_key.items():
-        if len(identifiers) != 1:
-            continue
-        attrs = report.id_attrs.get(identifiers[0], {})
-        refs = (attrs.get("data-problem-refs") or "").split()
-        rework_refs = (attrs.get("data-rework-finding-refs") or "").split()
-        if key in problem_by_key:
-            if len(refs) != 1 or problem_ids_to_keys.get(refs[0]) != key:
-                errors.append("起点の不備の目的は同じキーを持つ背景の一件だけを参照する")
-        elif key in rework_by_key:
-            if len(rework_refs) != 1 or rework_ids_to_keys.get(rework_refs[0]) != key:
-                errors.append("後の差し戻しに対応する目的は補足情報の指摘を参照する")
+        for identifier in identifiers:
+            attrs = report.id_attrs.get(identifier, {})
+            problem_refs = (attrs.get("data-problem-refs") or "").split()
+            rework_refs = (attrs.get("data-rework-finding-refs") or "").split()
+            matching = problem_refs if key in problem_by_key else rework_refs
+            if not any(id_to_key.get(ref) == key for ref in matching):
+                if key in problem_by_key:
+                    errors.append("起点の不備の目的は同じキーを持つ背景の一件だけを参照する")
+                else:
+                    errors.append("後の差し戻しに対応する目的は補足情報の指摘を参照する")
 
     for key, items in work_by_key.items():
-        if len(items) != 1:
-            continue
-        item = items[0]
-        refs = str(item.get("purpose_refs") or "").split()
-        test_refs = (report.id_attrs.get(str(item.get("id")), {}).get("data-test-refs") or "").split()
-        if len(refs) != 1 or purpose_ids_to_keys.get(refs[0]) != key:
-            errors.append("不備に対応する作業は同じキーを持つ目的の一件だけを参照する")
-        if not test_refs or any(not re.fullmatch(r"test_[a-z0-9_]+", ref) for ref in test_refs):
-            errors.append("不備に対応する作業に自動テスト名を記す")
+        for item in items:
+            identifier = str(item.get("id"))
+            refs = str(item.get("purpose_refs") or "").split()
+            test_refs = (report.id_attrs.get(identifier, {}).get("data-test-refs") or "").split()
+            if not any(id_to_key.get(ref) == key and ref in purpose_by_key.get(key, []) for ref in refs):
+                errors.append("不備に対応する変更は同じキーを持つ目的を参照する")
+            if not test_refs or any(not re.fullmatch(r"test_[a-z0-9_]+", ref) for ref in test_refs):
+                errors.append("不備に対応する変更に自動テスト名を記す")
 
     for key, items in completion_by_key.items():
-        if len(items) != 1:
-            continue
-        item = items[0]
-        refs = str(item.get("work_refs") or "").split()
-        attrs = report.id_attrs.get(str(item.get("id")), {})
-        work_tests = (
-            report.id_attrs.get(refs[0], {}).get("data-test-refs", "").split()
-            if len(refs) == 1 else []
-        )
-        test_refs = (attrs.get("data-test-refs") or "").split()
-        if len(refs) != 1 or work_ids_to_keys.get(refs[0]) != key:
-            errors.append("不備の根拠は同じキーを持つ作業の一件だけを参照する")
-        if sorted(test_refs) != sorted(work_tests):
-            errors.append("不備の根拠に作業と同じ自動テスト名を記す")
+        for item in items:
+            identifier = str(item.get("id"))
+            refs = str(item.get("work_refs") or "").split()
+            matching_refs = [ref for ref in refs if id_to_key.get(ref) == key and ref in work_by_id]
+            attrs = report.id_attrs.get(identifier, {})
+            test_refs = (attrs.get("data-test-refs") or "").split()
+            expected_tests = sorted({
+                test
+                for ref in matching_refs
+                for test in (report.id_attrs.get(ref, {}).get("data-test-refs") or "").split()
+            })
+            if not matching_refs:
+                errors.append("不備の検証結果は同じキーを持つ一つ以上の変更を参照する")
+            if sorted(test_refs) != expected_tests:
+                errors.append("不備の検証結果に対応する変更と同じ自動テスト名を記す")
 
     for key, cards in card_by_key.items():
-        if len(cards) != 1:
-            continue
-        card = cards[0]
-        refs = card.get("work_refs", [])
-        tests = card.get("test_refs", [])
-        completion_tests = (
-            (report.id_attrs.get(str(completion_by_key[key][0].get("id")), {}).get("data-test-refs") or "").split()
-            if key in completion_by_key and len(completion_by_key[key]) == 1 else []
-        )
-        if len(refs) != 1 or work_ids_to_keys.get(str(refs[0])) != key:
-            errors.append("不備の証跡カードは同じキーを持つ作業の一件だけを参照する")
-        if sorted(tests) != sorted(completion_tests):
-            errors.append("不備の証跡カードに根拠と同じ自動テスト名を記す")
+        for card in cards:
+            refs = [str(ref) for ref in card.get("work_refs", [])]
+            matching_refs = [ref for ref in refs if id_to_key.get(ref) == key and ref in work_by_id]
+            tests = sorted(str(ref) for ref in card.get("test_refs", []))
+            expected_tests = sorted({
+                test
+                for ref in matching_refs
+                for test in (report.id_attrs.get(ref, {}).get("data-test-refs") or "").split()
+            })
+            if not matching_refs:
+                errors.append("不備の証跡カードは同じキーを持つ一つ以上の変更を参照する")
+            if tests != expected_tests:
+                errors.append("不備の証跡カードに対応する変更と同じ自動テスト名を記す")
     return errors
 
 
@@ -839,6 +928,8 @@ def validate_structure(
     opening.feed(source)
     link_audit = LinkAuditParser()
     link_audit.feed(source)
+    visual_audit = VisualAuditParser()
+    visual_audit.feed(source)
     errors: list[str] = []
     warnings: list[str] = []
     errors.extend(opening.errors)
@@ -849,6 +940,8 @@ def validate_structure(
         errors.append("bodyのdata-report-kindはcompletion・milestone・decisionのいずれか")
     if action_needed not in {"true", "false"}:
         errors.append("bodyのdata-action-neededはtrueまたはfalse")
+    if kind == "completion" and visual_audit.visual_change not in {"true", "false"}:
+        errors.append("bodyのdata-visual-changeはtrueまたはfalse")
     if "viewport" not in source.lower() or "width=device-width" not in source.lower():
         errors.append("viewport metaがない")
 
@@ -1004,6 +1097,21 @@ def validate_structure(
             errors.append("冒頭4区分の直後に補足情報へ進む1行注記を置く")
         elif "#supplemental-info" not in report.id_links.get("opening-note", []):
             errors.append("冒頭の1行注記から補足情報へ移れるようにする")
+        note_text = normalize("".join(report.id_text.get("opening-note", [])))
+        if "未マージ" not in note_text and "PRなし" not in note_text:
+            errors.append("冒頭注記に未マージPRの番号と状態、またはPRなしを直接書く")
+        if "対象外:" not in note_text:
+            errors.append("冒頭注記に主な対象外項目を直接書く")
+        if "未実施:" not in note_text:
+            errors.append("冒頭注記に未実施項目または「なし」を直接書く")
+        if re.search(r"(?:対象外|未実施):\s*(?:詳しくは)?補足情報(?:に記載|を参照|参照)", note_text):
+            errors.append("冒頭注記の対象外・未実施は項目を直接書き、補足情報への誘導だけにしない")
+        unmerged_pr_links = [
+            href for href in report.id_links.get("opening-note", [])
+            if pull_number_from_github_url(href)
+        ]
+        if "未マージ" in note_text and not unmerged_pr_links:
+            errors.append("冒頭注記の未マージPR番号をPRへのリンクにする")
         opening_chars = len(normalize("".join(opening.opening_text)))
         if opening_chars > MAX_OPENING_CHARS:
             errors.append(f"冒頭4区分と注記は{MAX_OPENING_CHARS}字以内にする（現在{opening_chars}字）")
@@ -1022,6 +1130,13 @@ def validate_structure(
         if opening.paragraph_counts.get("background", 0) != 1:
             errors.append("背景は一つの2文段落にする")
 
+        opening_prose = " ".join(
+            normalize("".join(report.section_text.get(section_id, [])))
+            for section_id, _ in OPENING_SECTIONS
+        )
+        if OPENING_IMPLEMENTATION_TERMS.search(opening_prose):
+            errors.append("冒頭4区分にHTMLの属性名や内部実装の説明を書かない")
+
         work_items = [normalize("".join(parts)) for parts in report.work_item_text]
         if not work_items:
             errors.append("やったことの項目がない")
@@ -1038,16 +1153,59 @@ def validate_structure(
             errors.extend(validate_evidence_index_item(index_item, card_id_set, "やったことの各項目"))
         for index_item in opening.completion_items:
             errors.extend(validate_evidence_index_item(index_item, card_id_set, "完了の根拠の各項目"))
+            completion_text = normalize(str(index_item.get("text", "")))
+            if COMPLETION_ACTION_WORDS.search(completion_text):
+                errors.append("完了の根拠には変更作業でなく、確かめた事実を書く")
+            proof_kind = str(index_item.get("proof_kind") or "")
+            if proof_kind not in VALID_PROOF_KINDS:
+                errors.append("完了の根拠に検証の種類を記録する")
+
+        for index_item in opening.completion_items:
+            links = index_item.get("links", [])
+            if not isinstance(links, list) or len(links) != 1:
+                continue
+            link = links[0]
+            if not isinstance(link, dict):
+                continue
+            card = next(
+                (card for card in card_parser.cards if card.get("heading_id") == str(link.get("href", "")).removeprefix("#")),
+                None,
+            )
+            if card is not None and str(card.get("proof_kind") or "") != str(index_item.get("proof_kind") or ""):
+                errors.append("完了の根拠と証跡カードの検証種類が一致しない")
+
+        if visual_audit.visual_change == "true":
+            valid_comparisons = []
+            for figure in visual_audit.figures:
+                images = figure.get("images", [])
+                caption = normalize("".join(figure.get("caption", [])))
+                if (
+                    isinstance(images, list)
+                    and images
+                    and all(re.match(r"^data:image/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+$", str(image.get("src", ""))) for image in images)
+                    and all(normalize(str(image.get("alt", ""))) for image in images)
+                    and "変更前" in caption and "変更後" in caption
+                ):
+                    valid_comparisons.append(figure)
+            if not valid_comparisons:
+                errors.append("表示を変えた報告には、変更前後の画像をHTMLへ埋め込んだ比較を置く")
 
         if "requirement-coverage" not in ids or not report.requirement_rows:
             errors.append("補足情報に対象Issueの要件と扱いを一件ずつ記録する")
         elif report.id_section.get("requirement-coverage") != "supplemental-info":
             errors.append("対象Issueの要件一覧は補足情報に置く")
         requirement_numbers: list[str] = []
+        work_item_ids = {str(item.get("id")) for item in opening.work_items if item.get("id")}
+        requirement_ids: list[str] = []
+        covered_requirement_work: set[str] = set()
         for row in report.requirement_rows:
             issue_number = row.get("issue_number")
             disposition = row.get("disposition")
             row_text = normalize(str(row.get("text", "")))
+            requirement_id = str(row.get("id") or "")
+            requirement_ids.append(requirement_id)
+            row_links = row.get("links", [])
+            row_work_refs = row.get("work_refs", [])
             if row.get("section_id") != "supplemental-info":
                 errors.append("対象Issueの要件と扱いを補足情報に置く")
             if not issue_number or disposition not in VALID_REQUIREMENT_DISPOSITIONS or len(row_text) < 30:
@@ -1056,6 +1214,18 @@ def validate_structure(
                 errors.append("要件の行に対応するIssue番号がない")
             else:
                 requirement_numbers.append(str(issue_number))
+            if not requirement_id or not row_work_refs or any(ref not in work_item_ids for ref in row_work_refs):
+                errors.append("Issue全体の要件ごとに対応する変更項目IDを記録する")
+            else:
+                covered_requirement_work.update(str(ref) for ref in row_work_refs)
+            if not isinstance(row_links, list) or not row_links or any(not is_primary_source_url(str(href)) for href in row_links):
+                errors.append("Issue全体の各要件に一次資料の絶対URLを付ける")
+            elif any(issue_number_from_primary_source_url(str(href)) != str(issue_number) for href in row_links):
+                errors.append("要件の一次資料リンクは同じIssue本文またはそのコメントへ向ける")
+        if len(requirement_ids) != len(set(requirement_ids)):
+            errors.append("Issue要件の行に一意のIDを付ける")
+        if work_item_ids - covered_requirement_work:
+            errors.append("やったことの各変更領域をIssue要件一覧からたどれるようにする")
         if set(requirement_numbers) != set(title_numbers):
             errors.append("h1の対象Issueすべてに要件の扱いが記録されていない")
 
@@ -1103,6 +1273,18 @@ def validate_structure(
             errors.append("完了の根拠に証跡カードへのリンクがない")
         if report.evidence_index_links != card_heading_ids:
             errors.append("完了の根拠と証跡カードが1対1で対応していない")
+        work_card_order = [
+            str(item["links"][0].get("href", ""))
+            for item in opening.work_items
+            if isinstance(item.get("links"), list) and len(item["links"]) == 1 and isinstance(item["links"][0], dict)
+        ]
+        proof_card_order = [
+            str(item["links"][0].get("href", ""))
+            for item in opening.completion_items
+            if isinstance(item.get("links"), list) and len(item["links"]) == 1 and isinstance(item["links"][0], dict)
+        ]
+        if len(work_card_order) > 1 and work_card_order == proof_card_order:
+            errors.append("変更領域と検証種類を同じ順番・件数の証跡一覧にしない")
         errors.extend(card_parser.errors)
 
         retired_section_ids = {"overall-picture", "overall-conclusion"}

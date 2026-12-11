@@ -25,6 +25,7 @@ def make_report(
     action_flag: bool | None = None,
     bad_internal_link: bool = False,
     bad_record_link: bool = False,
+    relative_evidence_record: bool = False,
     bad_card_rows: bool = False,
     duplicate_id: bool = False,
     empty_alt: bool = False,
@@ -66,13 +67,18 @@ def make_report(
     multiple_problems: bool = False,
     orphaned_problem: bool = False,
     mismatched_card_work_reference: bool = False,
+    visual_change: bool = False,
+    missing_visual_comparison: bool = False,
+    implementation_phrase_in_opening: bool = False,
+    completion_contains_work: bool = False,
+    opening_note_mode: str | None = None,
 ) -> str:
     flag = action if action_flag is None else action_flag
     owner = "MOG3KO" if bad_owner else "M0G3K0"
     repo = f"https://github.com/{owner}/image-to-3d-app"
     title_url = f"{repo}/issues/235"
     source_issue_url = f"{repo}/issues/120"
-    record_url = "" if bad_record_link else f'{repo}/issues/235'
+    record_url = "issue120-origin-separation-check.html" if relative_evidence_record else ("" if bad_record_link else f'{repo}/issues/235')
     official_title = "docs: 確認HTMLの形と証拠を直す"
     displayed_title = "作業報告：見つけたこと" if wrong_title_text else official_title
     title = "" if missing_title else (
@@ -96,6 +102,8 @@ def make_report(
         background += "読み返す負担も増えていた。"
     if bad_style:
         background = '人が結果を少ない手間で判断できることが大切だ。<span id="problem-1" data-chain-problem="true">旧版は説明が長く、必要な内容を探しにくかった。</span>'
+    if implementation_phrase_in_opening:
+        background = background.replace("旧版は説明が長く", "data-purpose-refsで旧版は説明が長く")
     purpose_tail = "確認を短くする。さらに誤りを見つける。" if purpose_three_sentences else ""
     if opening_over_limit:
         purpose_tail = "あ" * (validate_template.MAX_OPENING_CHARS + 10) + "。"
@@ -124,8 +132,8 @@ def make_report(
     if not missing_requirement:
         requirement_issue = "236" if wrong_requirement_issue else "235"
         work_requirement = (
-            '<li class="issue-requirement" data-issue-number="'
-            f'{requirement_issue}" data-disposition="implemented">'
+            '<li id="requirement-1" class="issue-requirement" data-issue-number="'
+            f'{requirement_issue}" data-disposition="implemented" data-work-refs="work-1">'
             f'<a href="{repo}/issues/{requirement_issue}">Issue #{requirement_issue}</a>の要件: 証拠を見せる。扱いと理由: 画面の証拠をHTMLに載せた。</li>'
         )
     link = "#missing" if bad_internal_link else "#evidence-1"
@@ -137,16 +145,20 @@ def make_report(
     extra_label = '<dt>補足</dt><dd>不要な行</dd>' if bad_card_rows else ""
     image = '<img src="image.png" alt="検査画面">' if empty_alt else '<img src="image.png" alt="検査画面">'
     first_card_work_refs = "work-2" if mismatched_card_work_reference else "work-1"
+    visual_markup = "" if missing_visual_comparison else (
+        '<figure data-visual-comparison="true"><img src="data:image/png;base64,aGVsbG8=" alt="変更前と変更後の比較">'
+        '<figcaption>変更前と変更後</figcaption></figure>'
+    ) if visual_change else ""
     card = "" if missing_card else (
         f'<article class="evidence-card"{card_id}>'
-        f'<h3 id="evidence-1" data-work-refs="{first_card_work_refs}">自動チェックがリンク切れを防ぐか</h3>'
+        f'<h3 id="evidence-1" data-proof-kind="tests-ci" data-work-refs="{first_card_work_refs}">自動チェックがリンク切れを防ぐか</h3>'
         f'<dl><dt>やり方</dt><dd>検査器を実行した</dd>'
-        f'<dt>結果</dt><dd>{result}{image}</dd>'
+        f'<dt>結果</dt><dd>{result}{image}{visual_markup}</dd>'
         f'<dt>記録</dt><dd>{record}</dd>{extra_label}</dl></article>'
     )
     if mismatched_card_work_reference:
         card += (
-            '<article class="evidence-card"><h3 id="evidence-2" data-work-refs="work-2">別の記録が正しく読めるか</h3>'
+            '<article class="evidence-card"><h3 id="evidence-2" data-proof-kind="other" data-work-refs="work-2">別の記録が正しく読めるか</h3>'
             f'<dl><dt>やり方</dt><dd>補足を確認した</dd><dt>結果</dt><dd>表示を確認した</dd>'
             f'<dt>記録</dt><dd><a href="{ISSUE_236}">Issue #236の記録</a></dd></dl></article>'
         )
@@ -165,7 +177,9 @@ def make_report(
             f'読み手の指摘内容と場所{href}</li></ul>'
         )
     evidence_result = "結果"
-    evidence_index = '<li>検査結果を確かめる <a href="#evidence-1">[証跡1]</a></li>'
+    evidence_index = '<li id="completion-1" class="completion-item" data-proof-kind="tests-ci" data-work-refs="work-1">検査結果を確かめる <a href="#evidence-1">[証跡1]</a></li>'
+    if completion_contains_work:
+        evidence_index = evidence_index.replace("検査結果を確かめる", "検査規則を追加したことを確かめる")
     if long_link:
         evidence_index = '<li>検査結果を確かめる <a href="#evidence-1">' + "長" * (validate_template.MAX_SHORT_LINK_CHARS + 1) + '</a></li>'
     if too_many_evidence_items:
@@ -184,13 +198,9 @@ def make_report(
         )
     work_done_html = f'<ul id="work-items">{work_items}</ul>'
     evidence_work_ref = "work-404" if bad_chain_target else ("" if missing_evidence_work_reference else "work-1")
-    evidence_index = evidence_index.replace(
-        '<li>検査結果を確かめる',
-        f'<li id="completion-1" class="completion-item" data-work-refs="{evidence_work_ref}">検査結果を確かめる',
-        1,
-    )
+    evidence_index = evidence_index.replace('data-work-refs="work-1"', f'data-work-refs="{evidence_work_ref}"', 1)
     if mismatched_card_work_reference:
-        evidence_index += '<li id="completion-2" class="completion-item" data-work-refs="work-2">説明の追加を確かめる <a href="#evidence-2">[証跡2]</a></li>'
+        evidence_index += '<li id="completion-2" class="completion-item" data-proof-kind="other" data-work-refs="work-2">説明の追加を確かめる <a href="#evidence-2">[証跡2]</a></li>'
     if too_many_evidence_items:
         evidence_index = "".join(
             f'<li id="completion-{index}" class="completion-item" data-work-refs="work-1">検査結果{index}を確かめる <a href="#evidence-1">[証跡1]</a></li>'
@@ -223,7 +233,25 @@ def make_report(
         f'<section id="{identifier}"><h2>{heading}</h2>{contents}</section>'
         for identifier, heading, contents in sections
     )
-    opening_note = '<p id="opening-note">関係するPRと対象外の詳細は <a href="#supplemental-info">補足情報</a>に記載。</p>'
+    opening_note = (
+        '<p id="opening-note">関連PR: <a href="' + repo + '/pull/255">PR #255</a>は未マージ。'
+        '対象外: Issueを閉じる判断。未実施: 最終表示確認。'
+        '<a href="#supplemental-info">補足情報</a></p>'
+    )
+    if opening_note_mode == "generic":
+        opening_note = '<p id="opening-note">関係するPRの状態と対象外の詳細は <a href="#supplemental-info">補足情報</a>に記載。</p>'
+    elif opening_note_mode == "pointer-only-details":
+        opening_note = (
+            '<p id="opening-note">関連PR: <a href="' + repo + '/pull/255">PR #255</a>は未マージ。'
+            '対象外: 詳しくは補足情報に記載。未実施: 最終表示確認。'
+            '<a href="#supplemental-info">補足情報</a></p>'
+        )
+    elif opening_note_mode == "missing-exclusion":
+        opening_note = '<p id="opening-note">関連PR: <a href="' + repo + '/pull/255">PR #255</a>は未マージ。未実施: 最終表示確認。<a href="#supplemental-info">補足情報</a></p>'
+    elif opening_note_mode == "missing-unperformed":
+        opening_note = '<p id="opening-note">関連PR: <a href="' + repo + '/pull/255">PR #255</a>は未マージ。対象外: Issueを閉じる判断。<a href="#supplemental-info">補足情報</a></p>'
+    elif opening_note_mode == "missing-pr":
+        opening_note = '<p id="opening-note">関連PR: PRなし。対象外: Issueを閉じる判断。未実施: なし。<a href="#supplemental-info">補足情報</a></p>'
     section_html = section_html.replace(
         '<section id="evidence-details">', opening_note + '<section id="evidence-details">'
     )
@@ -232,7 +260,7 @@ def make_report(
     claim = "Codexの見立てはDoneにできる。" if ai_done_claim else ""
     return (
         '<!doctype html><html lang="ja"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head>'
-        f'<body data-report-kind="completion" data-action-needed="{str(flag).lower()}">'
+        f'<body data-report-kind="completion" data-action-needed="{str(flag).lower()}" data-visual-change="{str(visual_change).lower()}">'
         f'<header>{h1}</header><main>{section_html}{hidden}{banned}{claim}</main></body></html>'
     )
 
@@ -262,13 +290,13 @@ def make_keyed_regression_report(
         1,
     )
     source = source.replace(
-        'class="completion-item" data-work-refs="work-1"',
-        'class="completion-item" data-work-refs="work-1" data-regression-key="owner-url" data-test-refs="test_github_owner_typo_with_letter_o_fails"',
+        'class="completion-item" data-proof-kind="tests-ci" data-work-refs="work-1"',
+        'class="completion-item" data-proof-kind="tests-ci" data-work-refs="work-1" data-regression-key="owner-url" data-test-refs="test_github_owner_typo_with_letter_o_fails"',
         1,
     )
     source = source.replace(
-        'id="evidence-1" data-work-refs="work-1"',
-        'id="evidence-1" data-work-refs="work-1" data-regression-key="owner-url" data-test-refs="test_github_owner_typo_with_letter_o_fails"',
+        'id="evidence-1" data-proof-kind="tests-ci" data-work-refs="work-1"',
+        'id="evidence-1" data-proof-kind="tests-ci" data-work-refs="work-1" data-regression-key="owner-url" data-test-refs="test_github_owner_typo_with_letter_o_fails"',
         1,
     )
     if missing_stage:
@@ -276,8 +304,8 @@ def make_keyed_regression_report(
             "problem": 'data-chain-problem="true" data-regression-key="owner-url"',
             "purpose": 'data-chain-purpose="true" data-regression-key="owner-url"',
             "work": 'data-purpose-refs="purpose-1" data-regression-key="owner-url"',
-            "completion": 'data-work-refs="work-1" data-regression-key="owner-url"',
-            "card": 'id="evidence-1" data-work-refs="work-1" data-regression-key="owner-url"',
+            "completion": 'data-proof-kind="tests-ci" data-work-refs="work-1" data-regression-key="owner-url"',
+            "card": 'id="evidence-1" data-proof-kind="tests-ci" data-work-refs="work-1" data-regression-key="owner-url"',
         }
         target = replacements[missing_stage]
         source = source.replace(target, target.replace(' data-regression-key="owner-url"', ""), 1)
@@ -286,8 +314,8 @@ def make_keyed_regression_report(
             "problem": 'data-chain-problem="true" data-regression-key="owner-url"',
             "purpose": 'data-chain-purpose="true" data-regression-key="owner-url"',
             "work": 'data-purpose-refs="purpose-1" data-regression-key="owner-url"',
-            "completion": 'data-work-refs="work-1" data-regression-key="owner-url"',
-            "card": 'id="evidence-1" data-work-refs="work-1" data-regression-key="owner-url"',
+            "completion": 'data-proof-kind="tests-ci" data-work-refs="work-1" data-regression-key="owner-url"',
+            "card": 'id="evidence-1" data-proof-kind="tests-ci" data-work-refs="work-1" data-regression-key="owner-url"',
         }
         marker = markers[wrong_stage_key]
         source = source.replace(marker, marker.replace("owner-url", "title-position"), 1)
@@ -296,7 +324,7 @@ def make_keyed_regression_report(
             marker = 'data-regression-key="owner-url" data-test-refs="test_github_owner_typo_with_letter_o_fails"'
             source = source.replace(marker, 'data-regression-key="owner-url"', 1)
         elif missing_test_refs == "card":
-            marker = 'id="evidence-1" data-work-refs="work-1" data-regression-key="owner-url" data-test-refs="test_github_owner_typo_with_letter_o_fails"'
+            marker = 'id="evidence-1" data-proof-kind="tests-ci" data-work-refs="work-1" data-regression-key="owner-url" data-test-refs="test_github_owner_typo_with_letter_o_fails"'
             source = source.replace(marker, marker.replace(' data-test-refs="test_github_owner_typo_with_letter_o_fails"', ""), 1)
     if second_problem:
         source = source.replace(
@@ -327,13 +355,13 @@ def make_rework_regression_report() -> str:
         1,
     )
     source = source.replace(
-        'class="completion-item" data-work-refs="work-1"',
-        'class="completion-item" data-work-refs="work-1" data-regression-key="later-owner-url" data-test-refs="test_github_owner_typo_with_letter_o_fails"',
+        'class="completion-item" data-proof-kind="tests-ci" data-work-refs="work-1"',
+        'class="completion-item" data-proof-kind="tests-ci" data-work-refs="work-1" data-regression-key="later-owner-url" data-test-refs="test_github_owner_typo_with_letter_o_fails"',
         1,
     )
     source = source.replace(
-        'id="evidence-1" data-work-refs="work-1"',
-        'id="evidence-1" data-work-refs="work-1" data-regression-key="later-owner-url" data-test-refs="test_github_owner_typo_with_letter_o_fails"',
+        'id="evidence-1" data-proof-kind="tests-ci" data-work-refs="work-1"',
+        'id="evidence-1" data-proof-kind="tests-ci" data-work-refs="work-1" data-regression-key="later-owner-url" data-test-refs="test_github_owner_typo_with_letter_o_fails"',
         1,
     )
     rework_finding = (
@@ -453,6 +481,34 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
     def test_each_target_issue_needs_requirement_rows(self) -> None:
         self.assert_invalid_with(make_report(missing_requirement=True), "対象Issueの要件と扱いを一件ずつ")
 
+    def test_requirement_source_must_link_to_the_issue_named_by_the_row(self) -> None:
+        source = make_report().replace(
+            f'<a href="{ISSUE_235}">Issue #235</a>の要件:',
+            f'<a href="{ISSUE_236}">Issue #235</a>の要件:',
+            1,
+        )
+        self.assert_invalid_with(source, "同じIssue本文またはそのコメント")
+
+    def test_primary_source_urls_must_be_direct_records(self) -> None:
+        for url in [
+            ISSUE_235,
+            ISSUE_235 + "#issuecomment-123456",
+            f"{REPO}/pull/257",
+            f"{REPO}/commit/1234567",
+            f"{REPO}/actions/runs/123456",
+        ]:
+            with self.subTest(url=url):
+                self.assertTrue(validate_template.is_primary_source_url(url))
+        for url in [
+            "issue120-origin-separation-check.html",
+            REPO,
+            f"{REPO}/tree/main/docs",
+            f"https://github.com/M0G3K0/image-to-3d-app/issues/not-a-number",
+            "https://github.com.evil/M0G3K0/image-to-3d-app/issues/235",
+        ]:
+            with self.subTest(url=url):
+                self.assertFalse(validate_template.is_primary_source_url(url))
+
     def test_requirement_issue_numbers_must_match_h1_targets(self) -> None:
         self.assert_invalid_with(make_report(wrong_requirement_issue=True), "h1の対象Issueすべて")
 
@@ -468,15 +524,43 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
     def test_long_evidence_row_fails(self) -> None:
         self.assert_invalid_with(make_report(long_evidence_row=True), "行が180字")
 
+    def test_relative_local_evidence_record_link_fails(self) -> None:
+        self.assert_invalid_with(make_report(relative_evidence_record=True), "一次資料の絶対URL")
+
+    def test_visual_change_requires_embedded_before_after_comparison(self) -> None:
+        self.assert_valid(make_report(visual_change=True))
+        self.assert_invalid_with(
+            make_report(visual_change=True, missing_visual_comparison=True),
+            "変更前後の画像をHTMLへ埋め込んだ比較",
+        )
+
+    def test_opening_note_cannot_replace_direct_facts_with_a_supplemental_link(self) -> None:
+        self.assert_invalid_with(make_report(opening_note_mode="generic"), "未マージPRの番号と状態")
+        self.assert_invalid_with(
+            make_report(opening_note_mode="pointer-only-details"),
+            "補足情報への誘導だけにしない",
+        )
+
+    def test_opening_note_names_exclusions_and_unperformed_checks(self) -> None:
+        self.assert_invalid_with(make_report(opening_note_mode="missing-exclusion"), "主な対象外項目")
+        self.assert_invalid_with(make_report(opening_note_mode="missing-unperformed"), "未実施項目")
+        self.assert_valid(make_report(opening_note_mode="missing-pr"))
+
+    def test_opening_does_not_expose_internal_html_attributes(self) -> None:
+        self.assert_invalid_with(make_report(implementation_phrase_in_opening=True), "内部実装の説明")
+
+    def test_completion_evidence_cannot_describe_work_added(self) -> None:
+        self.assert_invalid_with(make_report(completion_contains_work=True), "変更作業でなく")
+
     def test_multiple_evidence_cards_match_in_order(self) -> None:
         source = make_report()
         source = source.replace(
-            '<li id="completion-1" class="completion-item" data-work-refs="work-1">検査結果を確かめる <a href="#evidence-1">[証跡1]</a></li>',
-            '<li id="completion-1" class="completion-item" data-work-refs="work-1">検査結果を確かめる <a href="#evidence-1">[証跡1]</a></li>'
-            '<li id="completion-2" class="completion-item" data-work-refs="work-1">画面の変化を確かめる <a href="#evidence-2">[証跡2]</a></li>',
+            '<li id="completion-1" class="completion-item" data-proof-kind="tests-ci" data-work-refs="work-1">検査結果を確かめる <a href="#evidence-1">[証跡1]</a></li>',
+            '<li id="completion-1" class="completion-item" data-proof-kind="tests-ci" data-work-refs="work-1">検査結果を確かめる <a href="#evidence-1">[証跡1]</a></li>'
+            '<li id="completion-2" class="completion-item" data-proof-kind="other" data-work-refs="work-1">画面の変化を確かめる <a href="#evidence-2">[証跡2]</a></li>',
         )
         second = (
-            '<article class="evidence-card"><h3 id="evidence-2" data-work-refs="work-1">画面の変化が分かるか</h3>'
+            '<article class="evidence-card"><h3 id="evidence-2" data-proof-kind="other" data-work-refs="work-1">画面の変化が分かるか</h3>'
             '<dl><dt>やり方</dt><dd>変更前後を比べた</dd><dt>結果</dt><dd>差を確認した</dd>'
             f'<dt>記録</dt><dd><a href="{ISSUE_236}">Issue #236の記録</a></dd></dl></article>'
         )
@@ -514,6 +598,32 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
     def test_completion_evidence_must_connect_to_work_item(self) -> None:
         self.assert_invalid_with(make_report(missing_evidence_work_reference=True), "完了の根拠の各項目から")
 
+    def test_one_verification_card_can_cover_multiple_change_areas(self) -> None:
+        source = make_report()
+        work_two = '<li id="work-2" class="work-item" data-purpose-refs="purpose-1">画面の比較画像を添え、見た目の変化を確かめられる形にした。 <a href="#evidence-1">[証跡1]</a></li>'
+        source = source.replace('</ul></section><section id="completion-evidence">', work_two + '</ul></section><section id="completion-evidence">', 1)
+        source = source.replace('data-work-refs="work-1"', 'data-work-refs="work-1 work-2"')
+        self.assert_valid(source)
+
+    def test_change_areas_and_verification_types_are_not_parallel_lists(self) -> None:
+        source = make_report()
+        work_two = '<li id="work-2" class="work-item" data-purpose-refs="purpose-1">画面の比較画像を添え、見た目の変化を確かめられる形にした。 <a href="#evidence-2">[証跡2]</a></li>'
+        source = source.replace('</ul></section><section id="completion-evidence">', work_two + '</ul></section><section id="completion-evidence">', 1)
+        source = source.replace(
+            '<li id="completion-1" class="completion-item" data-proof-kind="tests-ci" data-work-refs="work-1">検査結果を確かめる <a href="#evidence-1">[証跡1]</a></li>',
+            '<li id="completion-1" class="completion-item" data-proof-kind="tests-ci" data-work-refs="work-1">検査結果を確かめる <a href="#evidence-1">[証跡1]</a></li>'
+            '<li id="completion-2" class="completion-item" data-proof-kind="other" data-work-refs="work-2">画面の変化を確かめる <a href="#evidence-2">[証跡2]</a></li>',
+            1,
+        )
+        source = source.replace('data-work-refs="work-1">Issue #235の要件:', 'data-work-refs="work-1 work-2">Issue #235の要件:', 1)
+        card_two = (
+            '<article class="evidence-card"><h3 id="evidence-2" data-proof-kind="other" data-work-refs="work-2">画面の変化が分かるか</h3>'
+            '<dl><dt>やり方</dt><dd>変更前後を比べた</dd><dt>結果</dt><dd>差を確認した</dd>'
+            f'<dt>記録</dt><dd><a href="{ISSUE_236}">Issue #236の記録</a></dd></dl></article>'
+        )
+        source = source.replace('</section><section id="supplemental-info">', card_two + '</section><section id="supplemental-info">', 1)
+        self.assert_invalid_with(source, "同じ順番・件数の証跡一覧にしない")
+
     def test_work_and_evidence_links_must_describe_the_same_work(self) -> None:
         self.assert_invalid_with(
             make_report(mismatched_card_work_reference=True),
@@ -540,7 +650,7 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
             with self.subTest(stage=stage):
                 self.assert_invalid_with(
                     make_keyed_regression_report(missing_stage=stage),
-                    "不備ごとに出典・目的・作業・根拠・証跡を同じキー",
+                    "不備ごとに出典・目的・変更・検証結果・証跡カードを同じキー",
                 )
 
     def test_regression_trace_cannot_change_failure_key_midway(self) -> None:
@@ -548,17 +658,17 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
             with self.subTest(stage=stage):
                 self.assert_invalid_with(
                     make_keyed_regression_report(wrong_stage_key=stage),
-                    "不備ごとに出典・目的・作業・根拠・証跡を同じキー",
+                    "不備ごとに出典・目的・変更・検証結果・証跡カードを同じキー",
                 )
 
     def test_regression_work_and_evidence_must_name_tests(self) -> None:
         self.assert_invalid_with(
             make_keyed_regression_report(missing_test_refs="work"),
-            "作業に自動テスト名を記す",
+            "変更に自動テスト名を記す",
         )
         self.assert_invalid_with(
             make_keyed_regression_report(missing_test_refs="card"),
-            "証跡カードに根拠と同じ自動テスト名",
+            "不備の証跡カードに対応する変更と同じ自動テスト名",
         )
 
     def test_regression_test_names_must_match_across_evidence(self) -> None:
@@ -567,7 +677,7 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
             'data-test-refs="test_issue_titles_must_be_in_the_h1"',
             1,
         )
-        self.assert_invalid_with(source, "不備の根拠に作業と同じ自動テスト名")
+        self.assert_invalid_with(source, "不備の検証結果に対応する変更と同じ自動テスト名")
 
     def test_regression_failures_cannot_share_a_purpose(self) -> None:
         self.assert_invalid_with(
@@ -578,7 +688,7 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
     def test_regression_problem_key_must_be_unique(self) -> None:
         self.assert_invalid_with(
             make_keyed_regression_report(duplicate_problem_key=True),
-            "各段階で一意にする",
+            "同じ不備キーの出典は一件",
         )
 
     def test_later_rework_finding_is_traced_without_becoming_background(self) -> None:
@@ -731,6 +841,11 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
         self.assertIn('class="issue-title"', source)
         self.assertIn('class="issue-number"', source)
         self.assertIn('id="opening-note"', source)
+        self.assertIn("PR #{{pr_number}}</a>は未マージ。対象外:", source)
+        self.assertIn("未実施:", source)
+        self.assertIn('data-visual-change="{{true_or_false}}"', source)
+        self.assertIn('data-visual-comparison="true"', source)
+        self.assertIn('href="{{canonical_primary_source_url}}"', source)
         self.assertIn('href="#evidence-1">[証跡1]</a>', source)
         self.assertIn('id="origin-issue"', source)
         self.assertIn('data-chain-problem="true"', source)
@@ -741,7 +856,7 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
         self.assertIn('data-regression-key=', source)
         self.assertIn('data-test-refs=', source)
         self.assertIn('data-purpose-refs="purpose-1"', source)
-        self.assertIn('data-work-refs="work-1"', source)
+        self.assertIn('data-work-refs="{{work_item_ids_checked_by_this_card}}"', source)
         self.assertIn('id="requirement-coverage"', source)
         self.assertIn('id="pull-request-status"', source)
         self.assertIn('id="out-of-scope"', source)
@@ -763,6 +878,21 @@ class ValidateTemplateRegressionTests(unittest.TestCase):
             self.assertIn("シグマの記憶", text)
             self.assertIn("最初に起票された", text)
             self.assertIn("後の差し戻し", text)
+
+    def test_scope_and_proof_grouping_rules_cover_issue_wide_outcomes(self) -> None:
+        skill = Path(__file__).resolve().parents[1] / "SKILL.md"
+        text = skill.read_text(encoding="utf-8")
+        for phrase in [
+            "直近の修正だけを報告しない",
+            "URLと正式タイトルの照合",
+            "字数と項目数の上限",
+            "指摘をPO判断まで残す扱い",
+            "最初の起点と後の指摘を分ける扱い",
+            "同じ順番の同じ件数のリストにしない",
+            "確かめた事実だけ",
+            "一次資料の絶対URL",
+        ]:
+            self.assertIn(phrase, text)
 
     def test_requirement_inventory_moved_into_opening_fails(self) -> None:
         source = make_report()

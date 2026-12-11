@@ -33,7 +33,7 @@
     @media (max-width: 640px) { body { padding: 1rem .75rem 3rem; } h1 { font-size: 1.7rem; } dl { display: block; } dd { margin: 0 0 .8rem; } }
   </style>
 </head>
-<body data-report-kind="{{completion_milestone_or_decision}}" data-action-needed="{{true_or_false}}">
+<body data-report-kind="{{completion_milestone_or_decision}}" data-action-needed="{{true_or_false}}" data-visual-change="{{true_or_false}}">
   <header>
     <!-- h1にはIssue本文の正式タイトルをそのまま写す。報告用の題名や質問への回答で置き換えない。 -->
     <h1 id="report-title">
@@ -60,27 +60,27 @@
       <h2>やったこと</h2>
       <ul id="work-items">
         <li id="work-1" class="work-item" data-purpose-refs="purpose-1" data-regression-key="{{same_failure_key_if_applicable}}" data-test-refs="{{automated_test_names_if_applicable}}">{{one_change_in_one_short_plain_sentence}} <a href="#evidence-1">[証跡1]</a></li>
-        <!-- 変更ごとに一意のidを付け、実現する目的のidをdata-purpose-refsへ記す。末尾に対応する証跡カードへの短いリンクを付け、カード見出しのdata-work-refsにも同じ作業IDを記す。過去の不備に対する作業は、その不備と同じdata-regression-keyと、誤りを不合格にする自動テスト名をdata-test-refsに記す。 -->
+        <!-- Issue全体の成果を変更領域ごとにまとめる。差し戻し後も直近差分だけに縮めない。実現する目的をdata-purpose-refsへ記し、証跡カードへ短くリンクする。複数の変更が同じ検証カードを参照してよい。過去の不備に対する作業は、不備キーと誤りを不合格にする自動テスト名を記録する。 -->
       </ul>
     </section>
 
     <section id="completion-evidence">
       <h2>完了の根拠</h2>
       <ul>
-        <li id="completion-1" class="completion-item" data-work-refs="work-1" data-regression-key="{{same_failure_key_if_applicable}}" data-test-refs="{{same_automated_test_names_if_applicable}}">{{verified_fact_and_result_in_plain_text}} <a href="#evidence-1">[証跡1]</a></li>
-        <!-- 根拠ごとに一意のidを付け、確かめたwork-itemのidをdata-work-refsへ記す。本文をリンクにせず文末へ短い証跡リンクを置く。未実施は具体名で書く。 -->
+        <li id="completion-tests-ci" class="completion-item" data-proof-kind="tests-ci" data-work-refs="work-1 work-2" data-regression-key="{{same_failure_key_if_applicable}}" data-test-refs="{{same_automated_test_names_if_applicable}}">{{verified_test_and_ci_results_only}} <a href="#evidence-2">[証跡2]</a></li>
+        <!-- 検証の種類ごとにまとめ、確かめた事実だけを書く。作業内容を書かない。data-work-refsにはこの検証で確かめた作業IDを複数記してよい。カードと対応させるが、やったことと同じ件数・順番にしない。未実施は具体名で書く。 -->
       </ul>
       <!-- 標準のDone判断以外にPOの行動が要るときだけ、簡潔なpを追加する。
       <p id="actions">{{one_action_that_only_the_po_can_take}}</p>
       -->
     </section>
 
-    <p id="opening-note">関連PRの状態と今回の対象外は、<a href="#supplemental-info">補足情報</a>に記載。</p>
+    <p id="opening-note">関連PR: <a href="{{canonical_pr_url}}">PR #{{pr_number}}</a>は未マージ。対象外: {{main_out_of_scope_items}}。未実施: {{unperformed_checks_or_none}}。</p>
 
     <section id="evidence-details">
       <h2>証跡</h2>
       <article class="evidence-card">
-        <h3 id="{{evidence_card_1_id}}" data-work-refs="{{work_item_ids_checked_by_this_card}}" data-regression-key="{{same_failure_key_if_applicable}}" data-test-refs="{{same_automated_test_names_if_applicable}}">{{what_this_evidence_checks}}</h3>
+        <h3 id="{{evidence_card_id}}" data-proof-kind="{{verification_kind}}" data-work-refs="{{work_item_ids_checked_by_this_card}}" data-regression-key="{{same_failure_key_if_applicable}}" data-test-refs="{{same_automated_test_names_if_applicable}}">{{what_this_evidence_checks}}</h3>
         <dl>
           <dt>やり方</dt>
           <dd>{{what_was_done_to_check}}</dd>
@@ -88,8 +88,8 @@
           <dd>
             {{short_verified_result}}
             <!-- 各行は表示文字180字以内。画面証拠がある場合は画像を載せ、変更前後の比較が役立つ場合は並べる。 -->
-            <figure>
-              <img src="{{image_data_uri_or_marker}}" alt="{{what_the_image_shows}}">
+            <figure data-visual-comparison="true">
+              <img src="{{embedded_before_after_image_data_uri}}" alt="{{what_the_before_after_comparison_shows}}">
               <figcaption>{{image_context_or_before_after_caption}}</figcaption>
             </figure>
           </dd>
@@ -97,7 +97,7 @@
           <dd><a href="{{canonical_primary_source_url}}">{{primary_source_title}}</a></dd>
         </dl>
       </article>
-      <!-- 完了の根拠1件につきカードを1枚置く。data-work-refsは、対応する完了の根拠と同じ作業IDにする。過去の不備を扱うカードは対応するdata-regression-keyとdata-test-refsを持たせる。画面の成果がない確認ではfigureを外す。各カードは3行、各行180字以内。 -->
+      <!-- 完了の根拠の各検証項目につきカードを1枚置く。カードは検証の種類ごとにまとめ、複数の作業IDを確かめてもよい。作業一覧と同じ順番・件数にしない。画面の変更が判断対象なら、比較画像をbase64等でこのHTMLへ埋め込む。画面成果がない確認ではfigureを外す。各カードは3行、各行180字以内。記録は一次資料の絶対URLだけを使う。 -->
     </section>
 
     <section id="supplemental-info">
@@ -115,8 +115,8 @@
         <h3>対象Issueの要件と扱い</h3>
         <p>対象Issueに書かれた要件を一件ずつ記し、実施・変更・廃止・対象外・未完了の扱いと理由を書く。Issue本文と関連コメントを照合し、要件の抜けがないことを人が確かめる。</p>
         <ul>
-          <li class="issue-requirement" data-issue-number="{{issue_number_1}}" data-disposition="{{implemented_changed_removed_out_of_scope_pending_or_not_applicable}}"><strong><a href="{{canonical_issue_url_1}}">Issue #{{issue_number_1}}</a>の要件:</strong> {{exact_requirement}} <strong>扱いと理由:</strong> {{what_happened_and_why}}</li>
-          <!-- 要件ごとにliを複製する。複数Issueでは各行に対応するIssueリンクを置く。 -->
+          <li id="requirement-1" class="issue-requirement" data-issue-number="{{issue_number_1}}" data-disposition="{{implemented_changed_removed_out_of_scope_pending_or_not_applicable}}" data-work-refs="work-1 work-2"><strong><a href="{{canonical_issue_or_comment_url}}">Issue #{{issue_number_1}}の要件:</a></strong> {{exact_requirement}} <strong>扱いと理由:</strong> {{what_happened_and_why}}</li>
+          <!-- 対象Issue本文と全関連コメントから要件を一件ずつ拾う。各行に出典の絶対URLと対応する作業IDを記し、全要件が変更項目へ結びつくことを一次資料と人が照合する。 -->
         </ul>
       </div>
       <div id="revision-findings">
