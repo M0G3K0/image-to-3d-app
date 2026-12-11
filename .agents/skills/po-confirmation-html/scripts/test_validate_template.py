@@ -448,7 +448,11 @@ class ValidatorTests(unittest.TestCase):
             '<h3 id="evidence-1" data-proof-kind="{{verification_kind}}">',
             source,
         )
-        self.assertIn('<span class="formal-title">{{issue_1_official_title}}</span>', source)
+        self.assertIn(
+            '<span class="formal-title">{{issue_1_official_title}}</span>（<a class="issue-number" href="{{canonical_issue_url_1}}">Issue #{{issue_number_1}}</a>）',
+            source,
+        )
+        self.assertNotIn('<span class="muted">（<a class="issue-number"', source)
         self.assertNotIn('class="issue-title"', source)
 
 
