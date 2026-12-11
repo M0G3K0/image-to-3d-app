@@ -79,14 +79,14 @@
     <section id="evidence-details">
       <h2>証跡</h2>
       <article class="evidence-card">
-        <h3 id="evidence-1">{{what_this_evidence_checks}}</h3>
+        <h3 id="evidence-1" data-proof-kind="{{verification_kind}}">{{what_this_evidence_checks}}</h3>
         <dl>
           <dt>やり方</dt>
           <dd>{{what_was_done_to_check}}</dd>
           <dt>結果</dt>
           <dd>
             {{short_verified_result}}
-            <!-- 画面の変化が判断に関係する場合は証拠画像をHTMLへ埋め込む。前後比較が役立つ場合は比較画像を置く。画面のない確認では文章の記録でよい。 -->
+            <!-- UI・レイアウト・HTML様式の作成や改訂を扱う場合はdata-visual-changeをtrueにし、Before/After比較画像または実画面の証拠画像を埋め込む。画面のない確認では文章の記録でよい。 -->
             <figure data-visual-comparison="true">
               <img src="{{embedded_before_after_image_data_uri}}" alt="{{what_the_before_after_comparison_shows}}">
               <figcaption>{{before_and_after_caption}}</figcaption>
@@ -96,7 +96,7 @@
           <dd><a href="{{canonical_primary_source_url}}">{{short_primary_source_label}}</a></dd>
         </dl>
       </article>
-      <!-- 完了の根拠の各項目に対応するカードを置く。カードは検証の種類ごとに分け、各カードは「やり方・結果・記録」の3行にする。各行180字以内。記録は一次資料の直接URLだけにする。画面の変更がない場合は比較画像を外す。 -->
+      <!-- 完了の根拠の各項目に対応するカードを置く。カードは検証の種類ごとに分け、各カードは「やり方・結果・記録」の3行にする。各行180字以内。記録は一次資料の直接URLだけにする。 -->
     </section>
 
     <section id="supplemental-info">

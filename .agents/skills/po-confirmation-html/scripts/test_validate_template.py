@@ -405,6 +405,14 @@ class ValidatorTests(unittest.TestCase):
     def test_078_multiline_opening_in_title_order_is_preserved(self) -> None:
         self.assertEqual([], self.inspect(make_report()))
 
+    def test_079_template_first_evidence_heading_has_proof_kind(self) -> None:
+        template = Path(__file__).resolve().parents[1] / "assets" / "confirmation.html"
+        source = template.read_text(encoding="utf-8")
+        self.assertIn(
+            '<h3 id="evidence-1" data-proof-kind="{{verification_kind}}">',
+            source,
+        )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
