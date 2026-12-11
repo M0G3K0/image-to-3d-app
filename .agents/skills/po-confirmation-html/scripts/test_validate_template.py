@@ -7,13 +7,19 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from validate_template import is_primary_source_url, validate_history_file, validate_structure
+from validate_template import (
+    extract_history_timeline,
+    is_primary_source_url,
+    validate_history_file,
+    validate_structure,
+)
 
 
 TITLE = "確認HTMLの作り方"
 ROOT = "https://github.com/M0G3K0/image-to-3d-app"
 ISSUE = f"{ROOT}/issues/120"
 COMMENT = f"{ISSUE}#issuecomment-7345378076"
+COMMENT2 = f"{ISSUE}#issuecomment-7345378077"
 PR = f"{ROOT}/pull/257"
 
 
@@ -24,9 +30,18 @@ coverage_status: complete
 coverage_start: issue-39
 coverage_end: 2026-12-11
 checked_sources: issue-body, all-comments, predecessor-issues, related-prs
+comment_counts: "120=2/2"
+issue_comment_count: 2
+latest_comment_id: 7620000000
+checked_at: 2026-12-11
 ---
 # 履歴
 [Issue](https://github.com/M0G3K0/image-to-3d-app/issues/120)
+
+| 日時 | 出来事 | 一次資料 |
+|---|---|---|
+| 2026-12-10 | 最初の記録を確認した。 | [記録1]({COMMENT}) |
+| 2026-12-11 | 次の記録を確認した。 | [記録2]({COMMENT2}) |
 """
 
 
@@ -78,7 +93,10 @@ def make_report(
 <section id="requirement-coverage"><h3>対象Issueの要件と扱い</h3><ul><li><a href="{ISSUE}">Issue #120の要件</a>: 記録から作る。扱いと理由: 対応した。</li></ul></section>
 <dl><dt>役割</dt><dd>依頼者と作成者が確認した。</dd></dl>
 <h3>初見チェックやレビューで出た指摘</h3>{feedback}
-<h3>実際に起きたこと</h3><ol><li><time datetime="2026-12-11">2026-12-11</time> — 記録を確かめた。</li></ol>
+<h3>実際に起きたこと</h3><ol>
+<li><time datetime="2026-12-10">2026-12-10</time> — 最初の記録。 <a href="{COMMENT}">記録1</a></li>
+<li><time datetime="2026-12-11">2026-12-11</time> — 次の記録。 <a href="{COMMENT2}">記録2</a></li>
+</ol>
 </section>'''
     return f'''<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{title}</title></head>
@@ -100,6 +118,10 @@ class ValidatorTests(unittest.TestCase):
         titles = {"120": title} if title is not None else None
         errors, _warnings = validate_structure(html, titles, self.history)
         return errors
+
+    def inspect_result(self, html: str, title: str | None = TITLE) -> tuple[list[str], list[str]]:
+        titles = {"120": title} if title is not None else None
+        return validate_structure(html, titles, self.history)
 
     def assert_rejected(self, html: str, expected: str | None = None) -> None:
         errors = self.inspect(html)
@@ -134,6 +156,18 @@ class ValidatorTests(unittest.TestCase):
         self.history.write_text(valid_history().replace("coverage_end: 2026-12-11", "coverage_end: ongoing"), encoding="utf-8")
         self.assert_rejected(make_report(), "開始点と終了日")
 
+    def test_104_history_requires_comment_sync_metadata(self) -> None:
+        self.history.write_text(valid_history().replace("latest_comment_id: 7620000000\n", ""), encoding="utf-8")
+        self.assert_rejected(make_report(), "最新コメントID")
+
+    def test_105_history_comment_counts_must_be_synchronized(self) -> None:
+        self.history.write_text(valid_history().replace('comment_counts: "120=2/2"', 'comment_counts: "120=1/2"'), encoding="utf-8")
+        self.assert_rejected(make_report(), "コメント確認件数が一致しない")
+
+    def test_106_history_table_column_change_stops_timeline_extraction(self) -> None:
+        self.history.write_text(valid_history().replace("| 日時 | 出来事 | 一次資料 |", "| Date | Event | Source |"), encoding="utf-8")
+        self.assert_rejected(make_report(), "日付つき行がない")
+
     def test_008_history_must_name_target_issue(self) -> None:
         self.history.write_text(valid_history().replace("issue: 120", "issue: 39"), encoding="utf-8")
         self.assert_rejected(make_report(), "対象IssueがHTMLの対象と一致しない")
@@ -141,6 +175,39 @@ class ValidatorTests(unittest.TestCase):
     def test_009_history_requires_primary_source_link(self) -> None:
         self.history.write_text(valid_history().replace(ISSUE, "https://example.com/issue"), encoding="utf-8")
         self.assert_rejected(make_report(), "一次資料への直接リンク")
+
+    def test_098_history_timeline_extracts_all_dated_rows_in_date_order(self) -> None:
+        events, errors = extract_history_timeline(valid_history())
+        self.assertEqual([], errors)
+        self.assertEqual(["2026-12-10", "2026-12-11"], [event.date for event in events])
+        self.assertEqual([(COMMENT,), (COMMENT2,)], [event.source_urls for event in events])
+
+    def test_099_timeline_row_count_must_match_history(self) -> None:
+        html = make_report().replace('<li><time datetime="2026-12-11">2026-12-11</time> — 次の記録。 <a href="' + COMMENT2 + '">記録2</a></li>', "")
+        self.assert_rejected(html, "行数が一致しない")
+
+    def test_100_timeline_must_be_in_ascending_date_order(self) -> None:
+        html = make_report()
+        row_1 = f'<li><time datetime="2026-12-10">2026-12-10</time> — 最初の記録。 <a href="{COMMENT}">記録1</a></li>'
+        row_2 = f'<li><time datetime="2026-12-11">2026-12-11</time> — 次の記録。 <a href="{COMMENT2}">記録2</a></li>'
+        html = html.replace(row_1 + "\n" + row_2, row_2 + "\n" + row_1)
+        self.assert_rejected(html, "日付の昇順")
+
+    def test_101_timeline_primary_source_urls_must_match(self) -> None:
+        html = make_report().replace(COMMENT2, COMMENT)
+        self.assert_rejected(html, "一次資料URLが経緯記録と一致しない")
+
+    def test_102_opening_note_duplicate_claim_warns(self) -> None:
+        duplicate = f'関連PR: <a href="{PR}">PR #257</a>は未マージ。対象外: <a href="{ISSUE}">Issue #120</a>のDone判断。未実施: <a href="{ISSUE}">Issue #120</a>のDone判断。'
+        errors, warnings = self.inspect_result(make_report(note=duplicate))
+        self.assertEqual([], errors)
+        self.assertTrue(any("同じリンク先・対象・行為" in warning for warning in warnings))
+
+    def test_103_opening_note_same_link_different_claim_does_not_warn(self) -> None:
+        distinct = f'関連PR: <a href="{PR}">PR #257</a>は未マージ。対象外: <a href="{ISSUE}">Issue #120</a>のDone判断。未実施: <a href="{ISSUE}">Issue #120</a>のブラウザー表示確認。'
+        errors, warnings = self.inspect_result(make_report(note=distinct))
+        self.assertEqual([], errors)
+        self.assertFalse(any("同じリンク先・対象・行為" in warning for warning in warnings))
 
     def test_010_official_title_input_is_required(self) -> None:
         self.assertIn("--official-title", " ".join(self.inspect(make_report(), None)))
