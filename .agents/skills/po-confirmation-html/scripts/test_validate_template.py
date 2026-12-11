@@ -567,6 +567,10 @@ class ValidatorTests(unittest.TestCase):
     def test_074_sentence_final_da_is_rejected(self) -> None:
         self.assert_rejected(make_report().replace("ひな形の区分を固定した。", "ひな形の区分を固定したんだ。"), "文体は")
 
+    def test_107_past_verb_ending_in_nda_is_allowed(self) -> None:
+        html = make_report().replace("ひな形の区分を固定した。", "画面証拠を埋め込んだ。")
+        self.assertEqual([], self.inspect(html))
+
     def test_075_ai_done_recommendation_is_rejected(self) -> None:
         html = make_report().replace("PO判断: このIssueをDoneにするか", "Codexの提案: Doneにできる")
         self.assert_rejected(html, "AIによるDone可否")
