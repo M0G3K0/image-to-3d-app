@@ -80,7 +80,7 @@ Issue #120の本文では、#39の独立した証跡HTML案は不採用になっ
 | 2026-12-06・模擬2 | PR #234へ段階2・5・6と立て直しを追加。2回目の模擬ではPR #234の担当範囲に穴がなく、段階1はPR #230の担当として残した。 | [模擬2と改善](https://github.com/M0G3K0/image-to-3d-app/issues/120#issuecomment-7458554772) |
 | 2026-12-06・第3ラウンド | 第三者採点を確認し、役割・作成者、独立再作成、成果物の説明、根拠の限界、用語と合否対象、リンクなどの指摘を採用。不採用理由も記録。 | [採点後の採否](https://github.com/M0G3K0/image-to-3d-app/issues/120#issuecomment-7458814618) |
 | 2026-12-06・模擬4 | モック第4回でPR #234の担当範囲に新しい穴がないと記録。点検表とひな形の合否対象・照合記録の扱いを修正。 | [グリルと模擬4](https://github.com/M0G3K0/image-to-3d-app/issues/120#issuecomment-7459305193) |
-| 2026-12-06 | 新規チャットで独立作成を実施し、当時の正本からHTMLを作成できたと記録。 | [独立試験](https://github.com/M0G3K0/image-to-3d-app/issues/120#issuecomment-7459866214) |
+| 2026-12-07 | 新規チャットで独立作成を実施し、当時の正本からHTMLを作成できたと記録。コメント本文の日付は2026-12-07。 | [独立試験](https://github.com/M0G3K0/image-to-3d-app/issues/120#issuecomment-7459866214) |
 | 2026-12-07・第2採点 | HTMLの重複、記録数の誤り、ブランチリンク、役割のねじれ、成果物説明、未定義語、照合記録担当などの不足を記録。 | [第2採点後の進め方](https://github.com/M0G3K0/image-to-3d-app/issues/120#issuecomment-7459941474) |
 | 2026-12-07・模擬5 | v2を再度グリルし、PR #234の正本を修正。DoD状態の過去判定と正本版の混同を訂正し、模擬第5回と再生成を記録。 | [v2グリルと模擬5](https://github.com/M0G3K0/image-to-3d-app/issues/120#issuecomment-7460681919) |
 | 2026-12-07 | 現行正本から独立に作成したHTMLが検査を通ったと記録。 | [現行正本での独立作成](https://github.com/M0G3K0/image-to-3d-app/issues/120#issuecomment-7461086518) |
