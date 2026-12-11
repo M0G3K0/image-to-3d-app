@@ -53,7 +53,7 @@ Issue #120の本文では、#39の独立した証跡HTML案は不採用になっ
 | 2026-12-02 | 再判定レビューHTMLには判定方法と個々の決断理由が必要との指摘を要件へ追加。 | [HTMLの判定材料に関する指摘](https://github.com/M0G3K0/image-to-3d-app/issues/120#issuecomment-7348631676) |
 | 2026-12-02 | 前の記録を訂正。確認HTMLのタブ順は着手順ではなく表示順であり、表示順を優先順位の根拠として説明しない。 | [表示順の訂正](https://github.com/M0G3K0/image-to-3d-app/issues/120#issuecomment-7348922172) |
 | 2026-12-02 | 各IssueのDoDと、その文書だけで判断できる材料を含める要件を追加。Issueの長文コメントを読み手に探させない。 | [DoD記載の指摘](https://github.com/M0G3K0/image-to-3d-app/issues/120#issuecomment-7349014156) |
-| 2026-12-03 | 入口からのIssue準備記録に、正本を置き次回の確認で使うこと、各対象のDoDと決断理由を含める案を記録。 | [Issue準備の記録](https://github.com/M0G3K0/image-to-3d-app/issues/120#issuecomment-7391082405) |
+| 2026-12-04 | 入口からのIssue準備記録に、正本を置き次回の確認で使うこと、各対象のDoDと決断理由を含める案を記録。コメント本文の日付は2026-12-04。 | [Issue準備の記録](https://github.com/M0G3K0/image-to-3d-app/issues/120#issuecomment-7391082405) |
 | 2026-12-04 | 継続方式の再判定を記録。当時は以前の照合記録を土台に変化点を再確認する方針だった。これは当時の進行記録で、後のPR累積範囲を縮める指示ではない。 | [継続方式の記録](https://github.com/M0G3K0/image-to-3d-app/issues/120#issuecomment-7398964116) |
 | 2026-12-05 | 新基準で優先度を再判定。当時の履歴であり、優先度廃止後の現行規則として使わない。 | [新基準での判定](https://github.com/M0G3K0/image-to-3d-app/issues/120#issuecomment-7432211908) |
 
