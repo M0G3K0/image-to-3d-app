@@ -73,19 +73,28 @@ def pull_number_from_github_url(href: str) -> str | None:
 def is_primary_source_url(href: str) -> bool:
     """Accept direct absolute links to primary GitHub records in this repository."""
     parsed = urlsplit(href)
-    if parsed.scheme != "https" or parsed.hostname != CANONICAL_GITHUB_HOST:
+    if parsed.scheme != "https" or parsed.hostname != CANONICAL_GITHUB_HOST or parsed.query:
         return False
     parts = [unquote(part) for part in parsed.path.split("/") if part]
     if parts[:2] != [CANONICAL_GITHUB_OWNER, CANONICAL_REPOSITORY]:
         return False
-    if len(parts) == 4 and parts[2] in {"issues", "pull"}:
-        return parts[3].isdigit()
-    if len(parts) == 4 and parts[2] == "commit":
-        return bool(re.fullmatch(r"[0-9a-fA-F]{7,40}", parts[3]))
-    if len(parts) == 5 and parts[2:4] == ["actions", "runs"]:
-        return parts[4].isdigit()
-    if len(parts) == 4 and parts[2] == "issues" and parts[3].isdigit():
+    if len(parts) == 4 and parts[2] in {"issues", "pull"} and parts[3].isdigit():
         return not parsed.fragment or bool(re.fullmatch(r"issuecomment-\d+", parsed.fragment))
+    if len(parts) == 4 and parts[2] == "commit" and not parsed.fragment:
+        return bool(re.fullmatch(r"[0-9a-fA-F]{7,40}", parts[3]))
+    if len(parts) == 5 and parts[2:4] == ["actions", "runs"] and not parsed.fragment:
+        return parts[4].isdigit()
+    if len(parts) == 5 and parts[2] == "pull" and parts[3].isdigit() and parts[4] == "checks" and not parsed.fragment:
+        return True
+    if (
+        len(parts) == 6
+        and parts[2] == "pull"
+        and parts[3].isdigit()
+        and parts[4] == "commits"
+        and re.fullmatch(r"[0-9a-fA-F]{7,40}", parts[5])
+        and not parsed.fragment
+    ):
+        return True
     return False
 
 
@@ -114,7 +123,9 @@ class ReportParser(HTMLParser):
         self.h1_parts: list[str] = []
         self.h1_count = 0
         self.h1_active = False
-        self.h1_anchor_sequence: list[tuple[list[str], str]] = []
+        self.h1_flow: list[str] = []
+        self.formal_titles: list[str] = []
+        self.formal_title_parts: list[str] | None = None
         self.opening_seen_after_title = False
         self.opening_text: list[str] = []
         self.opening_note_text: list[str] = []
@@ -146,6 +157,8 @@ class ReportParser(HTMLParser):
 
         if tag == "body":
             self.body_attrs = attributes
+        if self.h1_active and tag not in {"h1", "span", "a"}:
+            self.h1_flow.append("other-element")
         if identifier:
             self.ids.append(identifier)
             self.id_attrs[identifier] = attributes
@@ -185,10 +198,17 @@ class ReportParser(HTMLParser):
         if tag == "h1":
             self.h1_count += 1
             self.h1_parts = []
+            self.h1_flow = []
+            self.formal_titles = []
             self.h1_active = True
         elif tag == "h2":
             self.current_heading = []
             self.current_heading_section = self.section_stack[-1] if self.section_stack else None
+        elif tag == "span" and "formal-title" in classes and self.h1_active:
+            self.formal_title_parts = []
+            self.h1_flow.append("formal-title")
+        elif tag == "span" and self.h1_active:
+            self.h1_flow.append("other-element")
         elif tag == "a":
             href = attributes.get("href") or ""
             anchor = {
@@ -202,7 +222,7 @@ class ReportParser(HTMLParser):
             self.all_anchors.append(anchor)
             self.all_links.append(href)
             if self.h1_active:
-                self.h1_anchor_sequence.append((classes, href))
+                self.h1_flow.append("issue-number" if "issue-number" in classes else "other-link")
             if href.startswith("#"):
                 self.internal_links.append(href[1:])
             for node in self.element_stack:
@@ -253,6 +273,9 @@ class ReportParser(HTMLParser):
     def handle_endtag(self, tag: str) -> None:
         if tag == "h1" and self.h1_active:
             self.h1_active = False
+        if tag == "span" and self.formal_title_parts is not None:
+            self.formal_titles.append(normalize("".join(self.formal_title_parts)))
+            self.formal_title_parts = None
         if tag == "h2" and self.current_heading is not None:
             heading = normalize("".join(self.current_heading))
             if self.current_heading_section is not None:
@@ -301,6 +324,8 @@ class ReportParser(HTMLParser):
         if self.h1_active:
             self.h1_parts.append(data)
             self.opening_text.append(data)
+        if self.formal_title_parts is not None:
+            self.formal_title_parts.append(data)
         if self.current_section_id in {item[0] for item in OPENING_SECTIONS}:
             self.opening_text.append(data)
         if self.opening_note_active:
@@ -551,6 +576,8 @@ def validate_structure(
     source: str,
     expected_issue_titles: dict[str, str] | None = None,
     history_path: Path | None = None,
+    *,
+    require_visual_change: bool = False,
 ) -> tuple[list[str], list[str]]:
     report = ReportParser()
     report.feed(source)
@@ -573,6 +600,8 @@ def validate_structure(
         errors.append("bodyのdata-action-neededはtrueまたはfalse")
     if kind == "completion" and visual.visual_change not in {"true", "false"}:
         errors.append("bodyのdata-visual-changeはtrueまたはfalse")
+    if require_visual_change and visual.visual_change != "true":
+        errors.append("--require-visual-changeではbodyのdata-visual-changeをtrueにする")
     if "viewport" not in source.lower() or "width=device-width" not in source.lower():
         errors.append("viewport metaがない")
 
@@ -601,10 +630,8 @@ def validate_structure(
         classes = anchor.get("classes", [])
         if not isinstance(classes, list):
             classes = []
-        if len(text) > MAX_SHORT_LINK_CHARS and "issue-title" not in classes:
+        if len(text) > MAX_SHORT_LINK_CHARS:
             errors.append(f"通常リンクは{MAX_SHORT_LINK_CHARS}字以内にする")
-        if "issue-title" in classes:
-            continue
         for number in re.findall(r"#(\d+)", text):
             issue_number = re.search(rf"Issue\s+#{re.escape(number)}(?!\d)", text)
             pr_number = re.search(rf"PR\s+#{re.escape(number)}(?!\d)", text)
@@ -625,19 +652,21 @@ def validate_structure(
         if expected_issue_titles is None:
             errors.append("一次資料の正式タイトルを --official-title ISSUE番号=正式タイトル で渡す")
 
-        title_anchors = [a for a in links.anchors if "issue-title" in a.get("classes", [])]
         number_anchors = [a for a in links.anchors if "issue-number" in a.get("classes", [])]
-        title_numbers: list[str] = []
-        actual_titles: dict[str, str] = {}
-        for anchor in title_anchors:
-            number = issue_number_from_github_url(str(anchor.get("href", "")))
-            if not anchor.get("in_h1") or not number or not anchor.get("text"):
-                errors.append("正式タイトルは対象Issue本文の題名をh1内のリンクで示す")
-            else:
-                title_numbers.append(number)
-                actual_titles[number] = str(anchor["text"])
-        if not title_numbers or len(set(title_numbers)) != len(title_numbers):
-            errors.append("h1に対象Issueごとの正式タイトルが一度ずつ必要")
+        title_numbers = [issue_number_from_github_url(str(anchor.get("href", ""))) for anchor in number_anchors]
+        if (
+            not report.formal_titles
+            or len(report.formal_titles) != len(number_anchors)
+            or any(not title for title in report.formal_titles)
+        ):
+            errors.append("h1にIssue番号リンクと組になった正式タイトルを一度ずつ置く")
+        if not title_numbers or any(number is None for number in title_numbers) or len(set(title_numbers)) != len(title_numbers):
+            errors.append("h1末尾のIssue番号リンクで対象Issueを一度ずつ示す")
+        actual_titles = {
+            str(number): title
+            for number, title in zip(title_numbers, report.formal_titles)
+            if number is not None
+        }
         if expected_issue_titles is not None:
             if set(expected_issue_titles) != set(title_numbers):
                 errors.append("h1のIssue番号と--official-titleの対象が一致しない")
@@ -648,14 +677,13 @@ def validate_structure(
         if (
             not number_anchors
             or any(not a.get("in_h1") for a in number_anchors)
-            or len(number_anchors) != len(title_anchors)
             or number_targets != title_numbers
         ):
-            errors.append("h1末尾のIssue番号リンクは正式タイトルと同じ対象を示す")
-        expected_h1_sequence = [part for _ in title_numbers for part in (["issue-title"], ["issue-number"])]
-        h1_sequence = [classes for classes, _ in report.h1_anchor_sequence]
+            errors.append("h1のIssue番号リンクは直前の正式タイトルと同じ対象を示す")
+        expected_h1_sequence = [part for _ in title_numbers for part in ("formal-title", "issue-number")]
+        h1_sequence = report.h1_flow
         if h1_sequence != expected_h1_sequence:
-            errors.append("h1は正式タイトル、その後にIssue番号の順にする")
+            errors.append("h1はプレーンな正式タイトル、その後にIssue番号リンクの順にする")
 
         background = normalize("".join(report.section_text.get("background", [])))
         background_sentence_count = len(re.findall(r"[。！？]", background))
@@ -819,6 +847,10 @@ def main() -> int:
         "--issue-history", type=Path, required=True, metavar="FILE",
         help="作成前に一次資料と照合した、対象Issueの経緯記録",
     )
+    parser.add_argument(
+        "--require-visual-change", action="store_true",
+        help="UI・レイアウト・HTML様式を扱う報告として、視覚変更フラグと埋め込み画像を必須にする",
+    )
     args = parser.parse_args()
     try:
         source = args.html_file.read_text(encoding="utf-8")
@@ -840,7 +872,12 @@ def main() -> int:
     digest = hashlib.sha256(source.encode("utf-8")).hexdigest()
     print(f"検査対象のSHA-256: {digest}")
     print(f"経緯記録: {args.issue_history}")
-    errors, warnings = validate_structure(source, expected_titles or None, args.issue_history)
+    errors, warnings = validate_structure(
+        source,
+        expected_titles or None,
+        args.issue_history,
+        require_visual_change=args.require_visual_change,
+    )
     if errors:
         print("構造・形式の検査に失敗:", file=sys.stderr)
         for error in errors:

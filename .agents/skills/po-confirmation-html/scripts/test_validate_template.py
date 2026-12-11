@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from validate_template import validate_history_file, validate_structure
+from validate_template import is_primary_source_url, validate_history_file, validate_structure
 
 
 TITLE = "確認HTMLの作り方"
@@ -83,7 +83,7 @@ def make_report(
     return f'''<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{title}</title></head>
 <body data-report-kind="completion" data-action-needed="false" data-visual-change="{visual_change}">
-<header><h1 id="report-title"><a class="issue-title" href="{ISSUE}">{title}</a>（<a class="issue-number" href="{ISSUE}">Issue #120</a>）</h1></header>
+<header><h1 id="report-title"><span class="formal-title">{title}</span>（<a class="issue-number" href="{ISSUE}">Issue #120</a>）</h1></header>
 <main>{sections}{supplemental}</main></body></html>'''
 
 
@@ -153,14 +153,14 @@ class ValidatorTests(unittest.TestCase):
         self.assert_rejected(make_report().replace("<h1 id=\"report-title\">", "<h2 id=\"report-title\">").replace("</h1>", "</h2>"), "正式タイトルのh1")
 
     def test_013_issue_number_link_must_follow_title(self) -> None:
-        original = f'<a class="issue-title" href="{ISSUE}">{TITLE}</a>（<a class="issue-number" href="{ISSUE}">Issue #120</a>）'
-        reordered = f'<a class="issue-number" href="{ISSUE}">Issue #120</a> <a class="issue-title" href="{ISSUE}">{TITLE}</a>'
+        original = f'<span class="formal-title">{TITLE}</span>（<a class="issue-number" href="{ISSUE}">Issue #120</a>）'
+        reordered = f'<a class="issue-number" href="{ISSUE}">Issue #120</a> <span class="formal-title">{TITLE}</span>'
         html = make_report().replace(original, reordered)
-        self.assert_rejected(html, "h1は正式タイトル")
+        self.assert_rejected(html, "h1はプレーンな正式タイトル")
 
     def test_014_title_url_must_be_target_issue(self) -> None:
-        html = make_report().replace(f'class="issue-title" href="{ISSUE}"', f'class="issue-title" href="{ROOT}/issues/39"')
-        self.assert_rejected(html, "正式タイトルと一致しない")
+        html = make_report().replace(f'class="issue-number" href="{ISSUE}"', f'class="issue-number" href="{ROOT}/issues/39"')
+        self.assert_rejected(html, "Issue番号と--official-title")
 
     def test_015_background_requires_two_sentences(self) -> None:
         self.assert_rejected(make_report(background="困りごとがある。"), "背景は固定サンプル")
@@ -297,6 +297,42 @@ class ValidatorTests(unittest.TestCase):
         errors = validate_history_file(self.history)
         self.assertEqual([], errors)
 
+    def test_080_issue_comment_fragment_is_allowed(self) -> None:
+        self.assertTrue(is_primary_source_url(COMMENT))
+
+    def test_081_other_issue_fragment_is_rejected(self) -> None:
+        self.assertFalse(is_primary_source_url(f"{ISSUE}#discussion_r123"))
+
+    def test_082_pull_checks_url_is_allowed(self) -> None:
+        self.assertTrue(is_primary_source_url(f"{PR}/checks"))
+
+    def test_083_pull_commit_url_is_allowed(self) -> None:
+        self.assertTrue(is_primary_source_url(f"{PR}/commits/75a3636c90f3149211fe7c234929417211780365"))
+
+    def test_084_visual_requirement_needs_true_flag(self) -> None:
+        errors, _ = validate_structure(make_report(), {"120": TITLE}, self.history, require_visual_change=True)
+        self.assertTrue(any("data-visual-changeをtrue" in error for error in errors), errors)
+
+    def test_085_visual_requirement_passes_with_embedded_comparison(self) -> None:
+        comparison = '''<figure data-visual-comparison="true"><img src="data:image/png;base64,aGVsbG8=" alt="変更前と変更後"><figcaption>変更前と変更後</figcaption></figure>'''
+        html = make_report(
+            visual_change="true",
+            cards=card(1, "other", result=comparison) + card(2, "tests-ci"),
+        )
+        errors, _ = validate_structure(html, {"120": TITLE}, self.history, require_visual_change=True)
+        self.assertEqual([], errors)
+
+    def test_086_visual_requirement_needs_embedded_image(self) -> None:
+        errors, _ = validate_structure(make_report(visual_change="true"), {"120": TITLE}, self.history, require_visual_change=True)
+        self.assertTrue(any("変更前後の画像" in error for error in errors), errors)
+
+    def test_087_h1_title_is_not_a_link(self) -> None:
+        html = make_report().replace(
+            f'<span class="formal-title">{TITLE}</span>',
+            f'<a href="{ISSUE}">{TITLE}</a>',
+        )
+        self.assert_rejected(html, "h1はプレーンな正式タイトル")
+
     def test_051_wrong_github_owner_is_rejected(self) -> None:
         html = make_report().replace("github.com/M0G3K0/", "github.com/MOG3KO/")
         self.assert_rejected(html, "所有者またはリポジトリ")
@@ -412,6 +448,8 @@ class ValidatorTests(unittest.TestCase):
             '<h3 id="evidence-1" data-proof-kind="{{verification_kind}}">',
             source,
         )
+        self.assertIn('<span class="formal-title">{{issue_1_official_title}}</span>', source)
+        self.assertNotIn('class="issue-title"', source)
 
 
 if __name__ == "__main__":

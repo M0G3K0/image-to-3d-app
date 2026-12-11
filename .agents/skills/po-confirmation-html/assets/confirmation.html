@@ -13,8 +13,6 @@
     h2 { margin: 2rem 0 .6rem; border-bottom: 1px solid #c9d2dc; padding-bottom: .35rem; font-size: 1.35rem; }
     h3, h4 { margin: 1.1rem 0 .4rem; font-size: 1.05rem; }
     a { color: #0645ad; text-underline-offset: .18em; }
-    a.issue-title { color: inherit; text-decoration-thickness: .08em; }
-    a.issue-title:hover { color: #0645ad; }
     a:hover { text-decoration-thickness: .12em; }
     a:focus-visible { outline: 3px solid #315c9b; outline-offset: 3px; }
     ::selection { color: #17212b; background: #d9e7f7; }
@@ -35,11 +33,11 @@
 </head>
 <body data-report-kind="{{completion_milestone_or_decision}}" data-action-needed="{{true_or_false}}" data-visual-change="{{true_or_false}}">
   <header>
-    <!-- h1には対象Issue本文の正式タイトルをそのまま置く。題名リンクの後ろにIssue番号リンクを添える。 -->
+    <!-- 正式タイトルはプレーンテキストで置き、その後ろにIssue番号の短いリンクを添える。 -->
     <h1 id="report-title">
-      <a class="issue-title" href="{{canonical_issue_url_1}}">{{issue_1_official_title}}</a>
+      <span class="formal-title">{{issue_1_official_title}}</span>
       <span class="muted">（<a class="issue-number" href="{{canonical_issue_url_1}}">Issue #{{issue_number_1}}</a>）</span>
-      <!-- 複数Issueを扱う場合は、正式タイトルと対応するIssue番号リンクを交互に追加する。 -->
+      <!-- 複数Issueを扱う場合は、正式タイトルと対応するIssue番号リンクを同じ順序で並べる。 -->
     </h1>
   </header>
 
@@ -79,6 +77,7 @@
     <section id="evidence-details">
       <h2>証跡</h2>
       <article class="evidence-card">
+        <!-- data-proof-kindは証拠の種類。cause-analysis、tests-ci、regeneration-structure、first-look、visual-comparison、otherのいずれか。 -->
         <h3 id="evidence-1" data-proof-kind="{{verification_kind}}">{{what_this_evidence_checks}}</h3>
         <dl>
           <dt>やり方</dt>
