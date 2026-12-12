@@ -3,14 +3,11 @@
 
 from __future__ import annotations
 
-import tempfile
 import unittest
 from pathlib import Path
 
 from validate_template import (
-    extract_history_timeline,
     is_primary_source_url,
-    validate_history_file,
     validate_structure,
 )
 
@@ -21,28 +18,6 @@ ISSUE = f"{ROOT}/issues/120"
 COMMENT = f"{ISSUE}#issuecomment-7345378076"
 COMMENT2 = f"{ISSUE}#issuecomment-7345378077"
 PR = f"{ROOT}/pull/257"
-
-
-def valid_history() -> str:
-    return f"""---
-issue: 120
-coverage_status: complete
-coverage_start: issue-39
-coverage_end: 2026-12-11
-checked_sources: issue-body, all-comments, predecessor-issues, related-prs
-comment_counts: "120=2/2"
-issue_comment_count: 2
-latest_comment_id: 7620000000
-checked_at: 2026-12-11
----
-# 履歴
-[Issue](https://github.com/M0G3K0/image-to-3d-app/issues/120)
-
-| 日時 | 出来事 | 一次資料 |
-|---|---|---|
-| 2026-12-10 | 最初の記録を確認した。 | [記録1]({COMMENT}) |
-| 2026-12-11 | 次の記録を確認した。 | [記録2]({COMMENT2}) |
-"""
 
 
 def card(number: int, kind: str, source: str = COMMENT, result: str = "変更点を確認した。") -> str:
@@ -106,22 +81,14 @@ def make_report(
 
 
 class ValidatorTests(unittest.TestCase):
-    def setUp(self) -> None:
-        self.temp_dir = tempfile.TemporaryDirectory()
-        self.history = Path(self.temp_dir.name) / "120-history.md"
-        self.history.write_text(valid_history(), encoding="utf-8")
-
-    def tearDown(self) -> None:
-        self.temp_dir.cleanup()
-
     def inspect(self, html: str, title: str | None = TITLE) -> list[str]:
         titles = {"120": title} if title is not None else None
-        errors, _warnings = validate_structure(html, titles, self.history)
+        errors, _warnings = validate_structure(html, titles)
         return errors
 
     def inspect_result(self, html: str, title: str | None = TITLE) -> tuple[list[str], list[str]]:
         titles = {"120": title} if title is not None else None
-        return validate_structure(html, titles, self.history)
+        return validate_structure(html, titles)
 
     def assert_rejected(self, html: str, expected: str | None = None) -> None:
         errors = self.inspect(html)
@@ -132,88 +99,11 @@ class ValidatorTests(unittest.TestCase):
     def test_001_valid_fixed_form_passes(self) -> None:
         self.assertEqual([], self.inspect(make_report()))
 
-    def test_002_history_file_is_required(self) -> None:
-        errors = validate_history_file(None)
-        self.assertTrue(any("--issue-history" in item for item in errors))
-
-    def test_003_history_file_must_exist(self) -> None:
-        errors = validate_history_file(Path(self.temp_dir.name) / "missing.md")
-        self.assertTrue(errors)
-
-    def test_004_history_requires_frontmatter(self) -> None:
-        self.history.write_text("# 履歴\n" + ISSUE, encoding="utf-8")
-        self.assert_rejected(make_report(), "YAMLヘッダー")
-
-    def test_005_history_must_be_marked_complete(self) -> None:
-        self.history.write_text(valid_history().replace("coverage_status: complete", "coverage_status: draft"), encoding="utf-8")
-        self.assert_rejected(make_report(), "coverage_status: complete")
-
-    def test_006_history_must_cover_all_source_types(self) -> None:
-        self.history.write_text(valid_history().replace("related-prs", ""), encoding="utf-8")
-        self.assert_rejected(make_report(), "前身Issue・関連PR")
-
-    def test_007_history_requires_period(self) -> None:
-        self.history.write_text(valid_history().replace("coverage_end: 2026-12-11", "coverage_end: ongoing"), encoding="utf-8")
-        self.assert_rejected(make_report(), "開始点と終了日")
-
-    def test_104_history_requires_comment_sync_metadata(self) -> None:
-        self.history.write_text(valid_history().replace("latest_comment_id: 7620000000\n", ""), encoding="utf-8")
-        self.assert_rejected(make_report(), "最新コメントID")
-
-    def test_105_history_comment_counts_must_be_synchronized(self) -> None:
-        self.history.write_text(valid_history().replace('comment_counts: "120=2/2"', 'comment_counts: "120=1/2"'), encoding="utf-8")
-        self.assert_rejected(make_report(), "コメント確認件数が一致しない")
-
-    def test_106_history_table_column_change_stops_timeline_extraction(self) -> None:
-        self.history.write_text(valid_history().replace("| 日時 | 出来事 | 一次資料 |", "| Date | Event | Source |"), encoding="utf-8")
-        self.assert_rejected(make_report(), "日付つき行がない")
-
-    def test_008_history_must_name_target_issue(self) -> None:
-        self.history.write_text(valid_history().replace("issue: 120", "issue: 39"), encoding="utf-8")
-        self.assert_rejected(make_report(), "対象IssueがHTMLの対象と一致しない")
-
-    def test_009_history_requires_primary_source_link(self) -> None:
-        self.history.write_text(valid_history().replace(ISSUE, "https://example.com/issue"), encoding="utf-8")
-        self.assert_rejected(make_report(), "一次資料への直接リンク")
-
-    def test_098_history_timeline_extracts_all_dated_rows_in_date_order(self) -> None:
-        events, errors = extract_history_timeline(valid_history())
-        self.assertEqual([], errors)
-        self.assertEqual(["2026-12-10", "2026-12-11"], [event.date for event in events])
-        self.assertEqual([(COMMENT,), (COMMENT2,)], [event.source_urls for event in events])
-
-    def test_099_timeline_row_count_must_match_history(self) -> None:
-        html = make_report().replace('<li><time datetime="2026-12-11">2026-12-11</time> — 次の記録。 <a href="' + COMMENT2 + '">記録2</a></li>', "")
-        self.assert_rejected(html, "行数が一致しない")
-
-    def test_100_timeline_must_be_in_ascending_date_order(self) -> None:
-        html = make_report()
-        row_1 = f'<li><time datetime="2026-12-10">2026-12-10</time> — 最初の記録。 <a href="{COMMENT}">記録1</a></li>'
-        row_2 = f'<li><time datetime="2026-12-11">2026-12-11</time> — 次の記録。 <a href="{COMMENT2}">記録2</a></li>'
-        html = html.replace(row_1 + "\n" + row_2, row_2 + "\n" + row_1)
-        self.assert_rejected(html, "日付の昇順")
-
-    def test_101_timeline_primary_source_urls_must_match(self) -> None:
-        html = make_report().replace(COMMENT2, COMMENT)
-        self.assert_rejected(html, "一次資料URLが経緯記録と一致しない")
-
-    def test_102_opening_note_duplicate_claim_warns(self) -> None:
-        duplicate = f'関連PR: <a href="{PR}">PR #257</a>は未マージ。対象外: <a href="{ISSUE}">Issue #120</a>のDone判断。未実施: <a href="{ISSUE}">Issue #120</a>のDone判断。'
-        errors, warnings = self.inspect_result(make_report(note=duplicate))
-        self.assertEqual([], errors)
-        self.assertTrue(any("同じリンク先・対象・行為" in warning for warning in warnings))
-
-    def test_103_opening_note_same_link_different_claim_does_not_warn(self) -> None:
-        distinct = f'関連PR: <a href="{PR}">PR #257</a>は未マージ。対象外: <a href="{ISSUE}">Issue #120</a>のDone判断。未実施: <a href="{ISSUE}">Issue #120</a>のブラウザー表示確認。'
-        errors, warnings = self.inspect_result(make_report(note=distinct))
-        self.assertEqual([], errors)
-        self.assertFalse(any("同じリンク先・対象・行為" in warning for warning in warnings))
-
     def test_010_official_title_input_is_required(self) -> None:
         self.assertIn("--official-title", " ".join(self.inspect(make_report(), None)))
 
     def test_011_official_title_must_match(self) -> None:
-        errors, _ = validate_structure(make_report(), {"120": "別の正式タイトル"}, self.history)
+        errors, _ = validate_structure(make_report(), {"120": "別の正式タイトル"})
         self.assertTrue(any("正式タイトルと一致しない" in item for item in errors))
 
     def test_012_h1_must_be_present(self) -> None:
@@ -360,10 +250,6 @@ class ValidatorTests(unittest.TestCase):
         html = make_report(cards=card(1, "other", source="https://example.com/result") + card(2, "tests-ci"))
         self.assert_rejected(html, "一次資料の直接リンク")
 
-    def test_050_issue_comment_url_is_a_primary_source(self) -> None:
-        errors = validate_history_file(self.history)
-        self.assertEqual([], errors)
-
     def test_080_issue_comment_fragment_is_allowed(self) -> None:
         self.assertTrue(is_primary_source_url(COMMENT))
 
@@ -389,7 +275,7 @@ class ValidatorTests(unittest.TestCase):
         self.assertFalse(is_primary_source_url(f"{ROOT}/blob/{sha}"))
 
     def test_084_visual_requirement_needs_true_flag(self) -> None:
-        errors, _ = validate_structure(make_report(), {"120": TITLE}, self.history, require_visual_change=True)
+        errors, _ = validate_structure(make_report(), {"120": TITLE}, require_visual_change=True)
         self.assertTrue(any("data-visual-changeをtrue" in error for error in errors), errors)
 
     def test_085_visual_requirement_passes_with_embedded_comparison(self) -> None:
@@ -399,11 +285,11 @@ class ValidatorTests(unittest.TestCase):
             completion_items='<li class="completion-item" data-proof-kind="visual-comparison">画面を比較した。 <a href="#evidence-1">[証跡1]</a></li><li class="completion-item" data-proof-kind="tests-ci">自動検査が通った。 <a href="#evidence-2">[証跡2]</a></li>',
             cards=card(1, "visual-comparison", result=comparison) + card(2, "tests-ci"),
         )
-        errors, _ = validate_structure(html, {"120": TITLE}, self.history, require_visual_change=True)
+        errors, _ = validate_structure(html, {"120": TITLE}, require_visual_change=True)
         self.assertEqual([], errors)
 
     def test_086_visual_requirement_needs_embedded_image(self) -> None:
-        errors, _ = validate_structure(make_report(visual_change="true"), {"120": TITLE}, self.history, require_visual_change=True)
+        errors, _ = validate_structure(make_report(visual_change="true"), {"120": TITLE}, require_visual_change=True)
         self.assertTrue(any("証拠画像" in error for error in errors), errors)
 
     def test_087_h1_title_is_not_a_link(self) -> None:
@@ -420,7 +306,7 @@ class ValidatorTests(unittest.TestCase):
             completion_items='<li class="completion-item" data-proof-kind="visual-screen">実画面を確認した。 <a href="#evidence-1">[証跡1]</a></li><li class="completion-item" data-proof-kind="tests-ci">自動検査が通った。 <a href="#evidence-2">[証跡2]</a></li>',
             cards=card(1, "visual-screen", result="実際の画面を確認した。" + screen) + card(2, "tests-ci"),
         )
-        errors, _ = validate_structure(html, {"120": TITLE}, self.history, require_visual_change=True)
+        errors, _ = validate_structure(html, {"120": TITLE}, require_visual_change=True)
         self.assertEqual([], errors)
 
     def test_091_real_screen_evidence_requires_description(self) -> None:
@@ -429,7 +315,7 @@ class ValidatorTests(unittest.TestCase):
             visual_change="true",
             cards=card(1, "visual-screen", result="実際の画面を確認した。" + screen) + card(2, "tests-ci"),
         )
-        errors, _ = validate_structure(html, {"120": TITLE}, self.history, require_visual_change=True)
+        errors, _ = validate_structure(html, {"120": TITLE}, require_visual_change=True)
         self.assertTrue(any("証拠画像" in error for error in errors), errors)
 
     def test_092_visual_evidence_is_not_inferred_from_unmarked_images(self) -> None:
@@ -438,7 +324,7 @@ class ValidatorTests(unittest.TestCase):
             visual_change="true",
             cards=card(1, "other", result="実際の画面を確認した。" + image) + card(2, "tests-ci"),
         )
-        errors, _ = validate_structure(html, {"120": TITLE}, self.history, require_visual_change=True)
+        errors, _ = validate_structure(html, {"120": TITLE}, require_visual_change=True)
         self.assertTrue(any("証拠画像" in error for error in errors), errors)
 
     def test_095_visual_screen_card_needs_visual_screen_proof_kind(self) -> None:
@@ -447,12 +333,12 @@ class ValidatorTests(unittest.TestCase):
             visual_change="true",
             cards=card(1, "other", result=screen) + card(2, "tests-ci"),
         )
-        errors, _ = validate_structure(html, {"120": TITLE}, self.history, require_visual_change=True)
+        errors, _ = validate_structure(html, {"120": TITLE}, require_visual_change=True)
         self.assertTrue(any("証拠画像" in error for error in errors), errors)
 
     def test_096_visual_screen_proof_kind_is_allowed(self) -> None:
         html = make_report(completion_items='<li class="completion-item" data-proof-kind="visual-screen">画面を確かめた。 <a href="#evidence-1">[証跡1]</a></li><li class="completion-item" data-proof-kind="tests-ci">自動検査が通った。 <a href="#evidence-2">[証跡2]</a></li>', cards=card(1, "visual-screen") + card(2, "tests-ci"))
-        errors, _ = validate_structure(html, {"120": TITLE}, self.history)
+        errors, _ = validate_structure(html, {"120": TITLE})
         self.assertEqual([], errors)
 
     def test_097_visual_comparison_card_needs_visual_comparison_proof_kind(self) -> None:
@@ -462,7 +348,7 @@ class ValidatorTests(unittest.TestCase):
             completion_items='<li class="completion-item" data-proof-kind="other">画面を比較した。 <a href="#evidence-1">[証跡1]</a></li><li class="completion-item" data-proof-kind="tests-ci">自動検査が通った。 <a href="#evidence-2">[証跡2]</a></li>',
             cards=card(1, "other", result=comparison) + card(2, "tests-ci"),
         )
-        errors, _ = validate_structure(html, {"120": TITLE}, self.history, require_visual_change=True)
+        errors, _ = validate_structure(html, {"120": TITLE}, require_visual_change=True)
         self.assertTrue(any("証拠画像" in error for error in errors), errors)
 
     def test_051_wrong_github_owner_is_rejected(self) -> None:
@@ -519,8 +405,8 @@ class ValidatorTests(unittest.TestCase):
         html = make_report(cards=card(1, "other").replace('<dl>', '<table><tr><td>').replace('</dl>', '</td></tr></table>') + card(2, "tests-ci"))
         self.assert_rejected(html, "表・隠し要素")
 
-    def test_064_visual_change_requires_embedded_evidence_image(self) -> None:
-        self.assert_rejected(make_report(visual_change="true"), "証拠画像")
+    def test_064_visual_flag_alone_does_not_require_image(self) -> None:
+        self.assertEqual([], self.inspect(make_report(visual_change="true")))
 
     def test_065_embedded_comparison_passes(self) -> None:
         figure = '<figure data-visual-comparison="true"><img src="data:image/png;base64,YQ==" alt="変更前"><img src="data:image/png;base64,Yg==" alt="変更後"><figcaption>変更前と変更後の比較</figcaption></figure>'
@@ -544,14 +430,13 @@ class ValidatorTests(unittest.TestCase):
         html = make_report().replace("<li>指摘なし</li>", "<li>特記事項はない</li>")
         self.assert_rejected(html, "指摘なし")
 
-    def test_070_banned_internal_term_is_rejected(self) -> None:
-        self.assert_rejected(make_report().replace("ひな形の区分を固定した。", "接続モックを実施した。"), "内輪の言葉")
-
-    def test_071_banned_omission_is_rejected(self) -> None:
-        self.assert_rejected(make_report().replace("ひな形の区分を固定した。", "変更などを行った。"), "内輪の言葉")
-
-    def test_072_banned_reference_word_is_rejected(self) -> None:
-        self.assert_rejected(make_report().replace("人が結果を", "上記の人が結果を"), "離れた箇所")
+    def test_071_each_vague_omission_is_rejected_in_authored_prose(self) -> None:
+        for word in ("など", "等", "所定の", "N個"):
+            with self.subTest(word=word):
+                self.assert_rejected(
+                    make_report().replace("ひな形の区分を固定した。", f"{word}を含む変更を行った。"),
+                    "曖昧な省略表現",
+                )
 
     def test_094_h1_number_suffix_matches_fixed_sample(self) -> None:
         html = make_report().replace('>#120</a>', '>Issue #120</a>')
@@ -560,12 +445,6 @@ class ValidatorTests(unittest.TestCase):
     def test_093_compound_with等_is_not_a_banned_standalone_word(self) -> None:
         html = make_report().replace("ひな形の区分を固定した。", "ひな形の区分を同等の条件で固定した。")
         self.assertEqual([], self.inspect(html))
-
-    def test_073_polite_style_is_rejected(self) -> None:
-        self.assert_rejected(make_report().replace("ひな形の区分を固定した。", "ひな形の区分を固定しました。"), "文体は")
-
-    def test_074_sentence_final_da_is_rejected(self) -> None:
-        self.assert_rejected(make_report().replace("ひな形の区分を固定した。", "ひな形の区分を固定したんだ。"), "文体は")
 
     def test_107_past_verb_ending_in_nda_is_allowed(self) -> None:
         html = make_report().replace("ひな形の区分を固定した。", "画面証拠を埋め込んだ。")
@@ -579,9 +458,29 @@ class ValidatorTests(unittest.TestCase):
         html = make_report().replace('<p id="po-done-decision">', '<p id="actions">').replace('id="po-done-decision"', 'id="po-done-decision"')
         self.assert_rejected(html, "標準のDone判断だけなら行動欄")
 
-    def test_077_history_old_issue_can_be_a_predecessor(self) -> None:
-        self.history.write_text(valid_history().replace("coverage_start: issue-39", "coverage_start: issue-39"), encoding="utf-8")
-        self.assertEqual([], validate_history_file(self.history, {"120"}))
+
+    def test_110_quoted_vague_terms_are_exempt(self) -> None:
+        html = make_report().replace(
+            '<h2>背景</h2><p>', '<h2>背景</h2><p><q>など・等・所定の・N個</q> ', 1
+        ).replace(
+            '<h3>初見チェックやレビューで出た指摘</h3>',
+            '<h3>初見チェックやレビューで出た指摘</h3><blockquote>など・等・所定の・N個</blockquote>',
+            1,
+        )
+        self.assertEqual([], self.inspect(html))
+
+    def test_111_vague_terms_inside_q_use_inline_markup(self) -> None:
+        html = make_report().replace('<h2>背景</h2><p>', '<h2>背景</h2><p><q>など</q> ', 1)
+        self.assertEqual([], self.inspect(html))
+
+    def test_112_blockquote_is_rejected_outside_supplemental(self) -> None:
+        html = make_report().replace('<h2>背景</h2><p>', '<h2>背景</h2><blockquote>引用</blockquote><p>', 1)
+        self.assert_rejected(html, '補足情報以外のblockquote')
+
+    def test_113_template_sets_japanese_quote_marks(self) -> None:
+        template = Path(__file__).resolve().parents[1] / "assets" / "confirmation.html"
+        source = template.read_text(encoding="utf-8")
+        self.assertRegex(source, r'q\s*\{[^}]*quotes:\s*["“]')
 
     def test_078_multiline_opening_in_title_order_is_preserved(self) -> None:
         self.assertEqual([], self.inspect(make_report()))

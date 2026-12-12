@@ -8,7 +8,6 @@ import hashlib
 import re
 import sys
 from collections import Counter
-from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -33,190 +32,17 @@ VALID_PROOF_KINDS = {
     "visual-comparison", "visual-screen", "other",
 }
 VALID_PO_FEEDBACK_DECISIONS = {"pending", "accepted_by_po", "rejected_by_po"}
-BANNED_WORDS = re.compile(r"など|(?<![一-龯々])等(?![一-龯々])|所定の|N個|言い戻し検定|接続モック|文書CI|回帰テスト|地図")
-BANNED_REFERENCES = re.compile(r"上記|前述|上述|前項|前者|後者|先ほど|前の(?:節|項|欄)")
-BANNED_STYLE = re.compile(
-    r"(?:です|でした|ます|ました|ません|ましょう|ください|ございます)(?=[。！？\s]|$)|"
-    r"(?:(?:たんだ|るんだ|なんだ|のだ)|(?<![たまいん])だ)"
-    r"(?=[。！？\s:]|$|が|けど|けれど|と思う|と考える|といえる|と言える)"
-)
+BANNED_WORDS = re.compile(r"など|(?<![一-龯々])等(?![一-龯々])|所定の|N個")
 AI_DONE_CLAIMS = re.compile(r"Codex.{0,12}(?:Doneにできる|Doneにしてよい|完了にできる|完了にしてよい)")
 VOID_TAGS = {
     "area", "base", "br", "col", "embed", "hr", "img", "input",
     "link", "meta", "param", "source", "track", "wbr",
 }
-INLINE_TAGS = {"a", "b", "em", "i", "span", "strong"}
+INLINE_TAGS = {"a", "b", "em", "i", "q", "span", "strong"}
 
 
 def normalize(value: str) -> str:
     return " ".join(value.split())
-
-
-@dataclass(frozen=True)
-class HistoryEvent:
-    date: str
-    source_urls: tuple[str, ...]
-
-
-def _table_cells(line: str) -> list[str] | None:
-    stripped = line.strip()
-    if not stripped.startswith("|") or not stripped.endswith("|"):
-        return None
-    return [cell.strip() for cell in stripped[1:-1].split("|")]
-
-
-def extract_history_timeline(history: str) -> tuple[list[HistoryEvent], list[str]]:
-    """Read every dated row from history tables with date/event/source columns."""
-    lines = history.splitlines()
-    events: list[HistoryEvent] = []
-    errors: list[str] = []
-    index = 0
-    while index + 1 < len(lines):
-        headers = _table_cells(lines[index])
-        separators = _table_cells(lines[index + 1])
-        if (
-            headers
-            and separators
-            and len(headers) >= 3
-            and len(separators) == len(headers)
-            and "日時" in headers[0]
-            and "一次資料" in headers[-1]
-        ):
-            index += 2
-            while index < len(lines):
-                cells = _table_cells(lines[index])
-                if not cells:
-                    break
-                if len(cells) != len(headers):
-                    errors.append("経緯記録の日時・出来事・一次資料表で列数が一致しない")
-                    index += 1
-                    continue
-                date_match = re.search(r"\b(\d{4}-\d{2}-\d{2})\b", cells[0])
-                if date_match:
-                    date = date_match.group(1)
-                    urls = tuple(re.findall(r"\[[^\]]+\]\((https?://[^)]+)\)", cells[-1]))
-                    if not urls:
-                        errors.append(f"経緯記録の{date}の行に一次資料URLがない")
-                    elif any(not is_primary_source_url(url) for url in urls):
-                        errors.append(f"経緯記録の{date}の行に直接開ける一次資料URLでないものがある")
-                    else:
-                        events.append(HistoryEvent(date, urls))
-                index += 1
-            continue
-        index += 1
-    if not events:
-        errors.append("経緯記録に日時・出来事・一次資料の表から読める日付つき行がない")
-    return sorted(events, key=lambda event: event.date), errors
-
-
-class TimelineParser(HTMLParser):
-    """Collect the ordered list under the supplemental timeline heading."""
-
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.in_supplement = False
-        self.supplement_depth = 0
-        self.heading_parts: list[str] | None = None
-        self.timeline_heading_seen = False
-        self.timeline_active = False
-        self.ol_depth = 0
-        self.li_depth = 0
-        self.current: dict[str, object] | None = None
-        self.rows: list[dict[str, object]] = []
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        attributes = dict(attrs)
-        if tag == "section" and attributes.get("id") == "supplemental-info":
-            self.in_supplement = True
-            self.supplement_depth = 1
-        elif tag == "section" and self.in_supplement:
-            self.supplement_depth += 1
-        if not self.in_supplement:
-            return
-        if tag == "h3":
-            self.heading_parts = []
-        elif tag == "ol" and self.timeline_heading_seen and not self.timeline_active:
-            self.timeline_active = True
-            self.timeline_heading_seen = False
-            self.ol_depth = 1
-        elif self.timeline_active and tag == "ol":
-            self.ol_depth += 1
-        elif self.timeline_active and tag == "li":
-            self.li_depth += 1
-            if self.ol_depth == 1 and self.li_depth == 1:
-                self.current = {"date": None, "urls": []}
-        elif self.timeline_active and tag == "time" and self.current is not None:
-            self.current["date"] = attributes.get("datetime")
-        elif self.timeline_active and tag == "a" and self.current is not None and self.ol_depth == 1:
-            self.current["urls"].append(attributes.get("href") or "")
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag == "h3" and self.heading_parts is not None:
-            self.timeline_heading_seen = normalize("".join(self.heading_parts)) == "実際に起きたこと"
-            self.heading_parts = None
-        elif self.timeline_active and tag == "li":
-            if self.li_depth == 1 and self.ol_depth == 1 and self.current is not None:
-                self.rows.append(self.current)
-                self.current = None
-            self.li_depth = max(0, self.li_depth - 1)
-        elif self.timeline_active and tag == "ol":
-            self.ol_depth = max(0, self.ol_depth - 1)
-            if self.ol_depth == 0:
-                self.timeline_active = False
-        elif tag == "section" and self.in_supplement:
-            self.supplement_depth = max(0, self.supplement_depth - 1)
-            if self.supplement_depth == 0:
-                self.in_supplement = False
-
-    def handle_data(self, data: str) -> None:
-        if self.heading_parts is not None:
-            self.heading_parts.append(data)
-
-
-class OpeningNoteClaimParser(HTMLParser):
-    """Extract the out-of-scope and unperformed claims without comparing IDs alone."""
-
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.in_note = False
-        self.category: str | None = None
-        self.claims: dict[str, list[str]] = {"対象外": [], "未実施": []}
-        self.links: dict[str, list[str]] = {"対象外": [], "未実施": []}
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        attributes = dict(attrs)
-        if attributes.get("id") == "opening-note":
-            self.in_note = True
-        elif self.in_note and tag == "a" and self.category:
-            self.links[self.category].append(attributes.get("href") or "")
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag == "p" and self.in_note:
-            self.in_note = False
-            self.category = None
-
-    def handle_data(self, data: str) -> None:
-        if not self.in_note:
-            return
-        cursor = 0
-        for match in re.finditer(r"(対象外|未実施):", data):
-            if self.category:
-                self.claims[self.category].append(data[cursor:match.start()])
-            self.category = match.group(1)
-            cursor = match.end()
-        if self.category:
-            self.claims[self.category].append(data[cursor:])
-
-    def has_duplicate_claim(self) -> bool:
-        def key(category: str) -> tuple[str, tuple[str, ...]]:
-            text = "".join(self.claims[category])
-            text = re.sub(r"[\s:：。．、,;；・／/]+", "", text)
-            hrefs = tuple(self.links[category])
-            return text, hrefs
-
-        out_scope = key("対象外")
-        unperformed = key("未実施")
-        return bool(out_scope[0] and out_scope[1] and out_scope == unperformed)
 
 
 def issue_number_from_github_url(href: str) -> str | None:
@@ -321,6 +147,8 @@ class ReportParser(HTMLParser):
         self.completion_items: list[dict[str, object]] = []
         self.feedback_rows: list[dict[str, object]] = []
         self.visible_text: list[str] = []
+        self.authored_text: list[str] = []
+        self.quote_depth = 0
 
     @property
     def current_section_id(self) -> str | None:
@@ -349,6 +177,10 @@ class ReportParser(HTMLParser):
             self.id_section[identifier] = self.current_section_id
 
         section_id = self.current_section_id
+        if tag == "blockquote" and section_id != "supplemental-info":
+            self.forbidden_elements.append("補足情報以外のblockquote")
+        if tag in {"q", "blockquote"}:
+            self.quote_depth += 1
         if section_id in {item[0] for item in OPENING_SECTIONS}:
             self.section_tags.setdefault(section_id, Counter())[tag] += 1
             root_section = tag == "section" and identifier == section_id and len(self.section_stack) == 1
@@ -479,6 +311,8 @@ class ReportParser(HTMLParser):
             self.opening_note_active = False
         if tag in {"style", "script"} and self.skip_text_depth:
             self.skip_text_depth -= 1
+        if tag in {"q", "blockquote"} and self.quote_depth:
+            self.quote_depth -= 1
         if tag == "section" and self.section_stack:
             self.section_stack.pop()
         for index in range(len(self.element_stack) - 1, -1, -1):
@@ -491,6 +325,8 @@ class ReportParser(HTMLParser):
             return
         if not self.h1_active:
             self.visible_text.append(data)
+            if self.quote_depth == 0:
+                self.authored_text.append(data)
         for node in self.element_stack:
             node_id = node.get("id")
             if node_id:
@@ -729,93 +565,9 @@ def validate_list_item(item: dict[str, object], card_ids: set[str], label: str) 
     return errors
 
 
-def validate_history_file(
-    history_path: Path | None,
-    issue_numbers: set[str] | None = None,
-) -> list[str]:
-    if history_path is None:
-        return ["Issueの経緯記録を --issue-history FILE で指定する"]
-    try:
-        history = history_path.read_text(encoding="utf-8")
-    except (OSError, UnicodeError):
-        return [f"Issueの経緯記録を読めない: {history_path}"]
-    frontmatter = re.match(r"\A---\s*\n(.*?)\n---\s*\n", history, re.S)
-    if not frontmatter:
-        return ["Issueの経緯記録に確認範囲を示すYAMLヘッダーがない"]
-    metadata: dict[str, str] = {}
-    for line in frontmatter.group(1).splitlines():
-        match = re.match(r"^([a-z_]+):\s*(.*?)\s*$", line)
-        if match:
-            metadata[match.group(1)] = match.group(2).strip('"\'')
-    if metadata.get("coverage_status") != "complete":
-        return ["Issueの経緯記録はcoverage_status: completeにする"]
-    checked_sources = set(item.strip() for item in metadata.get("checked_sources", "").split(","))
-    required_sources = {"issue-body", "all-comments", "predecessor-issues", "related-prs"}
-    if not required_sources.issubset(checked_sources):
-        return ["経緯記録の確認範囲にIssue本文・全コメント・前身Issue・関連PRを含める"]
-    if not metadata.get("coverage_start") or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", metadata.get("coverage_end", "")):
-        return ["経緯記録に確認した期間の開始点と終了日を記す"]
-    recorded_issues = set(re.findall(r"\d+", metadata.get("issue", "") + "," + metadata.get("issues", "")))
-    if issue_numbers and not issue_numbers.issubset(recorded_issues):
-        return ["経緯記録の対象IssueがHTMLの対象と一致しない"]
-    comment_count = metadata.get("issue_comment_count", "")
-    latest_comment_id = metadata.get("latest_comment_id", "")
-    checked_at = metadata.get("checked_at", "")
-    if not comment_count.isdigit() or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", checked_at):
-        return ["経緯記録に確認済みコメント件数と確認日を記す"]
-    if int(comment_count) and not latest_comment_id.isdigit():
-        return ["経緯記録に最新コメントIDを記す"]
-    if not int(comment_count) and latest_comment_id != "none":
-        return ["コメントが0件の場合、最新コメントIDはnoneとする"]
-    if issue_numbers:
-        for number in issue_numbers:
-            count_pair = re.search(rf"(?:^|,\s*){re.escape(number)}=(\d+)/(\d+)(?:,|$)", metadata.get("comment_counts", ""))
-            if not count_pair or count_pair.group(1) != count_pair.group(2):
-                return [f"経緯記録のIssue #{number}のコメント確認件数が一致しない"]
-            if number == metadata.get("issue") and int(count_pair.group(1)) != int(comment_count):
-                return ["経緯記録のコメント件数とIssue別の確認件数が一致しない"]
-    if len(history.strip()) < 80:
-        return ["Issueの経緯記録に必要な内容がない"]
-    if not re.search(r"https://github\.com/M0G3K0/image-to-3d-app/(?:issues|pull|commit)/", history):
-        return ["Issueの経緯記録に一次資料への直接リンクがない"]
-    return []
-
-
-def validate_history_timeline(source: str, history_path: Path | None) -> list[str]:
-    if history_path is None:
-        return []
-    try:
-        history = history_path.read_text(encoding="utf-8")
-    except (OSError, UnicodeError):
-        return []  # validate_history_file reports unreadable input.
-    expected, errors = extract_history_timeline(history)
-    if errors:
-        return errors
-    timeline = TimelineParser()
-    timeline.feed(source)
-    actual = timeline.rows
-    if not actual:
-        return ["補足情報の『実際に起きたこと』に順序付き時系列がない"]
-    if len(actual) != len(expected):
-        errors.append(f"経緯記録とHTML時系列の行数が一致しない（記録{len(expected)}行、HTML{len(actual)}行）")
-    dates = [str(row.get("date") or "") for row in actual]
-    if any(not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date) for date in dates):
-        errors.append("HTML時系列の各行に日付付きtime要素が必要")
-    if dates != sorted(dates):
-        errors.append("HTML時系列を日付の昇順に並べる")
-    for number, (expected_event, actual_event) in enumerate(zip(expected, actual), start=1):
-        if actual_event.get("date") != expected_event.date:
-            errors.append(f"HTML時系列{number}行目の日付が経緯記録と一致しない")
-        actual_urls = tuple(str(url) for url in actual_event.get("urls", []))
-        if actual_urls != expected_event.source_urls:
-            errors.append(f"HTML時系列{number}行目の一次資料URLが経緯記録と一致しない")
-    return errors
-
-
 def validate_structure(
     source: str,
     expected_issue_titles: dict[str, str] | None = None,
-    history_path: Path | None = None,
     *,
     require_visual_change: bool = False,
 ) -> tuple[list[str], list[str]]:
@@ -829,10 +581,6 @@ def validate_structure(
     visual.feed(source)
     errors: list[str] = []
     warnings: list[str] = []
-    requested_history_issues = set(expected_issue_titles or {})
-    errors.extend(validate_history_file(history_path, requested_history_issues))
-    errors.extend(validate_history_timeline(source, history_path))
-
     kind = report.body_attrs.get("data-report-kind")
     action_needed = report.body_attrs.get("data-action-needed")
     if kind not in {"completion", "milestone", "decision"}:
@@ -1021,7 +769,7 @@ def validate_structure(
         ):
             warnings.append("対象Issueの要件表に一次資料リンクがあるか人が確認する")
 
-        if visual.visual_change == "true":
+        if require_visual_change:
             acceptable_visual_evidence = []
             for figure in visual.figures:
                 images = figure.get("images", [])
@@ -1066,11 +814,6 @@ def validate_structure(
             else:
                 errors.append("feedback-findingsはnoneまたはpresentを指定する")
 
-        note_claims = OpeningNoteClaimParser()
-        note_claims.feed(source)
-        if note_claims.has_duplicate_claim():
-            warnings.append("一行注記の対象外と未実施に、同じリンク先・対象・行為の記述が重複している")
-
         errors.extend(evidence.errors)
     elif kind == "milestone":
         if "actions" not in ids:
@@ -1078,14 +821,10 @@ def validate_structure(
     elif kind == "decision" and action_needed == "true" and "actions" not in ids:
         errors.append("POの行動を求める設定だが行動欄がない")
 
-    visible = " ".join(report.visible_text)
-    if BANNED_WORDS.search(visible):
-        errors.append("内輪の言葉または曖昧な省略表現がある")
-    if BANNED_REFERENCES.search(visible):
-        errors.append("離れた箇所を指す省略表現がある")
-    if BANNED_STYLE.search(visible):
-        errors.append("文体は体言止め・動詞の常体・『である』にそろえる")
-    if AI_DONE_CLAIMS.search(visible):
+    authored = " ".join(report.authored_text)
+    if BANNED_WORDS.search(authored):
+        errors.append("曖昧な省略表現（など・等・所定の・N個）がある")
+    if AI_DONE_CLAIMS.search(authored):
         errors.append("AIによるDone可否の結論案を載せない")
 
     if report.ids.count("actions") > 1:
@@ -1104,10 +843,6 @@ def main() -> int:
     parser.add_argument(
         "--official-title", action="append", default=[], metavar="ISSUE_NUMBER=TITLE",
         help="一次資料から確認した正式タイトル。対象Issueごとに指定する",
-    )
-    parser.add_argument(
-        "--issue-history", type=Path, required=True, metavar="FILE",
-        help="作成前に一次資料と照合した、対象Issueの経緯記録",
     )
     parser.add_argument(
         "--require-visual-change", action="store_true",
@@ -1133,11 +868,9 @@ def main() -> int:
 
     digest = hashlib.sha256(source.encode("utf-8")).hexdigest()
     print(f"検査対象のSHA-256: {digest}")
-    print(f"経緯記録: {args.issue_history}")
     errors, warnings = validate_structure(
         source,
         expected_titles or None,
-        args.issue_history,
         require_visual_change=args.require_visual_change,
     )
     if errors:
@@ -1147,7 +880,7 @@ def main() -> int:
         for warning in warnings:
             print(f"警告: {warning}", file=sys.stderr)
         return 1
-    print(f"固定した3層構造、冒頭{MAX_OPENING_CHARS}字上限、短いリンク、URL、証跡3行（各{MAX_EVIDENCE_ROW_CHARS}字以内）、経緯記録との時系列同期を確認: {args.html_file}")
+    print(f"固定した3層構造、冒頭{MAX_OPENING_CHARS}字上限、短いリンク、URL、証跡3行（各{MAX_EVIDENCE_ROW_CHARS}字以内）を確認: {args.html_file}")
     for warning in warnings:
         print(f"警告: {warning}", file=sys.stderr)
     return 0

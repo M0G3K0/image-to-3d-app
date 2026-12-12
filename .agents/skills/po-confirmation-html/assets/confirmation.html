@@ -15,6 +15,7 @@
     a { color: #0645ad; text-underline-offset: .18em; }
     a:hover { text-decoration-thickness: .12em; }
     a:focus-visible { outline: 3px solid #315c9b; outline-offset: 3px; }
+    q { quotes: "「" "」" "『" "』"; }
     ::selection { color: #17212b; background: #d9e7f7; }
     .muted { color: #4b5968; }
     article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #c9d2dc; border-radius: .75rem; background: #fff; }
@@ -32,6 +33,7 @@
   </style>
 </head>
 <body data-report-kind="{{completion_milestone_or_decision}}" data-action-needed="{{true_or_false}}" data-visual-change="{{true_or_false}}">
+  <!-- blockquoteは補足情報内だけで使う。文中の引用はqで示し、q本文に括弧を重ねずCSSの「」を使う。 -->
   <header>
     <!-- 正式タイトルはプレーンテキストで置き、その後ろにIssue番号の短いリンクを添える。 -->
     <h1 id="report-title">
