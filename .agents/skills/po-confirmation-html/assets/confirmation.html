@@ -7,133 +7,152 @@
   <style>
     :root {
       color-scheme: light;
-      font-family: system-ui, sans-serif;
-      line-height: 1.55;
-      color: #17212b;
-      background: #f4f6f8;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
     }
-    body { max-width: 980px; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
-    h1, h2, h3 { line-height: 1.3; }
-    h1 { margin-bottom: .7rem; }
-    h2 { margin-top: 1.4rem; border-bottom: 1px solid #c9d2dc; padding-bottom: .35rem; }
-    h3 { margin-top: 0; }
-    a { color: #0645ad; }
-    .meta, .muted { color: #4b5968; }
-    .panel, article { margin: .8rem 0; padding: .8rem 1rem; border: 1px solid #c9d2dc; border-radius: .55rem; background: #fff; }
-    .result { border-left: .35rem solid #315c9b; }
-    .action-panel { border-left: .35rem solid #a34b00; }
-    .status { font-weight: 700; }
-    dl { display: grid; grid-template-columns: minmax(7rem, 1fr) 3fr; gap: .35rem .9rem; }
-    dt { font-weight: 700; }
-    dd { margin: 0; }
-    img { max-width: 100%; height: auto; }
-    figure { margin: .8rem 0; }
-    figcaption { color: #4b5968; }
-    time { font-variant-numeric: tabular-nums; }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
     @media (max-width: 640px) {
-      body { padding: 1rem .75rem 3rem; }
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
       dl { display: block; }
-      dd { margin: 0 0 .7rem; }
+      dd { margin: 0 0 .65rem; }
     }
-  </style>
+</style>
 </head>
-<body data-report-kind="{{completion_milestone_or_decision}}" data-action-needed="{{true_or_false}}">
+<body data-report-kind="{{completion_milestone_or_decision}}" data-action-needed="{{true_or_false}}" data-visual-change="{{true_or_false}}">
+  <!-- blockquoteは補足情報内だけで使う。文中の引用はqで示し、q本文に括弧を重ねずCSSの「」を使う。 -->
   <header>
-    <h1>{{formal_report_title}}</h1>
+    <!-- 正式タイトルはプレーンテキストで置き、その後ろにIssue番号の短いリンクを添える。 -->
+    <h1 id="report-title">
+      <span class="formal-title">{{issue_1_official_title}}</span>（<a class="issue-number" href="{{canonical_issue_url_1}}">#{{issue_number_1}}</a>）
+      <!-- 複数Issueを扱う場合は、正式タイトルと対応するIssue番号リンクを同じ順序で並べる。 -->
+    </h1>
   </header>
 
   <main>
     <section id="background">
       <h2>背景</h2>
-      <!-- 1文目は人が大切にすること、2文目は今回の具体的な困りごと。 -->
-      <p>{{human_goal_sentence}}{{specific_bottleneck_sentence}}</p>
+      <!-- 一段落で書く。固定サンプルに合わせ、人が大切にすることと対象Issueが最初に抱えていた困りごとを示す。後の差し戻しや検品の指摘はここへ移さない。 -->
+      <p>{{human_value_or_goal_sentence}} {{specific_initial_problem_sentence}}</p>
     </section>
 
     <section id="purpose">
       <h2>目的</h2>
-      <ul id="issue-titles">
-        <li class="issue-title">{{issue_1_official_title}}</li>
-        <!-- 対象Issueが複数なら正式タイトルごとにliを複製する。 -->
-      </ul>
-      <p>{{what_the_issues_aim_to_change}}</p>
-      <p>{{scope_of_this_work}}</p>
+      <!-- 背景の困りごとをどう解くかを一段落で書く。発端となるIssueや提案がある場合は、そこで決まったことと現在へ引き継いだ役割・成果を自然な日本語で示す。 -->
+      <p>{{purpose_that_answers_the_background_problem_and_scope}}</p>
     </section>
 
     <section id="work-done">
       <h2>やったこと</h2>
-      <ul>
-        <li>{{one_change_one_sentence_about_how_it_removed_a_problem}}</li>
-        <!-- 変更ごとにliを複製する。DoD外の修正も含め、短い一文で書く。 -->
+      <ul id="work-items">
+        <li class="work-item">{{one_change_area_in_one_short_plain_sentence}} <a href="#evidence-1">[証跡1]</a></li>
+        <!-- 差し戻し後の再生成でも対象Issue全体の成果を変更領域ごとにまとめる。直近差分だけに狭めない。各項目の末尾に、その変更を確かめる証跡カードへのリンクを置く。 -->
       </ul>
     </section>
 
     <section id="completion-evidence">
       <h2>完了の根拠</h2>
       <ul>
-        <li><a href="#{{evidence_card_1_id}}">{{verified_fact_1_and_what_its_record_shows}}</a></li>
-        <!-- 根拠ごとにliを複製し、同じ番号のカードへリンクする。未実施の確認は具体名で書く。 -->
+        <li class="completion-item" data-proof-kind="tests-ci">{{verified_result_for_one_verification_type_only}} <a href="#evidence-2">[証跡2]</a></li>
+        <!-- 確かめた実績を検証の種類ごとに書く。規則・コード・文書を追加した作業はここへ書かない。やったことと同じ件数・順番にしない。未実施の確認は具体名で示す。 -->
       </ul>
-      <!-- 標準のDone判断以外にPOの行動が要るときだけ、行動欄をこの区分の中に追加する。 -->
-      <!-- 特別な行動をPOに頼む場合だけ、次の行動欄をここへ追加する。
-      <aside id="actions" class="panel action-panel">
-        <h3>あなたがすること</h3>
-        <p>{{one_action_that_only_the_po_can_take}}</p>
-      </aside>
-      -->
+      <!-- 標準のDone判断以外にPOの行動が必要な場合だけ、行動欄を置き、POがすることを書く。 -->
+      <!-- <p id="actions">{{one_action_that_only_the_po_can_take}}</p> -->
     </section>
+
+    <p id="opening-note">関連PR: <a href="{{canonical_pr_url}}">PR #{{pr_number}}</a>は未マージ。対象外: {{main_out_of_scope_items}}。未実施: {{unperformed_checks_or_none}}。</p>
 
     <section id="evidence-details">
       <h2>証跡</h2>
       <article class="evidence-card">
-        <h3 id="{{evidence_card_1_id}}">{{what_this_evidence_checks}}</h3>
+        <!-- data-proof-kindは証拠の種類。cause-analysis、tests-ci、regeneration-structure、first-look、visual-comparison、visual-screen、otherのいずれか。比較画像のカードはvisual-comparison、単一の実画面画像のカードはvisual-screenを使う。 -->
+        <h3 id="evidence-1" data-proof-kind="{{verification_kind}}">{{what_this_evidence_checks}}</h3>
         <dl>
           <dt>やり方</dt>
           <dd>{{what_was_done_to_check}}</dd>
           <dt>結果</dt>
           <dd>
             {{short_verified_result}}
-            <!-- 画面で確かめる証拠がある場合は画像を載せる。Before/Afterが役立つときは並べて比べる。 -->
-            <figure>
-              <img src="{{image_data_uri_or_marker}}" alt="{{what_the_image_shows}}">
-              <figcaption>{{image_context_or_before_after_caption}}</figcaption>
+            <!-- UI・レイアウト・HTML様式の作成や改訂を扱う場合はdata-visual-changeをtrueにし、data-visual-comparison="true"のBefore/After比較画像またはdata-visual-screen="true"の実画面証拠画像を埋め込む。画面のない確認では文章の記録でよい。 -->
+            <figure data-visual-comparison="true">
+              <img src="{{embedded_before_after_image_data_uri}}" alt="{{what_the_before_after_comparison_shows}}">
+              <figcaption>{{before_and_after_caption}}</figcaption>
             </figure>
+            <!-- 単一の実画面を示す場合は、カードをdata-proof-kind="visual-screen"にし、次の形を使う。
+            <figure data-visual-screen="true">
+              <img src="{{embedded_real_screen_image_data_uri}}" alt="{{what_the_real_screen_shows}}">
+              <figcaption>{{real_screen_caption}}</figcaption>
+            </figure>
+            -->
           </dd>
           <dt>記録</dt>
-          <dd><a href="{{primary_source_url}}">{{primary_source_title}}</a></dd>
+          <dd><a href="{{canonical_primary_source_url}}">{{short_primary_source_label}}</a></dd>
         </dl>
       </article>
-      <!-- 根拠ごとにカードを複製する。見出しには確かめたいことを書く。各カードはやり方・結果・記録の3行にする。画面の成果がない確認は画像を外し、結果を文章で書く。 -->
-
+      <!-- 完了の根拠の各項目に対応するカードを置く。カードは検証の種類ごとに分け、各カードは「やり方・結果・記録」の3行にする。各行180字以内。記録は一次資料の直接URLだけにする。 -->
     </section>
 
     <section id="supplemental-info">
       <h2>補足情報</h2>
       <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul>
+          <li><a href="{{canonical_pr_url}}">PR #{{pr_number}}</a>は{{merged_or_unmerged}}。</li>
+          <!-- 関係するPRごとに追加する。なければ「PRなし」と書く。 -->
+        </ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: {{specific_exclusions_or_no_exclusions}}</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <!-- Issue本文と関連コメントの要件を一件ずつ、変更・廃止・対象外・未完了を含めて記録する。要件の網羅と扱いの正しさは人が一次資料と照合する。 -->
+        <ul>
+          <li><a class="issue-reference" href="{{canonical_issue_or_comment_url}}">Issue #{{issue_number_1}}の要件</a>: {{exact_requirement}}。扱いと理由: {{what_happened_and_why}}。</li>
+        </ul>
+      </section>
       <dl>
         <dt>依頼者と受注者</dt><dd>{{requester_and_recipient}}</dd>
-        <dt>作成者</dt><dd>{{person_who_created_this_html}}</dd>
-        <dt>役割</dt><dd>{{roles_of_sigma_codex_and_po_for_this_work}}</dd>
+        <dt>HTML作成者</dt><dd>{{person_who_created_this_html}}</dd>
+        <dt>役割</dt><dd>{{roles_of_requester_recipient_and_po}}</dd>
         <dt>正本の版</dt><dd>{{commit_hashes_or_fixed_source_versions}}</dd>
         <dt>一次資料</dt><dd>{{links_to_primary_sources}}</dd>
       </dl>
-      <!-- 個別の判断カードが必要な場合だけ、次を補足情報へ追加する。
-      <article class="decision-card">
-        <h3>{{optional_decision_card_heading}}</h3>
-        <dl>
-          <dt>決めること</dt><dd>{{decision_target}}</dd>
-          <dt>そのままの場合</dt><dd>{{outcome_if_unchanged}}</dd>
-          <dt>変える場合</dt><dd>{{outcome_if_changed}}</dd>
-          <dt>根拠</dt><dd>{{evidence_and_reason}}</dd>
-          <dt>記録</dt><dd><a href="{{decision_source_url}}">{{decision_source_title}}</a></dd>
-        </dl>
-      </article>
-      -->
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="{{none_or_present}}">
+        <li class="feedback-finding" data-po-decision="pending">{{finding_text_and_location}} <a href="{{canonical_source_link}}">[指摘の記録]</a></li>
+        <!-- 指摘がない場合はdata-findings="none"として「指摘なし」と書く。指摘がある場合は一件ずつ記録し、採否はPOの判断待ち・PO採用・PO不採用のいずれかにする。AIは指摘を棄却しない。 -->
+      </ul>
       <h3>実際に起きたこと</h3>
       <ol>
         <li><time datetime="{{event_1_datetime}}">{{event_1_time}}</time> — {{confirmed_event_1}}</li>
-        <!-- 実際に確認できた出来事を古い順に追加する。今後の予定はここに混ぜない。 -->
+        <!-- 確認できた出来事を古い順に追加する。今後の予定は混ぜない。 -->
       </ol>
-      <p><strong>未実施:</strong> {{specific_unfinished_check_or_none}}</p>
     </section>
   </main>
 </body>
