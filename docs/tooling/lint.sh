@@ -17,3 +17,4 @@ for example in "${examples[@]}"; do
   files+=("${example}README.md")
 done
 ./node_modules/.bin/textlint --config .textlintrc.cjs "${files[@]}"
+python3 -m unittest discover -s ../../.agents/skills/po-confirmation-html/scripts -p 'test_*.py' -v
