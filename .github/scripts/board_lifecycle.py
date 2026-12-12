@@ -162,8 +162,19 @@ class BoardLifecycle:
             nodes {
               id
               content {
+                __typename
                 ... on Issue { id number repository { nameWithOwner } }
                 ... on PullRequest { id number repository { nameWithOwner } }
+              }
+              fieldValues(first: 100) {
+                nodes {
+                  ... on ProjectV2ItemFieldSingleSelectValue {
+                    name optionId field { ... on ProjectV2SingleSelectField { id name } }
+                  }
+                  ... on ProjectV2ItemFieldIterationValue {
+                    title iterationId field { ... on ProjectV2IterationField { id name } }
+                  }
+                }
               }
             }
             pageInfo { hasNextPage endCursor }
@@ -179,6 +190,7 @@ class BoardLifecycle:
           id
           project { id }
           content {
+            __typename
             ... on Issue { id number repository { nameWithOwner } }
             ... on PullRequest { id number repository { nameWithOwner } }
           }
@@ -229,6 +241,9 @@ class BoardLifecycle:
         self.project_id = project_id
         self.po_login = po_login
         self._field_definitions: dict[str, FieldDefinition] | None = None
+        self._item_id_by_issue_node: dict[str, str] = {}
+        self._item_values_by_id: dict[str, tuple[dict[str, str], dict[str, Any]]] = {}
+        self._item_id_by_issue_number: dict[int, str] = {}
 
     def path(self, suffix: str) -> str:
         return f"/repos/{self.repo}/{suffix.lstrip('/')}"
@@ -265,6 +280,9 @@ class BoardLifecycle:
         return self.api.rest("GET", self.path(f"issues/{number}/comments?per_page=100&direction=asc"))
 
     def issue_project_item(self, issue_node_id: str) -> str | None:
+        cached = self._item_id_by_issue_node.get(issue_node_id)
+        if cached:
+            return cached
         cursor = None
         while True:
             page = self.api.graphql(self.ITEMS_QUERY, {"projectId": self.project_id, "after": cursor}, project=True)
@@ -275,6 +293,7 @@ class BoardLifecycle:
             for item in items.get("nodes", []):
                 content = item.get("content") or {}
                 if (content.get("id") == issue_node_id and content.get("repository", {}).get("nameWithOwner") == self.repo):
+                    self._cache_project_item(item)
                     return item["id"]
             info = items.get("pageInfo", {})
             if not info.get("hasNextPage"):
@@ -297,18 +316,56 @@ class BoardLifecycle:
             raise
 
     def item_values(self, item_id: str) -> tuple[dict[str, str], dict[str, Any]]:
+        cached = self._item_values_by_id.get(item_id)
+        if cached:
+            return cached
+        return self.refresh_item_values(item_id)
+
+    def refresh_item_values(self, item_id: str) -> tuple[dict[str, str], dict[str, Any]]:
+        """Read current values instead of trusting a possibly stale Project scan."""
         result = self.api.graphql(self.ITEM_QUERY, {"itemId": item_id}, project=True).get("node")
         if not result:
             raise GitHubAPIError(f"Project item {item_id} が見つからない")
         if result.get("project", {}).get("id") != self.project_id:
             raise GitHubAPIError("対象と異なるProject itemを受け取った")
+        return self._cache_project_item(result)
+
+    def _cache_project_item(self, item: dict[str, Any]) -> tuple[dict[str, str], dict[str, Any]]:
         values: dict[str, str] = {}
-        for value in result.get("fieldValues", {}).get("nodes", []):
+        for value in item.get("fieldValues", {}).get("nodes", []):
             field_name = (value.get("field") or {}).get("name")
             current = value.get("name") or value.get("title")
             if field_name and current:
                 values[field_name] = current
-        return values, result.get("content") or {}
+        content = item.get("content") or {}
+        item_id = item["id"]
+        self._item_values_by_id[item_id] = (values, content)
+        if content.get("id"):
+            self._item_id_by_issue_node[content["id"]] = item_id
+        if content.get("number") and content.get("repository", {}).get("nameWithOwner", "").casefold() == self.repo.casefold():
+            self._item_id_by_issue_number[int(content["number"])] = item_id
+        return values, content
+
+    def project_issue_items(self) -> list[dict[str, Any]]:
+        """Load Project Issue items once for scheduled completion synchronization."""
+        cursor = None
+        matching: list[dict[str, Any]] = []
+        while True:
+            page = self.api.graphql(self.ITEMS_QUERY, {"projectId": self.project_id, "after": cursor}, project=True)
+            project = page.get("node")
+            if not project:
+                raise GitHubAPIError(f"Project {self.project_id} が見つからない")
+            items = project.get("items", {})
+            for item in items.get("nodes", []):
+                content = item.get("content") or {}
+                if (content.get("__typename") == "Issue" and content.get("number")
+                        and content.get("repository", {}).get("nameWithOwner", "").casefold() == self.repo.casefold()):
+                    values, _ = self._cache_project_item(item)
+                    matching.append({"id": item["id"], "number": int(content["number"]), "values": values})
+            info = items.get("pageInfo", {})
+            if not info.get("hasNextPage"):
+                return matching
+            cursor = info["endCursor"]
 
     def set_field(self, issue: dict[str, Any], field_name: str, option_name: str) -> bool:
         item_id = self.ensure_item(issue)
@@ -317,17 +374,23 @@ class BoardLifecycle:
         option_id = field.options.get(option_name)
         if not option_id:
             raise GitHubAPIError(f"Projectの{field_name}に選択肢 {option_name} がない")
-        values, _ = self.item_values(item_id)
+        values, _ = self.refresh_item_values(item_id)
         if not should_update(values.get(field_name), option_name):
             print(f"No-op: Issue #{issue['number']} の{field_name}は既に{option_name}")
             return False
         self.api.graphql(self.UPDATE_FIELD,
                          {"projectId": self.project_id, "itemId": item_id,
                           "fieldId": field.id, "optionId": option_id}, project=True)
+        cached = self._item_values_by_id.get(item_id)
+        if cached:
+            cached[0][field_name] = option_name
         print(f"Updated: Issue #{issue['number']} の{field_name}を{option_name}へ")
         return True
 
     def read_field(self, number: int, field_name: str) -> str | None:
+        item_id = self._item_id_by_issue_number.get(number)
+        if item_id and item_id in self._item_values_by_id:
+            return self._item_values_by_id[item_id][0].get(field_name)
         issue = self.get_issue(number)
         item_id = self.ensure_item(issue)
         values, _ = self.item_values(item_id)
@@ -512,7 +575,8 @@ class BoardLifecycle:
 
     def handle_project_item(self, item_id: str) -> None:
         values, content = self.item_values(item_id)
-        if content.get("repository", {}).get("nameWithOwner") != self.repo or not content.get("number"):
+        if (content.get("__typename") == "PullRequest"
+                or content.get("repository", {}).get("nameWithOwner") != self.repo or not content.get("number")):
             print("Project item is not an Issue in the configured repository; skipped")
             return
         number = int(content["number"])
@@ -526,10 +590,17 @@ class BoardLifecycle:
                 self.set_field(issue, STATUS_FIELD, "Done")
         else:
             self.sync_completion(number)
-        # A child's Status can be changed in Projects without closing its Issue.
-        # Re-evaluate any parents so this event path also satisfies the child-closed trigger.
-        for parent_number in self.parent_issues(number):
-            self.sync_completion(parent_number)
+        # The scheduled scan refreshes every item before processing any of them,
+        # so parent checks see the same scan's child-field values.
+
+    def poll_project(self) -> None:
+        """Recheck Project field conditions that have no personal-Project event trigger."""
+        items = self.project_issue_items()
+        for item in items:
+            self.refresh_item_values(item["id"])
+        for item in items:
+            self.handle_project_item(item["id"])
+        print(f"Scheduled Project照合: {len(items)}件のIssueを確認")
 
     def handle_merged_pr(self, pr_number: int) -> None:
         linked = self.api.graphql(self.PR_LINKS_QUERY,
@@ -609,10 +680,8 @@ class BoardLifecycle:
             if payload.get("action") == "closed" and pr.get("merged"):
                 self.handle_merged_pr(int(pr["number"]))
             return
-        if event_name == "projects_v2_item":
-            item = payload.get("projects_v2_item") or {}
-            if payload.get("action") == "edited" and item.get("node_id"):
-                self.handle_project_item(item["node_id"])
+        if event_name == "schedule":
+            self.poll_project()
 
 
 def main() -> int:

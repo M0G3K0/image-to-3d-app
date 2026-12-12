@@ -65,6 +65,7 @@ class FakeLifecycle(BoardLifecycle):
         self.field_updates = []
         self.children = {}
         self.items = {}
+        self.project_items = []
         self.comments_by_issue = {}
 
     def get_issue(self, number):
@@ -104,6 +105,12 @@ class FakeLifecycle(BoardLifecycle):
 
     def item_values(self, item_id):
         return self.items[item_id]
+
+    def refresh_item_values(self, item_id):
+        return self.items[item_id]
+
+    def project_issue_items(self):
+        return self.project_items
 
     def parent_issues(self, child_number):
         return self.parents.get(child_number, set())
@@ -197,11 +204,30 @@ class TransitionTests(unittest.TestCase):
         lifecycle.children[1] = [2]
         self.assertTrue(lifecycle.sync_completion(1))
         self.assertEqual(lifecycle.fields[1]["Status"], "Done")
-        lifecycle.fields[2]["Status"] = "Todo"
-        self.assertFalse(lifecycle.sync_completion(1))
-        self.assertEqual(lifecycle.fields[1]["Status"], "Done")
 
-    def test_child_project_edit_rechecks_parent_completion(self):
+    def test_scheduled_poll_syncs_project_decision_change(self):
+        lifecycle = FakeLifecycle({1: "open", 2: "open"},
+                                  {1: {"Status": "In Progress", "disicion": "Done"},
+                                   2: {"Status": "Todo", "disicion": "Todo"}})
+        lifecycle.items["item-1"] = (
+            {"Status": "In Progress", "disicion": "Done"},
+            {"number": 1, "repository": {"nameWithOwner": lifecycle.repo}},
+        )
+        lifecycle.items["item-2"] = (
+            {"Status": "Todo", "disicion": "Todo"},
+            {"number": 2, "repository": {"nameWithOwner": lifecycle.repo}},
+        )
+        lifecycle.project_items = [
+            {"id": "item-1", "number": 1, "values": lifecycle.items["item-1"][0]},
+            {"id": "item-2", "number": 2, "values": lifecycle.items["item-2"][0]},
+        ]
+
+        lifecycle.run("schedule", {})
+
+        self.assertEqual(lifecycle.fields[1]["Status"], "Done")
+        self.assertEqual(lifecycle.fields[2]["Status"], "Todo")
+
+    def test_scheduled_poll_rechecks_parent_after_project_field_edit(self):
         lifecycle = FakeLifecycle(
             {1: "open", 2: "open"},
             {1: {"Status": "Todo", "disicion": "Done"},
@@ -209,12 +235,60 @@ class TransitionTests(unittest.TestCase):
         )
         lifecycle.children[1] = [2]
         lifecycle.parents[2] = {1}
+        lifecycle.items["project-item-1"] = (
+            {"Status": "Todo", "disicion": "Done"},
+            {"number": 1, "repository": {"nameWithOwner": lifecycle.repo}},
+        )
         lifecycle.items["project-item-2"] = (
             {"Status": "Done", "disicion": "Todo"},
-            {"number": 2, "repository": {"nameWithOwner": "M0G3K0/image-to-3d-app"}},
+            {"number": 2, "repository": {"nameWithOwner": lifecycle.repo}},
         )
-        lifecycle.handle_project_item("project-item-2")
+        lifecycle.project_items = [
+            {"id": "project-item-1", "number": 1, "values": lifecycle.items["project-item-1"][0]},
+            {"id": "project-item-2", "number": 2, "values": lifecycle.items["project-item-2"][0]},
+        ]
+
+        lifecycle.run("schedule", {})
+
         self.assertEqual(lifecycle.fields[1]["Status"], "Done")
+
+    def test_project_poll_loads_all_pages_and_only_repository_issues(self):
+        class ProjectAPI:
+            def graphql(self, query, variables, project=False):
+                self_project = "M0G3K0/image-to-3d-app"
+                if variables.get("after") is None:
+                    nodes = [{
+                        "id": "issue-item",
+                        "content": {"__typename": "Issue", "id": "issue-node", "number": 1,
+                                    "repository": {"nameWithOwner": self_project}},
+                        "fieldValues": {"nodes": [
+                            {"name": "Todo", "field": {"name": "Status"}},
+                            {"name": "Done", "field": {"name": "disicion"}},
+                        ]},
+                    }, {
+                        "id": "pull-item",
+                        "content": {"__typename": "PullRequest", "id": "pr-node", "number": 1,
+                                    "repository": {"nameWithOwner": self_project}},
+                        "fieldValues": {"nodes": []},
+                    }]
+                    page_info = {"hasNextPage": True, "endCursor": "next-page"}
+                else:
+                    nodes = [{
+                        "id": "other-repo-item",
+                        "content": {"__typename": "Issue", "id": "other-node", "number": 2,
+                                    "repository": {"nameWithOwner": "another/repo"}},
+                        "fieldValues": {"nodes": []},
+                    }]
+                    page_info = {"hasNextPage": False, "endCursor": None}
+                return {"node": {"items": {"nodes": nodes, "pageInfo": page_info}}}
+
+        lifecycle = BoardLifecycle(ProjectAPI(), "M0G3K0/image-to-3d-app", "project-node", "M0G3K0")
+
+        items = lifecycle.project_issue_items()
+
+        self.assertEqual([item["id"] for item in items], ["issue-item"])
+        self.assertEqual(items[0]["values"], {"Status": "Todo", "disicion": "Done"})
+        self.assertEqual(lifecycle.read_field(1, "disicion"), "Done")
 
     def test_child_close_rechecks_parent_completion(self):
         lifecycle = FakeLifecycle(

@@ -86,7 +86,7 @@ Projectのビューは次の役割で試行する。役割の重なりや探し�
 ProjectのREADMEに「現在のスプリント」欄を置く。目的・期間・状態・開始記録の場所・判断項目が集まるビューを示し、シグマが切り替え時に更新する。目的への到達とビューの使いやすさは、ITM-001からITM-002への切り替え時に評価する。Doneかつ代理決断の確認待ちの追跡は、実例が出た時点で確かめる。
 
 - 記録の投稿とAIによる起票、Projectの操作は通常シグマがAPIで行う。Issue選定スキルでCodexが受注者に割り当てられた回は、Codexが同スキルの共通手順と操作手順に従い、選定に必要な記録・Project更新まで行って依頼者へ報告する。依頼者は結果を確認し、同じ操作を重ねない。実装とPRの作成はCodexが担う。結果が不明な場合は再試行前に履歴や既存Issueを確認する。
-- 新規IssueはAuto-addの `is:issue` でProjectに入る。`.github/workflows/board-lifecycle.yml` が登録を確認し、漏れていれば追加する。Statusと判断状態の開閉同期も同ワークフローが担う。`link_check` はボードの開閉状態を修復・判定しない。
+- 新規IssueはAuto-addの `is:issue` でProjectに入る。`.github/workflows/board-lifecycle.yml` が登録を確認し、漏れていれば追加する。Issue開閉とPRマージはイベントで同期する。個人所有Projectでは項目変更イベントを使えないため、3条件の照合を15分ごとのschedule実行で補う。`link_check` はボードの開閉状態を修復・判定しない。
 - Statusは未着手をTodo、着手済みをIn Progress、完了条件を満たしたものをDoneとする。Issueの新規起票時はStatusをTodoにする。クローズ時は妥当性を確認してStatusをDoneにし、再オープン時はStatusとdisicionをTodoへ戻す。再オープン時のSprintは維持し、着手順とSPによる既存の割り当てを変えない。全IssueへのIn Progressの一律上限は設けない。実装チケットは原則1件ずつ進める。
 - 「assign」は次に動く人を表し、選択肢はひかこ／シグマ／Codexとする。In ProgressのIssueには必ず設定する。`link_check` は設定漏れを報告する。
 - 外部対応待ちは「外部待ち」ラベルを付け、理由をIssueに残す。着手済みで結論待ちのIssueはIn Progressのままとし、Todoに戻さない。待機が増えて混同が起きたらBlockedの追加を再検討する。
@@ -109,7 +109,7 @@ PO確認不要の初期設定ではStatusを先にTodoとし、その後に3条�
 
 親Issueを閉じるときは、タスクリストとGitHubの親子リンクから子Issueを集める。子孫IssueにIn reviewの判断または未マージPRがあれば、途中まで閉じずに親を再オープンして通知する。障害がなければ開いている子Issueを完了理由で閉じ、子IssueのStatusをDoneへ揃える。
 
-このワークフローは `PROJECTS_PAT` Actions secret を使う。トークンには対象Projectの読み取り・書き込み権限と、対象リポジトリのIssue読み取り権限が必要である。Statusとdisicionのフィールド名・選択肢は起動時にProjectから取得し、期待する値がなければ変更せずに失敗として記録する。Projectへの更新は値が異なる場合だけ行い、Issueの更新には `GITHUB_TOKEN` を使う。これにより同じイベントの再実行を無変更で終え、GitHub Actions自身のIssue更新が新しいワークフローを連鎖起動することを防ぐ。
+このワークフローは `PROJECTS_PAT` Actions secret を使う。トークンには対象Projectの読み取り・書き込み権限と、対象リポジトリのIssue読み取り権限が必要である。Statusとdisicionのフィールド名・選択肢は起動時にProjectから取得し、期待する値がなければ変更せずに失敗として記録する。Projectへの更新は値が異なる場合だけ行い、Issueの更新には `GITHUB_TOKEN` を使う。これによりイベントや定期照合の再実行を無変更で終え、GitHub Actions自身のIssue更新が新しいワークフローを連鎖起動することを防ぐ。
 
 判断が覆ったときは、シグマが依存リンク、関連する進行中Issueと成果物を確認し、影響を受ける作業・記録・成果物を洗い出す。Codexも自分の進行中作業への影響を確認し、漏れや異論を返す。変更前提で進むと手戻りや誤った成果につながる作業は一時停止する。影響が未確認で進行にリスクがある作業も確認まで保留し、独立と確認できた作業は続ける。完了・共有済みの成果物は、影響と訂正・連絡の要否を別に確認する。
 
