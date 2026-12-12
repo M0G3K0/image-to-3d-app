@@ -1,0 +1,647 @@
+#!/usr/bin/env python3
+"""Synchronize Issue lifecycle fields with the repository's GitHub Project."""
+
+from __future__ import annotations
+
+import json
+import hashlib
+import os
+import re
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass
+from typing import Any
+
+
+API_URL = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
+GRAPHQL_URL = f"{API_URL}/graphql"
+DEFAULT_PROJECT_ID = "PVT_kwHOCch3Ac4BuKcB"
+DEFAULT_PO_LOGIN = "M0G3K0"
+STATUS_FIELD = "Status"
+DECISION_FIELD = "disicion"
+OPENING_APPROVAL_MARKER = re.compile(r"(?m)^\s*(?:[-*+]\s*)?PO確認不要(?:\s*[：:].*)?\s*$")
+TASK_LINE = re.compile(r"^\s*[-*+]\s+\[[ xX]\]\s+(.+)$")
+ISSUE_URL_REFERENCE = re.compile(r"https?://github\.com/([^/\s]+)/([^/\s]+)/issues/(\d+)")
+ISSUE_SHORT_REFERENCE = re.compile(r"(?<![A-Za-z0-9/])#(\d+)\b")
+
+
+class GitHubAPIError(RuntimeError):
+    pass
+
+
+class GitHubAPI:
+    def __init__(self, repo_token: str, project_token: str, api_url: str = API_URL):
+        self.repo_token = repo_token
+        self.project_token = project_token
+        self.api_url = api_url.rstrip("/")
+        self.graphql_url = f"{self.api_url}/graphql"
+
+    def request(self, method: str, path: str, token: str, body: Any = None) -> Any:
+        url = path if path.startswith("https://") else f"{self.api_url}{path}"
+        data = None if body is None else json.dumps(body).encode("utf-8")
+        request = urllib.request.Request(
+            url,
+            data=data,
+            method=method,
+            headers={
+                "Accept": "application/vnd.github+json",
+                "Authorization": f"Bearer {token}",
+                "X-GitHub-Api-Version": "2022-11-28",
+                "Content-Type": "application/json",
+                "User-Agent": "issue-board-lifecycle-workflow",
+            },
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                raw = response.read()
+        except urllib.error.HTTPError as error:
+            message = ""
+            try:
+                message = json.loads(error.read().decode("utf-8")).get("message", "")
+            except (ValueError, AttributeError):
+                pass
+            if error.code == 404:
+                raise NotFound(path) from None
+            raise GitHubAPIError(f"GitHub API {method} {path} returned {error.code}: {message}") from None
+        if not raw:
+            return None
+        try:
+            return json.loads(raw.decode("utf-8"))
+        except ValueError as error:
+            raise GitHubAPIError(f"GitHub API returned invalid JSON for {method} {path}") from error
+
+    def rest(self, method: str, path: str, body: Any = None) -> Any:
+        return self.request(method, path, self.repo_token, body)
+
+    def graphql(self, query: str, variables: dict[str, Any], project: bool = False) -> dict[str, Any]:
+        result = self.request("POST", self.graphql_url, self.project_token if project else self.repo_token,
+                              {"query": query, "variables": variables})
+        if result.get("errors"):
+            messages = "; ".join(str(error.get("message", "GraphQL error")) for error in result["errors"])
+            raise GitHubAPIError(f"GitHub GraphQL request failed: {messages}")
+        return result.get("data", {})
+
+
+class NotFound(GitHubAPIError):
+    pass
+
+
+@dataclass(frozen=True)
+class FieldDefinition:
+    id: str
+    name: str
+    options: dict[str, str]
+
+
+def is_explicit_no_po_review(text: str, author_login: str, po_login: str) -> bool:
+    """Only accept the explicit phrase from the configured PO account."""
+    return author_login.casefold() == po_login.casefold() and bool(OPENING_APPROVAL_MARKER.search(text or ""))
+
+
+def close_blockers(decision: str | None, open_pull_requests: list[int]) -> list[str]:
+    blockers = []
+    if decision == "In review":
+        blockers.append("判断状態がIn review")
+    if open_pull_requests:
+        blockers.append("未マージの紐づきPR: " + ", ".join(f"#{number}" for number in open_pull_requests))
+    return blockers
+
+
+def completion_conditions(decision: str | None, child_statuses: list[str | None],
+                          open_pull_requests: list[int]) -> bool:
+    return decision == "Done" and all(status == "Done" for status in child_statuses) and not open_pull_requests
+
+
+def parse_issue_references(text: str, repo: str | None = None) -> set[int]:
+    found = {int(match.group(1)) for match in ISSUE_SHORT_REFERENCE.finditer(text or "")}
+    for match in ISSUE_URL_REFERENCE.finditer(text or ""):
+        if repo is None or f"{match.group(1)}/{match.group(2)}".casefold() == repo.casefold():
+            found.add(int(match.group(3)))
+    return found
+
+
+def parse_task_issue_numbers(body: str, repo: str | None = None) -> set[int]:
+    """Return issue references in GitHub Markdown task-list items."""
+    found: set[int] = set()
+    for line in (body or "").splitlines():
+        task = TASK_LINE.match(line)
+        if not task:
+            continue
+        found.update(parse_issue_references(task.group(1), repo))
+    return found
+
+
+def should_update(current: str | None, desired: str) -> bool:
+    """An idempotency guard: Project edits from this workflow become no-ops."""
+    return current != desired
+
+
+class BoardLifecycle:
+    PROJECT_QUERY = """
+    query($projectId: ID!) {
+      node(id: $projectId) {
+        ... on ProjectV2 {
+          id
+          fields(first: 100) {
+            nodes {
+              ... on ProjectV2FieldCommon { id name dataType }
+              ... on ProjectV2SingleSelectField { id name options { id name } }
+            }
+          }
+        }
+      }
+    }
+    """
+    ITEMS_QUERY = """
+    query($projectId: ID!, $after: String) {
+      node(id: $projectId) {
+        ... on ProjectV2 {
+          items(first: 100, after: $after) {
+            nodes {
+              id
+              content {
+                ... on Issue { id number repository { nameWithOwner } }
+                ... on PullRequest { id number repository { nameWithOwner } }
+              }
+            }
+            pageInfo { hasNextPage endCursor }
+          }
+        }
+      }
+    }
+    """
+    ITEM_QUERY = """
+    query($itemId: ID!) {
+      node(id: $itemId) {
+        ... on ProjectV2Item {
+          id
+          project { id }
+          content {
+            ... on Issue { id number repository { nameWithOwner } }
+            ... on PullRequest { id number repository { nameWithOwner } }
+          }
+          fieldValues(first: 100) {
+            nodes {
+              ... on ProjectV2ItemFieldSingleSelectValue {
+                name optionId field { ... on ProjectV2SingleSelectField { id name } }
+              }
+              ... on ProjectV2ItemFieldIterationValue {
+                title iterationId field { ... on ProjectV2IterationField { id name } }
+              }
+            }
+          }
+        }
+      }
+    }
+    """
+    ADD_ITEM = """
+    mutation($projectId: ID!, $contentId: ID!) {
+      addProjectV2ItemById(input: {projectId: $projectId, contentId: $contentId}) { item { id } }
+    }
+    """
+    UPDATE_FIELD = """
+    mutation($projectId: ID!, $itemId: ID!, $fieldId: ID!, $optionId: String!) {
+      updateProjectV2ItemFieldValue(input: {
+        projectId: $projectId, itemId: $itemId, fieldId: $fieldId,
+        value: {singleSelectOptionId: $optionId}
+      }) { projectV2Item { id } }
+    }
+    """
+    PR_LINKS_QUERY = """
+    query($owner: String!, $name: String!, $number: Int!) {
+      repository(owner: $owner, name: $name) {
+        pullRequest(number: $number) {
+          closingIssuesReferences(first: 100) {
+            nodes { number repository { nameWithOwner } }
+          }
+        }
+      }
+    }
+    """
+
+    def __init__(self, api: GitHubAPI, repo: str, project_id: str = DEFAULT_PROJECT_ID,
+                 po_login: str = DEFAULT_PO_LOGIN):
+        self.api = api
+        self.repo = repo
+        self.owner, self.name = repo.split("/", 1)
+        self.project_id = project_id
+        self.po_login = po_login
+        self._field_definitions: dict[str, FieldDefinition] | None = None
+
+    def path(self, suffix: str) -> str:
+        return f"/repos/{self.repo}/{suffix.lstrip('/')}"
+
+    def project_fields(self) -> dict[str, FieldDefinition]:
+        if self._field_definitions is None:
+            data = self.api.graphql(self.PROJECT_QUERY, {"projectId": self.project_id}, project=True)
+            project = data.get("node")
+            if not project:
+                raise GitHubAPIError(f"Project {self.project_id} が見つからないか、読み取り権限がない")
+            definitions: dict[str, FieldDefinition] = {}
+            for field in project.get("fields", {}).get("nodes", []):
+                name = field.get("name")
+                if name:
+                    definitions[name] = FieldDefinition(
+                        id=field["id"], name=name,
+                        options={option["name"]: option["id"] for option in field.get("options", [])},
+                    )
+            missing = [name for name in (STATUS_FIELD, DECISION_FIELD) if name not in definitions]
+            if missing:
+                raise GitHubAPIError("Projectに必要なフィールドがない: " + ", ".join(missing))
+            for field_name, option_names in ((STATUS_FIELD, ("Todo", "Done")),
+                                             (DECISION_FIELD, ("Todo", "In review", "Done"))):
+                missing_options = [option for option in option_names if option not in definitions[field_name].options]
+                if missing_options:
+                    raise GitHubAPIError(f"Projectの{field_name}に必要な選択肢がない: " + ", ".join(missing_options))
+            self._field_definitions = definitions
+        return self._field_definitions
+
+    def get_issue(self, number: int) -> dict[str, Any]:
+        return self.api.rest("GET", self.path(f"issues/{number}"))
+
+    def get_comments(self, number: int) -> list[dict[str, Any]]:
+        return self.api.rest("GET", self.path(f"issues/{number}/comments?per_page=100&direction=asc"))
+
+    def issue_project_item(self, issue_node_id: str) -> str | None:
+        cursor = None
+        while True:
+            page = self.api.graphql(self.ITEMS_QUERY, {"projectId": self.project_id, "after": cursor}, project=True)
+            project = page.get("node")
+            if not project:
+                raise GitHubAPIError(f"Project {self.project_id} が見つからない")
+            items = project.get("items", {})
+            for item in items.get("nodes", []):
+                content = item.get("content") or {}
+                if (content.get("id") == issue_node_id and content.get("repository", {}).get("nameWithOwner") == self.repo):
+                    return item["id"]
+            info = items.get("pageInfo", {})
+            if not info.get("hasNextPage"):
+                return None
+            cursor = info["endCursor"]
+
+    def ensure_item(self, issue: dict[str, Any]) -> str:
+        item_id = self.issue_project_item(issue["node_id"])
+        if item_id:
+            return item_id
+        try:
+            result = self.api.graphql(self.ADD_ITEM,
+                                      {"projectId": self.project_id, "contentId": issue["node_id"]}, project=True)
+            return result["addProjectV2ItemById"]["item"]["id"]
+        except GitHubAPIError:
+            # Auto-add may race this workflow. Read after failure and accept only an exact match.
+            item_id = self.issue_project_item(issue["node_id"])
+            if item_id:
+                return item_id
+            raise
+
+    def item_values(self, item_id: str) -> tuple[dict[str, str], dict[str, Any]]:
+        result = self.api.graphql(self.ITEM_QUERY, {"itemId": item_id}, project=True).get("node")
+        if not result:
+            raise GitHubAPIError(f"Project item {item_id} が見つからない")
+        if result.get("project", {}).get("id") != self.project_id:
+            raise GitHubAPIError("対象と異なるProject itemを受け取った")
+        values: dict[str, str] = {}
+        for value in result.get("fieldValues", {}).get("nodes", []):
+            field_name = (value.get("field") or {}).get("name")
+            current = value.get("name") or value.get("title")
+            if field_name and current:
+                values[field_name] = current
+        return values, result.get("content") or {}
+
+    def set_field(self, issue: dict[str, Any], field_name: str, option_name: str) -> bool:
+        item_id = self.ensure_item(issue)
+        definitions = self.project_fields()
+        field = definitions[field_name]
+        option_id = field.options.get(option_name)
+        if not option_id:
+            raise GitHubAPIError(f"Projectの{field_name}に選択肢 {option_name} がない")
+        values, _ = self.item_values(item_id)
+        if not should_update(values.get(field_name), option_name):
+            print(f"No-op: Issue #{issue['number']} の{field_name}は既に{option_name}")
+            return False
+        self.api.graphql(self.UPDATE_FIELD,
+                         {"projectId": self.project_id, "itemId": item_id,
+                          "fieldId": field.id, "optionId": option_id}, project=True)
+        print(f"Updated: Issue #{issue['number']} の{field_name}を{option_name}へ")
+        return True
+
+    def read_field(self, number: int, field_name: str) -> str | None:
+        issue = self.get_issue(number)
+        item_id = self.ensure_item(issue)
+        values, _ = self.item_values(item_id)
+        return values.get(field_name)
+
+    def set_issue_state(self, number: int, state: str) -> None:
+        body: dict[str, Any] = {"state": state}
+        if state == "closed":
+            body["state_reason"] = "completed"
+        self.api.rest("PATCH", self.path(f"issues/{number}"), body)
+
+    def post_guard_comment(self, number: int, blocker_key: str, message: str) -> None:
+        marker = f"<!-- board-lifecycle:close-guard:{number}:{blocker_key} -->"
+        comments = self.get_comments(number)
+        if any(marker in comment.get("body", "") for comment in comments):
+            return
+        self.api.rest("POST", self.path(f"issues/{number}/comments"), {"body": f"{marker}\n{message}"})
+
+    def linked_pull_requests(self, number: int) -> list[int]:
+        timeline = self.api.rest("GET", self.path(f"issues/{number}/timeline?per_page=100"))
+        found: set[int] = set()
+        for event in timeline:
+            if event.get("event") != "cross-referenced":
+                continue
+            source = event.get("source", {}).get("issue", {})
+            if source.get("pull_request") and source.get("repository", {}).get("full_name", self.repo) == self.repo:
+                found.add(int(source["number"]))
+        return sorted(found)
+
+    def open_linked_pull_requests(self, number: int) -> list[int]:
+        open_prs = []
+        for pr_number in self.linked_pull_requests(number):
+            pr = self.api.rest("GET", self.path(f"pulls/{pr_number}"))
+            if pr.get("state") == "open" and not pr.get("merged"):
+                open_prs.append(pr_number)
+        return open_prs
+
+    def child_issues(self, number: int) -> set[int]:
+        issue = self.get_issue(number)
+        children = parse_task_issue_numbers(issue.get("body", ""), self.repo)
+        page = 1
+        while True:
+            query = urllib.parse.urlencode({"per_page": 100, "page": page})
+            try:
+                sub_issues = self.api.rest("GET", self.path(f"issues/{number}/sub_issues?{query}"))
+            except NotFound:
+                break
+            for child in sub_issues:
+                if child.get("pull_request") is None and child.get("number"):
+                    children.add(int(child["number"]))
+            if len(sub_issues) < 100:
+                break
+            page += 1
+        children.discard(number)
+        return children
+
+    def parent_issues(self, child_number: int) -> set[int]:
+        parents: set[int] = set()
+        try:
+            parent = self.api.rest("GET", self.path(f"issues/{child_number}/parent"))
+            if parent.get("number"):
+                parents.add(int(parent["number"]))
+        except NotFound:
+            pass
+        # GitHub task lists can express parentage without the sub-issue API.
+        page = 1
+        while True:
+            query = urllib.parse.urlencode({"state": "all", "per_page": 100, "page": page})
+            issues = self.api.rest("GET", self.path(f"issues?{query}"))
+            for candidate in issues:
+                if candidate.get("pull_request") is None and candidate.get("number") != child_number:
+                    if child_number in parse_task_issue_numbers(candidate.get("body", ""), self.repo):
+                        parents.add(int(candidate["number"]))
+            if len(issues) < 100:
+                break
+            page += 1
+        return parents
+
+    def descendants(self, root_number: int) -> list[int]:
+        ordered: list[int] = []
+        seen = {root_number}
+        pending = [root_number]
+        while pending:
+            parent = pending.pop(0)
+            for child in sorted(self.child_issues(parent)):
+                if child not in seen:
+                    seen.add(child)
+                    ordered.append(child)
+                    pending.append(child)
+        return ordered
+
+    def apply_reopen_reset(self, number: int) -> None:
+        issue = self.get_issue(number)
+        self.set_issue_state(number, "open")
+        # Any reopening invalidates both earlier completion and PO decision.
+        self.set_field(issue, DECISION_FIELD, "Todo")
+        # Reset Decision first: an intermediate Project edit must not observe the
+        # old Done value and set Status back to Done before the second write lands.
+        self.set_field(issue, STATUS_FIELD, "Todo")
+        print(f"Reopened Issue #{number}; Status / disicion をTodoへ戻した。Sprintは維持")
+
+    def blockers_for_issue(self, number: int) -> list[str]:
+        decision = self.read_field(number, DECISION_FIELD)
+        open_prs = self.open_linked_pull_requests(number)
+        return close_blockers(decision, open_prs)
+
+    def reject_close(self, number: int, blockers: list[str], subject: int | None = None) -> None:
+        issue = self.get_issue(number)
+        if issue.get("state") != "open":
+            self.apply_reopen_reset(number)
+        else:
+            # The root can already be open when a descendant blocks a parent cascade.
+            self.set_field(issue, DECISION_FIELD, "Todo")
+            self.set_field(issue, STATUS_FIELD, "Todo")
+        blocker_key = hashlib.sha256("\n".join(blockers).encode("utf-8")).hexdigest()[:12]
+        detail = "; ".join(blockers)
+        if subject is not None:
+            detail = f"Issue #{subject}: {detail}"
+        self.post_guard_comment(
+            number, blocker_key,
+            f"自動チェックで閉じる条件を満たさないため、Issue #{number} を開き直し、Statusと判断状態をTodoへ戻した。理由: {detail}。"
+        )
+
+    def handle_closed(self, number: int) -> None:
+        issue = self.get_issue(number)
+        decision = self.read_field(number, DECISION_FIELD)
+        open_prs = self.open_linked_pull_requests(number)
+        blockers = close_blockers(decision, open_prs)
+        if blockers:
+            self.reject_close(number, blockers)
+            print(f"Rejected invalid close for Issue #{number}: {'; '.join(blockers)}")
+            return
+
+        descendants = self.descendants(number)
+        # Preflight the complete tree before mutating any child, so a blocked
+        # descendant cannot leave a half-closed hierarchy.
+        blocked_descendants: list[tuple[int, list[str]]] = []
+        for child_number in descendants:
+            child_blockers = self.blockers_for_issue(child_number)
+            if child_blockers:
+                blocked_descendants.append((child_number, child_blockers))
+        if blocked_descendants:
+            child_number, child_blockers = blocked_descendants[0]
+            self.reject_close(number, [f"子Issue #{child_number} を閉じられない: {'; '.join(child_blockers)}"],
+                              subject=child_number)
+            for blocked_number, reasons in blocked_descendants:
+                child = self.get_issue(blocked_number)
+                if child.get("state") != "open":
+                    self.apply_reopen_reset(blocked_number)
+            print(f"Rejected parent close for Issue #{number}; descendant blockers found")
+            return
+
+        # Close descendants deepest-first and set their Project status directly.
+        # GITHUB_TOKEN does not start another workflow run, preventing a cascade loop.
+        for child_number in reversed(descendants):
+            child = self.get_issue(child_number)
+            if child.get("state") != "closed":
+                self.set_issue_state(child_number, "closed")
+            self.set_field(child, STATUS_FIELD, "Done")
+        self.set_field(issue, STATUS_FIELD, "Done")
+        if decision == "Todo":
+            print(f"Issue #{number} closed with disicion Todo; allowed and distinguished from PO-confirmed Done")
+        print(f"Issue #{number} and {len(descendants)} child issues synchronized to Done")
+        for parent_number in self.parent_issues(number):
+            self.sync_completion(parent_number)
+
+    def sync_completion(self, number: int) -> bool:
+        issue = self.get_issue(number)
+        decision = self.read_field(number, DECISION_FIELD)
+        open_prs = self.open_linked_pull_requests(number)
+        blockers = close_blockers(decision, open_prs)
+        if issue.get("state") == "closed" and blockers:
+            self.reject_close(number, blockers)
+            return False
+        child_statuses = [self.read_field(child, STATUS_FIELD) for child in sorted(self.child_issues(number))]
+        if not completion_conditions(decision, child_statuses, open_prs):
+            print(f"Issue #{number} is not ready for automatic Status Done")
+            return False
+        self.set_field(issue, STATUS_FIELD, "Done")
+        print(f"Issue #{number}: 子Issue Done・未マージPRなし・disicion Done を確認")
+        return True
+
+    def handle_project_item(self, item_id: str) -> None:
+        values, content = self.item_values(item_id)
+        if content.get("repository", {}).get("nameWithOwner") != self.repo or not content.get("number"):
+            print("Project item is not an Issue in the configured repository; skipped")
+            return
+        number = int(content["number"])
+        issue = self.get_issue(number)
+        if issue.get("state") == "closed":
+            blockers = close_blockers(values.get(DECISION_FIELD), self.open_linked_pull_requests(number))
+            if blockers:
+                self.reject_close(number, blockers)
+            else:
+                # A validly closed Issue remains Done even when its Decision is Todo.
+                self.set_field(issue, STATUS_FIELD, "Done")
+        else:
+            self.sync_completion(number)
+        # A child's Status can be changed in Projects without closing its Issue.
+        # Re-evaluate any parents so this event path also satisfies the child-closed trigger.
+        for parent_number in self.parent_issues(number):
+            self.sync_completion(parent_number)
+
+    def handle_merged_pr(self, pr_number: int) -> None:
+        linked = self.api.graphql(self.PR_LINKS_QUERY,
+                                  {"owner": self.owner, "name": self.name, "number": pr_number})
+        pr = (linked.get("repository") or {}).get("pullRequest")
+        if not pr:
+            print(f"Pull request #{pr_number} not found; skipped")
+            return
+        issue_numbers = {
+            int(issue["number"])
+            for issue in pr.get("closingIssuesReferences", {}).get("nodes", [])
+            if issue.get("repository", {}).get("nameWithOwner") == self.repo
+        }
+        # Refresh issues mentioned in the PR body too; their active relationship is
+        # checked independently from each Issue timeline before changing Status.
+        pr_details = self.api.rest("GET", self.path(f"pulls/{pr_number}"))
+        issue_numbers.update(parse_issue_references(pr_details.get("body", ""), self.repo))
+        for number in sorted(issue_numbers):
+            self.sync_completion(number)
+
+    def handle_opened(self, issue: dict[str, Any]) -> None:
+        number = int(issue["number"])
+        current = self.get_issue(number)
+        explicit = is_explicit_no_po_review(current.get("body", ""),
+                                            current.get("user", {}).get("login", ""), self.po_login)
+        self.set_field(current, STATUS_FIELD, "Todo")
+        self.set_field(current, DECISION_FIELD, "Done" if explicit else "Todo")
+        print(f"Issue #{number} opened: Status Todo; disicion {'Done (PO明示)' if explicit else 'Todo'}")
+
+    def handle_opening_comment(self, issue: dict[str, Any], comment: dict[str, Any]) -> None:
+        number = int(issue["number"])
+        if comment.get("user", {}).get("login", "").casefold() != self.po_login.casefold():
+            return
+        if not is_explicit_no_po_review(comment.get("body", ""), self.po_login, self.po_login):
+            return
+        comments = self.get_comments(number)
+        if not comments or str(comments[0].get("id")) != str(comment.get("id")):
+            return
+        try:
+            created = self.get_issue(number).get("created_at", "")[:10]
+            commented = comment.get("created_at", "")[:10]
+            if created != commented:
+                return
+        except (TypeError, IndexError):
+            return
+        current = self.get_issue(number)
+        self.set_field(current, DECISION_FIELD, "Done")
+        print(f"Issue #{number}: POの起票時コメントを確認し、初期disicionをDoneに設定")
+
+    def handle_reopened(self, number: int) -> None:
+        issue = self.get_issue(number)
+        self.set_field(issue, DECISION_FIELD, "Todo")
+        self.set_field(issue, STATUS_FIELD, "Todo")
+        print(f"Issue #{number} reopened: Status / disicion をTodoへリセット。Sprintは維持")
+
+    def run(self, event_name: str, payload: dict[str, Any]) -> None:
+        if event_name == "issues":
+            action = payload.get("action")
+            issue = payload.get("issue") or {}
+            number = int(issue["number"])
+            if action == "opened":
+                self.handle_opened(issue)
+            elif action == "reopened":
+                self.handle_reopened(number)
+            elif action == "closed":
+                self.handle_closed(number)
+            return
+        if event_name == "issue_comment":
+            issue = payload.get("issue") or {}
+            if issue.get("pull_request"):
+                return
+            if payload.get("action") == "created":
+                self.handle_opening_comment(issue, payload.get("comment") or {})
+            return
+        if event_name == "pull_request":
+            pr = payload.get("pull_request") or {}
+            if payload.get("action") == "closed" and pr.get("merged"):
+                self.handle_merged_pr(int(pr["number"]))
+            return
+        if event_name == "projects_v2_item":
+            item = payload.get("projects_v2_item") or {}
+            if payload.get("action") == "edited" and item.get("node_id"):
+                self.handle_project_item(item["node_id"])
+
+
+def main() -> int:
+    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    repo_token = os.environ.get("GITHUB_TOKEN", "")
+    project_token = os.environ.get("PROJECTS_PAT", "")
+    event_path = os.environ.get("GITHUB_EVENT_PATH", "")
+    if not repo or "/" not in repo:
+        print("GITHUB_REPOSITORY is missing or invalid", file=sys.stderr)
+        return 2
+    if not repo_token or not project_token:
+        print("GITHUB_TOKEN と Projects read/write 権限を持つ PROJECTS_PAT が必要", file=sys.stderr)
+        return 2
+    if not event_path:
+        print("GITHUB_EVENT_PATH is missing", file=sys.stderr)
+        return 2
+    try:
+        with open(event_path, encoding="utf-8") as source:
+            payload = json.load(source)
+        api = GitHubAPI(repo_token, project_token)
+        automation = BoardLifecycle(api, repo,
+                                    os.environ.get("BOARD_PROJECT_ID", DEFAULT_PROJECT_ID),
+                                    os.environ.get("BOARD_PO_LOGIN", DEFAULT_PO_LOGIN))
+        automation.run(os.environ.get("GITHUB_EVENT_NAME", ""), payload)
+    except GitHubAPIError as error:
+        print(f"Board lifecycle automation stopped: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
