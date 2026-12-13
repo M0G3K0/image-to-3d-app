@@ -35,6 +35,7 @@ jobs:
           GITHUB_EVENT_PATH: ${{ github.event_path }}
           BOARD_PROJECT_ID: PVT_kwHOCch3Ac4BuKcB
           BOARD_PO_LOGIN: M0G3K0
+          BOARD_CLOSE_GUARD_PR_NUMBER: "274"
         run: python3 .github/scripts/board_lifecycle.py
 
   inventory-check:
