@@ -705,7 +705,7 @@ class BoardLifecycle:
             if payload.get("action") == "closed" and pr.get("merged"):
                 self.handle_merged_pr(int(pr["number"]))
             return
-        if event_name == "schedule":
+        if event_name in {"schedule", "workflow_dispatch"}:
             self.poll_project()
 
 

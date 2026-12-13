@@ -9,6 +9,7 @@ on:
     types: [closed]
   schedule:
     - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,11 +17,12 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: board-lifecycle-${{ github.event.issue.node_id || github.event.pull_request.node_id || github.run_id }}
+  group: board-lifecycle-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'project-poll' || github.event.issue.node_id || github.event.pull_request.node_id || github.run_id }}
   cancel-in-progress: false
 
 jobs:
   synchronize:
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
