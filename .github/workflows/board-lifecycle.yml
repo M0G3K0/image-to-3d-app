@@ -17,7 +17,9 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: board-lifecycle-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'project-poll' || github.event.issue.node_id || github.event.pull_request.node_id || github.run_id }}
+  # A closed-Issue cascade and Project polling must not inspect the tree midway
+  # through child closure. The next poll also repairs a missed close event.
+  group: board-lifecycle-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'issues' && github.event.action == 'closed')) && 'close-cascade-and-project-poll' || github.event.issue.node_id || github.event.pull_request.node_id || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -35,6 +37,7 @@ jobs:
           GITHUB_EVENT_PATH: ${{ github.event_path }}
           BOARD_PROJECT_ID: PVT_kwHOCch3Ac4BuKcB
           BOARD_PO_LOGIN: M0G3K0
+          BOARD_CLOSE_GUARD_PR_NUMBER: "274"
         run: python3 .github/scripts/board_lifecycle.py
 
   inventory-check:
