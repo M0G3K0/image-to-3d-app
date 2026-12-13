@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DoDごとの証拠の照合を、開発手順の出口として明示する</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+  </style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title"><span class="formal-title">DoDごとの証拠の照合を、開発手順の出口として明示する</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/279">#279</a>）</h1>
+  </header>
+
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p><a href="https://github.com/M0G3K0/image-to-3d-app/issues/130">Issue #130</a>の設計で、フローの弱点は完了条件ごとの証拠照合が手順になっていないことだと分かった。照合手順がなく、完了の判断は担当者の注意に依存していた。</p>
+    </section>
+
+    <section id="purpose">
+      <h2>目的</h2>
+      <p>開発手順にDoDごとの証拠照合を独立した工程として置き、根拠がそろうまで結果報告と完了確認HTMLへ進まない出口条件にする。</p>
+    </section>
+
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">完了条件を一件ずつ一次資料と照らし、根拠を付ける手順を開発スキルへ追加 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">DoD照合表を結果報告へ組み込み、完了確認HTMLと進行管理担当の点検に入口条件を追加 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="work-item">正本の経路図と受け渡しに、照合表と未達・未確認時の戻り先を反映 <a href="#evidence-2">[証跡2]</a></li>
+      </ul>
+    </section>
+
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="other">本文の各完了条件を起点にし、一次資料の根拠と三つの判定を記録する手順が開発スキルにある <a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="other">全行の充足を結果報告と完了確認HTMLの入口条件にし、未達・未確認時の進行先も定めた <a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="other">本件の実作業で照合表を使い、その条件・判定・根拠を本HTMLへ引き継いだ <a href="#evidence-3">[証跡3]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">文書lintと確認HTML検査テスト90件が成功し、PRのCIは成功した。Codex自動レビューの指摘はなかった <a href="#evidence-4">[証跡4]</a></li>
+      </ul>
+    </section>
+
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/281">PR #281</a>はマージ済み。対象外: DoD照合の機械化。未実施: POのDone判断。</p>
+
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="other">DoDごとの証拠照合手順</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>マージ後の開発スキルで、本文の完了条件を全件転記し、一次資料のポインタと照合する手順を確認。</dd>
+          <dt>結果</dt>
+          <dd>コンサル担当との壁打ちで、①根拠は追える一次資料、②未達は修正へ戻し、未確認は検証して不能なら理由と手段を進行管理担当へ渡す、③本文の全条件を転記、④条件・判定・根拠を表で報告しHTMLへ引き継ぐ、と定めた。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/blob/93e5cc13ac1bf3e160932d228655928904881629/.agents/skills/development-workflow/SKILL.md#L91-L109">開発スキルの照合手順</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/281">PR #281</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="other">照合表を出口条件にする接続</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>開発報告、完了確認HTMLの作成条件、進行管理担当の点検、正本の経路図と受け渡しを確認。</dd>
+          <dt>結果</dt>
+          <dd>全条件が満たされ根拠へたどれる場合だけ下流へ進み、欠落や未達は差し戻し、未確認は確認が済むまで止める。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/blob/93e5cc13ac1bf3e160932d228655928904881629/.agents/skills/po-confirmation-html/SKILL.md#L31-L38">HTML作成条件</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/93e5cc13ac1bf3e160932d228655928904881629/.agents/skills/po-confirmation-html/references/progress-manager.md#L8-L10">進行管理担当の点検</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/93e5cc13ac1bf3e160932d228655928904881629/docs/project-workflow.md#L106-L154">正本の経路図</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-3" data-proof-kind="other">照合表の適用記録</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>Issue本文の完了条件3件を一行ずつ照合表に写し、判定と根拠を付けた。条件3の適用記録として、PR作成時の報告表も本HTMLへ引き継いだ。</dd>
+          <dt>結果</dt>
+          <dd>三条件をすべて「満たした」と判定。条件ごとの根拠は補足情報の要件と扱いに記載。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/279">Issue #279の完了条件</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/281">PR #281</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-4" data-proof-kind="tests-ci">文書検査とPR確認</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/281">PR #281</a>の文書lint、確認HTML検査テスト、CIと自動レビューの記録を確認。</dd>
+          <dt>結果</dt>
+          <dd>文書lintと検査テスト90件が成功し、CIの必須ジョブが成功。自動レビューに指摘はなかった。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49165844193">PRのCI実行</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/281#issuecomment-7680653045">自動レビュー結果</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/281">PR #281</a></dd>
+        </dl>
+      </article>
+    </section>
+
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul>
+          <li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/281">PR #281</a>はマージ済み。squashコミットは<a href="https://github.com/M0G3K0/image-to-3d-app/commit/93e5cc13ac1bf3e160932d228655928904881629">93e5cc1</a>。</li>
+        </ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: DoD照合の機械化。Issue本文で対象外とした検査スクリプトの拡張は行っていない。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <ul>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/279">Issue #279の完了条件1</a>: development-workflow に、DoD の条件ごとに確認結果と根拠（証拠）を結び、未達と未確認を区別して報告へ渡す手順が書かれている。判定: 満たした。根拠のポインタ: <a href="https://github.com/M0G3K0/image-to-3d-app/blob/93e5cc13ac1bf3e160932d228655928904881629/.agents/skills/development-workflow/SKILL.md#L91-L109">開発スキルの該当節</a>。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/279">Issue #279の完了条件2</a>: その手順が出口条件になっている（照合が終わらないと報告・完了確認へ進まないことが読み取れる）。判定: 満たした。根拠のポインタ: <a href="https://github.com/M0G3K0/image-to-3d-app/blob/93e5cc13ac1bf3e160932d228655928904881629/.agents/skills/development-workflow/SKILL.md#L103-L117">開発スキルの出口条件</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/93e5cc13ac1bf3e160932d228655928904881629/.agents/skills/po-confirmation-html/SKILL.md#L31-L38">HTML作成の入口条件</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/93e5cc13ac1bf3e160932d228655928904881629/.agents/skills/po-confirmation-html/references/progress-manager.md#L8-L10">進行管理の点検</a>。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/279">Issue #279の完了条件3</a>: 実際の Issue 1件で、その手順どおりに照合した記録が残っている。判定: 満たした。根拠のポインタ: PR作成時の報告に照合表を含めた記録を本HTMLへ引き継ぎ、上の2条件と同じ三件の条件・判定・根拠を明記した <a href="#evidence-3">[証跡3]</a>。</li>
+        </ul>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>依頼者: 進行管理担当（シグマ）。受注者: 実装担当（Codex）。</dd>
+        <dt>HTML作成者</dt><dd>Codex</dd>
+        <dt>役割</dt><dd>進行管理担当: シグマ。コンサル担当: Gemini。実装担当: Codex。PO: ひかこ。</dd>
+        <dt>正本の版</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/commit/93e5cc13ac1bf3e160932d228655928904881629">main 93e5cc1</a>。<a href="https://github.com/M0G3K0/image-to-3d-app/pull/281">PR #281</a>のsquashコミット。</dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/279">Issue #279</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/279#issuecomment-7680236373">仕様確定コメント</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/130">設計の出所</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/175">入口接続</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/281">PR #281</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49165844193">CI</a></dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none">
+        <li>指摘なし。<a href="https://github.com/M0G3K0/image-to-3d-app/pull/281">PR #281</a>のCodex自動レビューは指摘なし。完了HTMLへのPOレビューは未実施。</li>
+      </ul>
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li><time datetime="2026-12-13T20:41:25Z">2026-12-14 05:41 JST</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/issues/279">Issue #279</a>を起票。Issueフロー設計の弱点として、DoD条件ごとの証拠照合が手順化されていない点を扱った。</li>
+        <li><time datetime="2026-12-13T20:58:10Z">2026-12-14 05:58 JST</time> — コンサル担当との壁打ちを踏まえ、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/279#issuecomment-7680236373">Issue #279の仕様確定コメント</a>に証拠の基準、未達・未確認の扱い、照合の起点、照合表の形を記録。</li>
+        <li><time datetime="2026-12-13T21:24:45Z">2026-12-14 06:24 JST</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/281">PR #281</a>を作成。DoD照合表を報告へ組み込み、下流の入口条件を追加。</li>
+        <li><time datetime="2026-12-13T21:32:39Z">2026-12-14 06:32 JST</time> — 文書lint、確認HTML検査テスト90件、PRの必須CIが成功した後、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/281">PR #281</a>を<a href="https://github.com/M0G3K0/image-to-3d-app/commit/93e5cc13ac1bf3e160932d228655928904881629">squashコミット93e5cc1</a>でマージ。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/279">Issue #279</a>はOpenで、POの判断待ち。</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
