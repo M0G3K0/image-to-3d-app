@@ -1,4 +1,5 @@
 import unittest
+from pathlib import Path
 
 from board_lifecycle import (
     BoardLifecycle,
@@ -206,27 +207,39 @@ class TransitionTests(unittest.TestCase):
         self.assertTrue(lifecycle.sync_completion(1))
         self.assertEqual(lifecycle.fields[1]["Status"], "Done")
 
-    def test_scheduled_poll_syncs_project_decision_change(self):
-        lifecycle = FakeLifecycle({1: "open", 2: "open"},
-                                  {1: {"Status": "In Progress", "Decision": "Done"},
-                                   2: {"Status": "Todo", "Decision": "Todo"}})
-        lifecycle.items["item-1"] = (
-            {"Status": "In Progress", "Decision": "Done"},
-            {"number": 1, "repository": {"nameWithOwner": lifecycle.repo}},
-        )
-        lifecycle.items["item-2"] = (
-            {"Status": "Todo", "Decision": "Todo"},
-            {"number": 2, "repository": {"nameWithOwner": lifecycle.repo}},
-        )
-        lifecycle.project_items = [
-            {"id": "item-1", "number": 1, "values": lifecycle.items["item-1"][0]},
-            {"id": "item-2", "number": 2, "values": lifecycle.items["item-2"][0]},
-        ]
+    def test_schedule_and_manual_dispatch_use_same_project_poll(self):
+        for event_name in ("schedule", "workflow_dispatch"):
+            with self.subTest(event_name=event_name):
+                lifecycle = FakeLifecycle(
+                    {1: "open", 2: "open"},
+                    {1: {"Status": "In Progress", "Decision": "Done"},
+                     2: {"Status": "Todo", "Decision": "Todo"}},
+                )
+                lifecycle.items["item-1"] = (
+                    {"Status": "In Progress", "Decision": "Done"},
+                    {"number": 1, "repository": {"nameWithOwner": lifecycle.repo}},
+                )
+                lifecycle.items["item-2"] = (
+                    {"Status": "Todo", "Decision": "Todo"},
+                    {"number": 2, "repository": {"nameWithOwner": lifecycle.repo}},
+                )
+                lifecycle.project_items = [
+                    {"id": "item-1", "number": 1, "values": lifecycle.items["item-1"][0]},
+                    {"id": "item-2", "number": 2, "values": lifecycle.items["item-2"][0]},
+                ]
 
-        lifecycle.run("schedule", {})
+                lifecycle.run(event_name, {})
 
-        self.assertEqual(lifecycle.fields[1]["Status"], "Done")
-        self.assertEqual(lifecycle.fields[2]["Status"], "Todo")
+                self.assertEqual(lifecycle.fields[1]["Status"], "Done")
+                self.assertEqual(lifecycle.fields[2]["Status"], "Todo")
+
+    def test_manual_dispatch_is_main_only_and_shares_poll_concurrency(self):
+        workflow = (Path(__file__).resolve().parents[1] / "workflows" / "board-lifecycle.yml").read_text()
+        self.assertIn("workflow_dispatch:", workflow)
+        self.assertIn("github.ref == 'refs/heads/main'", workflow)
+        self.assertIn("github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'", workflow)
+        self.assertIn("'project-poll'", workflow)
+        self.assertIn("cancel-in-progress: false", workflow)
 
     def test_scheduled_poll_rechecks_parent_after_project_field_edit(self):
         lifecycle = FakeLifecycle(
