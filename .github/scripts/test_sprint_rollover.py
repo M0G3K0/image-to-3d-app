@@ -54,6 +54,9 @@ class FakeAPI:
         self.fail_after_move_once = False
         self.project_pages = None
         self.comment_pages = None
+        self.project_items_reads = 0
+        self.change_state_on_project_read = None
+        self.record_updates = []
 
     @staticmethod
     def _field_values(raw):
@@ -72,6 +75,10 @@ class FakeAPI:
                  "options": [{"id": "todo", "name": "Todo"}, {"id": "done", "name": "Done"}]},
             ]}}}
         if query == SprintRollover.ITEMS_QUERY:
+            self.project_items_reads += 1
+            if self.project_items_reads == self.change_state_on_project_read:
+                item = next(iter(self.items.values()))
+                item["content"]["state"] = "CLOSED"
             pages = self.project_pages
             if pages is not None:
                 cursor = variables.get("after")
@@ -138,6 +145,7 @@ class FakeAPI:
             self.comments.append(comment)
             return comment
         if method == "PATCH" and "/issues/comments/" in path:
+            self.record_updates.append((path, body["body"]))
             comment_id = int(path.rsplit("/", 1)[1])
             comment = next(item for item in self.comments if item["id"] == comment_id)
             comment["body"] = body["body"]
@@ -303,6 +311,23 @@ class RolloverExecutionTests(unittest.TestCase):
         rollover(api).run(apply=False, now=datetime(2026, 12, 15, tzinfo=timezone.utc), trigger="workflow_dispatch")
         self.assertEqual(api.mutations, [])
         self.assertEqual(api.comments, [])
+
+    def test_preview_does_not_update_existing_record_when_state_changes_to_conflict(self):
+        api = FakeAPI([project_item("i1", 101, "OPEN", "Todo", "it-002", "ITM-002")])
+        automation = rollover(api)
+        comment_body = automation.marker_body({
+            "version": 1, "state": "pending", "source_title": "ITM-002",
+            "target_title": "ITM-003", "planned": [101], "moved": [], "kept": [],
+        }) + "\n既存の途中記録"
+        api.comments.append({"id": 42, "databaseId": 42, "author": {"login": "M0G3K0"},
+                             "body": comment_body})
+        api.change_state_on_project_read = 2
+        with self.assertRaisesRegex(RolloverBlocked, "矛盾"):
+            automation.run(apply=False, now=datetime(2026, 12, 15, tzinfo=timezone.utc),
+                           trigger="workflow_dispatch")
+        self.assertEqual(api.comments[0]["body"], comment_body)
+        self.assertEqual(api.record_updates, [])
+        self.assertEqual(api.mutations, [])
 
 
 class WorkflowWiringTests(unittest.TestCase):

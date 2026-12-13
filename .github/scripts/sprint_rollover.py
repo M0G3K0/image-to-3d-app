@@ -692,7 +692,7 @@ class SprintRollover:
             marker.update({"state": "blocked", "blockers": blockers,
                            "kept": sorted(int(item["number"]) for item in kept if item.get("number") is not None),
                            "run_at": now.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")})
-            if comment_id:
+            if apply and comment_id:
                 self.update_record(comment_id, marker, "状態矛盾を検出したため、Project変更前に停止した。")
             elif apply:
                 created = self.create_record(marker)
