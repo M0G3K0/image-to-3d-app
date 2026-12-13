@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>クローズ時の差し戻し条件を、正本・実装・記録でそろえる（#271）</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+</style>
+</head>
+<body data-report-kind="completion" data-action-needed="true" data-visual-change="false">
+<header>
+  <h1 id="report-title"><span class="formal-title">クローズ時の差し戻し条件を、正本・実装・記録でそろえる</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/271">#271</a>）</h1>
+</header>
+<main>
+  <section id="background">
+    <h2>背景</h2>
+    <p>人がIssueを安心して運用できるよう、クローズ条件は正本と自動化の実際が一致している必要がある。しかし<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/269">Issue #269</a>の棚卸しで、<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/260">Issue #260</a>は判断状態がDone以外のクローズを差し戻すと記す一方、<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/175">Issue #175</a>の正本と実装はIn reviewと未マージPRだけを差し戻し、Todoのクローズを許していることが分かった。</p>
+  </section>
+  <section id="purpose">
+    <h2>目的</h2>
+    <p>三者の壁打ちとPOの2026-12-13の発言で差し戻し条件を確定し、正本・実装・<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/260">Issue #260</a>の記録を一致させ、<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/120">Issue #120</a>へ集約済みの4件も新しい規則に沿って扱う。</p>
+  </section>
+  <section id="work-done">
+    <h2>やったこと</h2>
+    <ul id="work-items">
+      <li class="work-item">判断状態と未マージPRに基づく差し戻し条件、親による子Issueの正当な一括クローズ、適用開始時点を運用正本に反映した。 <a href="#evidence-1">[証跡1]</a></li>
+      <li class="work-item">クローズイベントとProject照合の実装を確定規則に合わせ、親子処理の再試行と過去分の保護を実装した。 <a href="#evidence-2">[証跡2]</a></li>
+      <li class="work-item">古い完了条件を残したまま、新規則に置き換える記録を追加した。 <a href="#evidence-4">[証跡4]</a></li>
+      <li class="work-item">適用前に閉じていた10件を影響一覧に記録し、新規則を遡及適用しない扱いを明確にした。 <a href="#evidence-3">[証跡3]</a></li>
+    </ul>
+  </section>
+  <section id="completion-evidence">
+    <h2>完了の根拠</h2>
+    <ul>
+      <li class="completion-item" data-proof-kind="cause-analysis">条件1・部分達成:差し戻し条件は確定し、運用正本へ反映済み。関連Issueの現在事項への詳細反映は未確認。 <a href="#evidence-1">[証跡1]</a></li>
+      <li class="completion-item" data-proof-kind="tests-ci">条件2・達成:自動テスト113件と必須CIが成功し、自動レビュー7件の指摘もすべて修正済み。 <a href="#evidence-2">[証跡2]</a></li>
+      <li class="completion-item" data-proof-kind="other">条件3・未完了:集約済みの4件はOpen、判断状態Todoのまま。POが4件をDoneにした後、進行管理担当が一括で閉じる。 <a href="#evidence-3">[証跡3]</a></li>
+      <li class="completion-item" data-proof-kind="other">条件4・達成:旧完了条件を残し、新規則の文言に置き換えた記録がある。 <a href="#evidence-4">[証跡4]</a></li>
+    </ul>
+    <p id="actions">POに確認: <a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/235">Issue #235</a>・<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/236">Issue #236</a>・<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/254">Issue #254</a>・<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/256">Issue #256</a>の判断状態をDoneにする。Doneへの更新後、進行管理担当が4件を一括で閉じる。<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/271">Issue #271</a>のDone判断もPOに残す。</p>
+  </section>
+  <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/274">PR #274</a>はマージ済み。対象外: 他のボード自動化の変更（<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/272">Issue #272</a>で扱う残存指摘）。未実施: <a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/235">Issue #235</a>・<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/236">Issue #236</a>・<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/254">Issue #254</a>・<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/256">Issue #256</a>のDone更新後の一括クローズ、<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/271">Issue #271</a>のPOによるDone判断。</p>
+  <section id="evidence-details">
+    <h2>証跡</h2>
+    <article class="evidence-card">
+      <h3 id="evidence-1" data-proof-kind="cause-analysis">確定規則と運用正本の照合</h3>
+      <dl>
+        <dt>やり方</dt><dd><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/271">Issue #271</a>の確定コメント、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/274">PR #274</a>の差分・マージ記録、<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/175">Issue #175</a>の現在事項を照合。</dd>
+        <dt>結果</dt><dd>Done以外のクローズは差し戻し、未マージPRも差し戻す規則をdocs/project-workflow.mdへ反映。<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/175">Issue #175</a>の現在事項は開閉条件が確定した旨にとどまり、詳細条件は未記載。</dd>
+        <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/271#issuecomment-7676823730">Issue #271の確定コメント</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/274">PR #274</a>、<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/175">Issue #175</a></dd>
+      </dl>
+    </article>
+    <article class="evidence-card">
+      <h3 id="evidence-2" data-proof-kind="tests-ci">実装・自動テスト・CI</h3>
+      <dl>
+        <dt>やり方</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/274">PR #274</a>の変更内容、最終テスト結果、必須CIを確認。</dd>
+        <dt>結果</dt><dd>自動テスト113件成功、必須CI全成功。自動レビュー7件はすべて理由を付けて対応し、修正とテストを追加。</dd>
+        <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/274">PR #274</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49147694318">テスト・CI実行</a></dd>
+      </dl>
+    </article>
+    <article class="evidence-card">
+      <h3 id="evidence-3" data-proof-kind="other">実ボード試験と過去分の影響確認</h3>
+      <dl>
+        <dt>やり方</dt><dd>マージ後、<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/275">Issue #275</a>を判断状態Todoのまま閉じ、閉鎖ガードと全件照合を実行。</dd>
+        <dt>結果</dt><dd><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/275">Issue #275</a>は自動で再オープンされ両フィールドがTodoへ戻った。全件照合でも過去分10件は再オープンされず、<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/235">Issue #235</a>・<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/236">Issue #236</a>・<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/254">Issue #254</a>・<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/256">Issue #256</a>はOpenのまま。</dd>
+        <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/271#issuecomment-7678204242">Issue #271の実ボード記録</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49148528337">クローズガード実行</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49148667200">全件照合</a></dd>
+      </dl>
+    </article>
+    <article class="evidence-card">
+      <h3 id="evidence-4" data-proof-kind="other">旧完了条件の更新記録</h3>
+      <dl>
+        <dt>やり方</dt><dd><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/260">Issue #260</a>の旧文言と、新しい規則を記した置き換えコメントを照合。</dd>
+        <dt>結果</dt><dd>旧条件を消さずに新規則を追記。コメントはPR未マージ時に投稿され、その後2026-12-13 18:41 UTCにマージされた。</dd>
+        <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/260#issuecomment-7677301716">Issue #260の置き換え記録</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/274">PR #274</a></dd>
+      </dl>
+    </article>
+  </section>
+  <section id="supplemental-info">
+    <h2>補足情報</h2>
+    <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
+    <div id="pull-request-status">
+      <h3>関係するPR</h3>
+      <ul><li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/274">PR #274</a>はマージ済み（squash、<a href="https://github.com/M0G3K0/image-to-3d-app/commit/6b38829abc6ab5b051bc8db517853b161126ea5d">6b38829</a>）。</li></ul>
+    </div>
+    <p id="out-of-scope">今回の対象外: ボード自動化の別課題と、関連4件の古い本文を個別に書き換える作業。</p>
+    <section id="requirement-coverage">
+      <h3>対象Issueの要件と扱い</h3>
+      <ul>
+        <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/271">Issue #271の条件1</a>: 差し戻し条件を三者で確定し正本へ反映。扱いと理由: 部分達成。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/271#issuecomment-7676823730">確定コメント</a>とPRで規則・運用文書・実装は確認できたが、<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/175">Issue #175</a>の現在事項にはDone必須の条件が具体的に書かれていないため。</li>
+        <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/271">Issue #271の条件2</a>: 実装が確定規則と一致し、テストが通る。扱いと理由: 達成。実装コード、113件のテスト、成功したCIを確認した。</li>
+        <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/271">Issue #271の条件3</a>: <a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/235">Issue #235</a>・<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/236">Issue #236</a>・<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/254">Issue #254</a>・<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/256">Issue #256</a>を規則どおりに扱い、古い要求の置き換えを明示する。扱いと理由: 未完了。4件はOpen・判断状態Todoであり、POのDone更新と進行管理担当による一括クローズを待つ。現行正本と食い違う古い要求は「後続の決定で置き換え済み」で、現行条件としては扱わない。</li>
+        <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/271">Issue #271の条件4</a>: <a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/260">Issue #260</a>の完了条件を新規則に合わせる。扱いと理由: 達成。旧文を残し、確定規則への置き換えをコメントに記録した。</li>
+      </ul>
+    </section>
+    <dl>
+      <dt>依頼者と受注者</dt><dd>依頼者は進行管理担当、受注者は実装担当。</dd>
+      <dt>HTML作成者</dt><dd>実装担当。</dd>
+      <dt>役割</dt><dd>進行管理担当が進行し、実装担当が変更と検証を担当。POが方針・Doneを判断。</dd>
+      <dt>正本の版</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/274">PR #274</a>のマージコミット<a href="https://github.com/M0G3K0/image-to-3d-app/commit/6b38829abc6ab5b051bc8db517853b161126ea5d">6b38829</a>。</dd>
+      <dt>一次資料</dt><dd><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/271">Issue #271</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/271#issuecomment-7676823730">確定コメント</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/271#issuecomment-7677561994">影響一覧</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/271#issuecomment-7678204242">実ボード記録</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/274">PR #274</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/260#issuecomment-7677301716">Issue #260の更新</a></dd>
+    </dl>
+    <h3>初見チェックやレビューで出た指摘</h3>
+    <ul id="feedback-findings" data-findings="present">
+      <li class="feedback-finding" data-po-decision="pending">自動レビュー1: 適用PR番号をワークフローへ設定し、適用境界を取得。対応済み、理由と修正を記録。POの本HTML確認は未実施。 <a href="https://github.com/M0G3K0/image-to-3d-app/pull/274">PR #274</a></li>
+      <li class="feedback-finding" data-po-decision="pending">自動レビュー2: 親子一括クローズ記録の投稿者を検証。対応済み、偽造記録を拒否するテストを追加。POの本HTML確認は未実施。 <a href="https://github.com/M0G3K0/image-to-3d-app/pull/274">PR #274</a></li>
+      <li class="feedback-finding" data-po-decision="pending">自動レビュー3: 適用前に閉じていた子Issueを親クローズ処理でも保護。対応済み、過去のStatusを維持するテストを追加。POの本HTML確認は未実施。 <a href="https://github.com/M0G3K0/image-to-3d-app/pull/274">PR #274</a></li>
+      <li class="feedback-finding" data-po-decision="pending">自動レビュー4: 親子クローズ処理とProject照合を直列化。対応済み、競合・復旧のテストを追加。POの本HTML確認は未実施。 <a href="https://github.com/M0G3K0/image-to-3d-app/pull/274">PR #274</a></li>
+      <li class="feedback-finding" data-po-decision="pending">自動レビュー5: 親子処理が途中で失敗した場合に再試行できる記録を追加。対応済み、失敗注入テストを追加。POの本HTML確認は未実施。 <a href="https://github.com/M0G3K0/image-to-3d-app/pull/274">PR #274</a></li>
+      <li class="feedback-finding" data-po-decision="pending">自動レビュー6: 一度完了した親の子を意図的に再オープンした後、照合で閉じ直さない。対応済み、再オープン後のテストを追加。POの本HTML確認は未実施。 <a href="https://github.com/M0G3K0/image-to-3d-app/pull/274">PR #274</a></li>
+      <li class="feedback-finding" data-po-decision="pending">自動レビュー7: 子Issueのクローズ後に記録投稿が失敗しても承認状態を失わず復旧。対応済み、保留記録と失敗注入テストを追加。POの本HTML確認は未実施。 <a href="https://github.com/M0G3K0/image-to-3d-app/pull/274">PR #274</a></li>
+    </ul>
+    <h3>実際に起きたこと</h3>
+    <ol>
+      <li><time datetime="2026-12-08">2026-12-08</time> — <a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/235">Issue #235</a>・<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/236">Issue #236</a>・<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/254">Issue #254</a>・<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/256">Issue #256</a>を<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/120">Issue #120</a>へ集約して閉じた。後の全件照合で判断状態がDoneでないため再オープンされた。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/260#issuecomment-7673295143">集約と照合の記録</a></li>
+      <li><time datetime="2026-12-13T16:53:06Z">2026-12-13 16:53 UTC</time> — <a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/269">Issue #269</a>の棚卸しで記録と実装の食い違いを確認し、<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/271">Issue #271</a>を起票。旧実装では<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/268">Issue #268</a>がTodoのまま閉じても再オープンされなかった。<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/271">Issue #271</a></li>
+      <li><time datetime="2026-12-13T17:24:44Z">2026-12-13 17:24 UTC</time> — 三者の壁打ちとPOの発言を合わせ、Done以外のクローズを差し戻す新規則を確定。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/271#issuecomment-7676823730">確定コメント</a></li>
+      <li><time datetime="2026-12-13T17:55:58Z">2026-12-13 17:55 UTC</time> — <a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/260">Issue #260</a>の旧完了条件を消さずに新規則へ置き換えた記録を投稿。投稿時点でPRは未マージだった。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/260#issuecomment-7677301716">置き換え記録</a></li>
+      <li><time datetime="2026-12-13T18:12:14Z">2026-12-13 18:12 UTC</time> — 適用前に閉じていて判断状態がDoneでない過去分10件を調査し、遡及再オープンしない一覧を記録。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/271#issuecomment-7677561994">影響一覧</a></li>
+      <li><time datetime="2026-12-13T18:41:37Z">2026-12-13 18:41 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/274">PR #274</a>をsquashマージ（<a href="https://github.com/M0G3K0/image-to-3d-app/commit/6b38829abc6ab5b051bc8db517853b161126ea5d">6b38829</a>）。この時刻から新しいクローズ条件を適用。<a href="https://github.com/M0G3K0/image-to-3d-app/pull/274">PR #274</a></li>
+      <li><time datetime="2026-12-13T18:52:09Z">2026-12-13 18:52 UTC</time> — <a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/275">Issue #275</a>を判断状態Todoのまま閉じ、ワークフローが再オープンしてStatusと判断状態をTodoへ戻すことを確認。全件照合でも過去分10件は再オープンされなかった。確認後、<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/275">Issue #275</a>をDoneにして閉じた。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/271#issuecomment-7678204242">実ボード記録</a></li>
+    </ol>
+  </section>
+</main>
+</body>
+</html>
