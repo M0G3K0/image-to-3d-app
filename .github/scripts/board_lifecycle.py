@@ -12,6 +12,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 
@@ -22,6 +23,10 @@ DEFAULT_PO_LOGIN = "M0G3K0"
 STATUS_FIELD = "Status"
 # Internal field key; the Project's display name is resolved from its schema.
 DECISION_FIELD = "Decision"
+INVENTORY_LABEL = "inventory-check"
+INVENTORY_INITIAL_BASELINE = datetime(2026, 12, 6, 9, 18, 19, tzinfo=timezone.utc)
+INVENTORY_ISSUE_THRESHOLD = 10
+INVENTORY_AGE_THRESHOLD = timedelta(days=7)
 OPENING_APPROVAL_MARKER = re.compile(r"(?m)^\s*(?:[-*+]\s*)?PO確認不要(?:\s*[：:].*)?\s*$")
 TASK_LINE = re.compile(r"^\s*[-*+]\s+\[[ xX]\]\s+(.+)$")
 ISSUE_URL_REFERENCE = re.compile(r"https?://github\.com/([^/\s]+)/([^/\s]+)/issues/(\d+)")
@@ -137,6 +142,51 @@ def parse_task_issue_numbers(body: str, repo: str | None = None) -> set[int]:
 def should_update(current: str | None, desired: str) -> bool:
     """An idempotency guard: Project edits from this workflow become no-ops."""
     return current != desired
+
+
+def parse_github_datetime(value: str) -> datetime:
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def has_issue_label(issue: dict[str, Any], label_name: str) -> bool:
+    return any((label.get("name") if isinstance(label, dict) else label) == label_name
+               for label in issue.get("labels", []))
+
+
+def is_inventory_tracker(issue: dict[str, Any]) -> bool:
+    return issue.get("pull_request") is None and has_issue_label(issue, INVENTORY_LABEL)
+
+
+def is_countable_inventory_issue(issue: dict[str, Any], baseline: datetime) -> bool:
+    return (issue.get("pull_request") is None
+            and not is_inventory_tracker(issue)
+            and parse_github_datetime(issue["created_at"]) > baseline)
+
+
+def latest_completed_inventory_baseline(
+    tracking_issues: list[dict[str, Any]],
+    initial_baseline: datetime = INVENTORY_INITIAL_BASELINE,
+) -> datetime:
+    completed = [
+        parse_github_datetime(issue["closed_at"])
+        for issue in tracking_issues
+        if is_inventory_tracker(issue)
+        and issue.get("state") == "closed"
+        and issue.get("state_reason") == "completed"
+        and issue.get("closed_at")
+    ]
+    return max(completed, default=initial_baseline)
+
+
+def inventory_trigger_reason(issue_count: int, baseline: datetime, now: datetime) -> str | None:
+    if issue_count >= INVENTORY_ISSUE_THRESHOLD:
+        return f"基準点以降の新規Issueが{INVENTORY_ISSUE_THRESHOLD}件以上"
+    if issue_count >= 1 and now - baseline >= INVENTORY_AGE_THRESHOLD:
+        return "基準点から7日以上が経過し、未点検の新規Issueが1件以上"
+    return None
 
 
 class BoardLifecycle:
@@ -655,6 +705,154 @@ class BoardLifecycle:
         self.set_field(current, DECISION_FIELD, "Done" if explicit else "Todo")
         print(f"Issue #{number} opened: Status Todo; Decision {'Done (PO明示)' if explicit else 'Todo'}")
 
+    def inventory_tracking_issues(self) -> list[dict[str, Any]]:
+        """Return every issue carrying the inventory tracker label, open or closed."""
+        matching: list[dict[str, Any]] = []
+        page = 1
+        while True:
+            query = urllib.parse.urlencode({
+                "state": "all", "labels": INVENTORY_LABEL,
+                "sort": "created", "direction": "desc", "per_page": 100, "page": page,
+            })
+            issues = self.api.rest("GET", self.path(f"issues?{query}"))
+            matching.extend(issue for issue in issues if is_inventory_tracker(issue))
+            if len(issues) < 100:
+                return matching
+            page += 1
+
+    def count_new_issues_since(self, baseline: datetime, triggering_issue: dict[str, Any]) -> int:
+        """Count newly created repository Issues, including the opening event itself."""
+        count = 0
+        seen_numbers: set[int] = set()
+
+        def include(issue: dict[str, Any]) -> bool:
+            nonlocal count
+            number = int(issue["number"])
+            if number in seen_numbers:
+                return False
+            seen_numbers.add(number)
+            if not is_countable_inventory_issue(issue, baseline):
+                return False
+            count += 1
+            return count >= INVENTORY_ISSUE_THRESHOLD
+
+        trigger_number = int(triggering_issue["number"])
+        trigger = self.get_issue(trigger_number)
+        include(trigger)
+        if count >= INVENTORY_ISSUE_THRESHOLD:
+            return count
+
+        page = 1
+        stop = False
+        while not stop:
+            query = urllib.parse.urlencode({
+                "state": "all", "sort": "created", "direction": "desc",
+                "per_page": 100, "page": page,
+            })
+            issues = self.api.rest("GET", self.path(f"issues?{query}"))
+            for issue in issues:
+                created_at = parse_github_datetime(issue["created_at"])
+                # Results are ordered newest first, so no later page can be in range.
+                if created_at <= baseline:
+                    stop = True
+                    break
+                if include(issue):
+                    stop = True
+                    break
+            if len(issues) < 100:
+                break
+            page += 1
+        return count
+
+    def ensure_inventory_label(self) -> None:
+        label_path = self.path(f"labels/{urllib.parse.quote(INVENTORY_LABEL, safe='')}")
+        try:
+            self.api.rest("GET", label_path)
+            return
+        except NotFound:
+            pass
+        try:
+            self.api.rest("POST", self.path("labels"), {
+                "name": INVENTORY_LABEL,
+                "color": "1f6feb",
+                "description": "未点検の追加分を棚卸しする追跡Issue",
+            })
+        except GitHubAPIError:
+            # Another run or maintainer may have created the label concurrently.
+            self.api.rest("GET", label_path)
+
+    def create_inventory_tracking_issue(
+        self, baseline: datetime, now: datetime, issue_count: int, reason: str,
+    ) -> dict[str, Any]:
+        self.ensure_inventory_label()
+        body = f"""## 棚卸しの契機
+
+{reason}。
+
+- 基準点: {baseline.isoformat().replace('+00:00', 'Z')}
+- 判定時刻: {now.isoformat().replace('+00:00', 'Z')}
+- 基準点以降の新規Issue: {'10件以上' if issue_count >= INVENTORY_ISSUE_THRESHOLD else f'{issue_count}件'}
+
+## 対象と完了条件
+
+基準点以降に追加されたものを点検する。対象は新規Issue、既存Issueに紐づくルール・仕組み変更のPR、文書変更である。この棚卸し追跡Issue自身は対象から除く。
+
+点検結果を完了確認HTMLにまとめ、POへ提示して判断を受ける。POの判断後にこのIssueを閉じることを棚卸し完了とする。
+
+## Project
+
+自動起票した追跡Issueは Project に追加し、Status と判断状態を Todo に設定する。スプリントと SP は未設定とし、点検に着手するときに手順に従って決める。
+"""
+        return self.api.rest("POST", self.path("issues"), {
+            "title": "追加分の棚卸し",
+            "body": body,
+            "labels": [INVENTORY_LABEL],
+        })
+
+    def complete_inventory_tracker_initialization(self, tracker: dict[str, Any]) -> None:
+        """Ensure an existing tracker is in the Project and fill only unset fields."""
+        item_id = self.ensure_item(tracker)
+        values, _ = self.refresh_item_values(item_id)
+        for field_name in (STATUS_FIELD, DECISION_FIELD):
+            if values.get(field_name) is None:
+                self.set_field(tracker, field_name, "Todo")
+            else:
+                print(f"No-op: Issue #{tracker['number']} の{field_name}は既に設定済み。現在値を維持")
+
+    def check_inventory_on_opened(
+        self, triggering_issue: dict[str, Any], now: datetime | None = None,
+    ) -> dict[str, Any] | None:
+        """Evaluate and create at most one inventory tracker for an Issue-open event."""
+        current = self.get_issue(int(triggering_issue["number"]))
+        if is_inventory_tracker(current):
+            print(f"Issue #{current['number']} is an inventory tracker; inventory trigger skipped")
+            return None
+
+        trackers = self.inventory_tracking_issues()
+        open_trackers = [issue for issue in trackers if issue.get("state") == "open"]
+        if open_trackers:
+            numbers = ", ".join(f"#{issue['number']}" for issue in open_trackers)
+            for tracker in open_trackers:
+                current_tracker = self.get_issue(int(tracker["number"]))
+                self.complete_inventory_tracker_initialization(current_tracker)
+            print(f"Open inventory tracker already exists ({numbers}); initialization checked; no duplicate created")
+            return None
+
+        baseline = latest_completed_inventory_baseline(trackers)
+        observed_at = now or datetime.now(timezone.utc)
+        issue_count = self.count_new_issues_since(baseline, current)
+        reason = inventory_trigger_reason(issue_count, baseline, observed_at)
+        if reason is None:
+            print(f"Inventory trigger not reached: {issue_count} new Issue(s) since {baseline.isoformat()}")
+            return None
+
+        tracker = self.create_inventory_tracking_issue(baseline, observed_at, issue_count, reason)
+        self.ensure_item(tracker)
+        self.set_field(tracker, STATUS_FIELD, "Todo")
+        self.set_field(tracker, DECISION_FIELD, "Todo")
+        print(f"Created inventory tracker Issue #{tracker['number']}: {reason}")
+        return tracker
+
     def handle_opening_comment(self, issue: dict[str, Any], comment: dict[str, Any]) -> None:
         number = int(issue["number"])
         if comment.get("user", {}).get("login", "").casefold() != self.po_login.casefold():
@@ -709,7 +907,13 @@ class BoardLifecycle:
             self.poll_project()
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Synchronize Issue lifecycle fields with the repository Project.")
+    parser.add_argument("--inventory-check-only", action="store_true",
+                        help="Run only the serialized new-Issue inventory trigger")
+    args = parser.parse_args(argv)
     repo = os.environ.get("GITHUB_REPOSITORY", "")
     repo_token = os.environ.get("GITHUB_TOKEN", "")
     project_token = os.environ.get("PROJECTS_PAT", "")
@@ -730,8 +934,15 @@ def main() -> int:
         automation = BoardLifecycle(api, repo,
                                     os.environ.get("BOARD_PROJECT_ID", DEFAULT_PROJECT_ID),
                                     os.environ.get("BOARD_PO_LOGIN", DEFAULT_PO_LOGIN))
-        automation.run(os.environ.get("GITHUB_EVENT_NAME", ""), payload)
-    except GitHubAPIError as error:
+        event_name = os.environ.get("GITHUB_EVENT_NAME", "")
+        if args.inventory_check_only:
+            if event_name != "issues" or payload.get("action") != "opened":
+                print("--inventory-check-only requires an issues: opened event", file=sys.stderr)
+                return 2
+            automation.check_inventory_on_opened(payload.get("issue") or {})
+        else:
+            automation.run(event_name, payload)
+    except (GitHubAPIError, ValueError) as error:
         print(f"Board lifecycle automation stopped: {error}", file=sys.stderr)
         return 1
     return 0

@@ -36,3 +36,25 @@ jobs:
           BOARD_PROJECT_ID: PVT_kwHOCch3Ac4BuKcB
           BOARD_PO_LOGIN: M0G3K0
         run: python3 .github/scripts/board_lifecycle.py
+
+  inventory-check:
+    if: github.event_name == 'issues' && github.event.action == 'opened'
+    concurrency:
+      group: board-inventory-check
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check whether an inventory Issue is due
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PROJECTS_PAT: ${{ secrets.PROJECTS_PAT }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          BOARD_PROJECT_ID: PVT_kwHOCch3Ac4BuKcB
+          BOARD_PO_LOGIN: M0G3K0
+        # This job is serialized separately from per-Issue lifecycle updates.
+        # Each run recounts repository Issues and includes its event Issue, so a
+        # superseded pending open-event run cannot lose the threshold transition.
+        run: python3 .github/scripts/board_lifecycle.py --inventory-check-only
