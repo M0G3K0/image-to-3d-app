@@ -20,7 +20,8 @@ GRAPHQL_URL = f"{API_URL}/graphql"
 DEFAULT_PROJECT_ID = "PVT_kwHOCch3Ac4BuKcB"
 DEFAULT_PO_LOGIN = "M0G3K0"
 STATUS_FIELD = "Status"
-DECISION_FIELD = "disicion"
+# Internal field key; the Project's display name is resolved from its schema.
+DECISION_FIELD = "Decision"
 OPENING_APPROVAL_MARKER = re.compile(r"(?m)^\s*(?:[-*+]\s*)?PO確認不要(?:\s*[：:].*)?\s*$")
 TASK_LINE = re.compile(r"^\s*[-*+]\s+\[[ xX]\]\s+(.+)$")
 ISSUE_URL_REFERENCE = re.compile(r"https?://github\.com/([^/\s]+)/([^/\s]+)/issues/(\d+)")
@@ -241,6 +242,7 @@ class BoardLifecycle:
         self.project_id = project_id
         self.po_login = po_login
         self._field_definitions: dict[str, FieldDefinition] | None = None
+        self._field_key_by_id: dict[str, str] = {}
         self._item_id_by_issue_node: dict[str, str] = {}
         self._item_values_by_id: dict[str, tuple[dict[str, str], dict[str, Any]]] = {}
         self._item_id_by_issue_number: dict[int, str] = {}
@@ -254,23 +256,43 @@ class BoardLifecycle:
             project = data.get("node")
             if not project:
                 raise GitHubAPIError(f"Project {self.project_id} が見つからないか、読み取り権限がない")
-            definitions: dict[str, FieldDefinition] = {}
+            actual_fields: list[FieldDefinition] = []
             for field in project.get("fields", {}).get("nodes", []):
                 name = field.get("name")
                 if name:
-                    definitions[name] = FieldDefinition(
+                    actual_fields.append(FieldDefinition(
                         id=field["id"], name=name,
                         options={option["name"]: option["id"] for option in field.get("options", [])},
-                    )
-            missing = [name for name in (STATUS_FIELD, DECISION_FIELD) if name not in definitions]
-            if missing:
-                raise GitHubAPIError("Projectに必要なフィールドがない: " + ", ".join(missing))
+                    ))
+
+            status_candidates = [field for field in actual_fields if field.name == STATUS_FIELD]
+            if len(status_candidates) != 1:
+                raise GitHubAPIError("Projectに必要なフィールドがないか一意でない: Status")
+            status = status_candidates[0]
+            decision_options = {"Todo", "In review", "Done"}
+            decision_candidates = [field for field in actual_fields
+                                   if field.id != status.id and decision_options.issubset(field.options)]
+            if len(decision_candidates) > 1:
+                known_names = {"decision", "judgment", "judgement", "判断状態", "判断"}
+                named_candidates = [field for field in decision_candidates
+                                    if field.name.strip().casefold() in known_names]
+                if len(named_candidates) == 1:
+                    decision_candidates = named_candidates
+            if len(decision_candidates) != 1:
+                candidate_names = ", ".join(field.name for field in decision_candidates) or "なし"
+                raise GitHubAPIError(
+                    "判断状態フィールドを一意に特定できない。選択肢Todo / In review / Doneを持つ "
+                    f"Projectフィールドが必要: 候補={candidate_names}"
+                )
+            decision = decision_candidates[0]
+            definitions = {STATUS_FIELD: status, DECISION_FIELD: decision}
             for field_name, option_names in ((STATUS_FIELD, ("Todo", "Done")),
                                              (DECISION_FIELD, ("Todo", "In review", "Done"))):
                 missing_options = [option for option in option_names if option not in definitions[field_name].options]
                 if missing_options:
                     raise GitHubAPIError(f"Projectの{field_name}に必要な選択肢がない: " + ", ".join(missing_options))
             self._field_definitions = definitions
+            self._field_key_by_id = {field.id: key for key, field in definitions.items()}
         return self._field_definitions
 
     def get_issue(self, number: int) -> dict[str, Any]:
@@ -331,9 +353,12 @@ class BoardLifecycle:
         return self._cache_project_item(result)
 
     def _cache_project_item(self, item: dict[str, Any]) -> tuple[dict[str, str], dict[str, Any]]:
+        definitions = self.project_fields()
+        field_key_by_name = {field.name: key for key, field in definitions.items()}
         values: dict[str, str] = {}
         for value in item.get("fieldValues", {}).get("nodes", []):
-            field_name = (value.get("field") or {}).get("name")
+            field = value.get("field") or {}
+            field_name = self._field_key_by_id.get(field.get("id")) or field_key_by_name.get(field.get("name"))
             current = value.get("name") or value.get("title")
             if field_name and current:
                 values[field_name] = current
@@ -490,7 +515,7 @@ class BoardLifecycle:
         # Reset Decision first: an intermediate Project edit must not observe the
         # old Done value and set Status back to Done before the second write lands.
         self.set_field(issue, STATUS_FIELD, "Todo")
-        print(f"Reopened Issue #{number}; Status / disicion をTodoへ戻した。Sprintは維持")
+        print(f"Reopened Issue #{number}; Status / Decision をTodoへ戻した。Sprintは維持")
 
     def blockers_for_issue(self, number: int) -> list[str]:
         decision = self.read_field(number, DECISION_FIELD)
@@ -552,7 +577,7 @@ class BoardLifecycle:
             self.set_field(child, STATUS_FIELD, "Done")
         self.set_field(issue, STATUS_FIELD, "Done")
         if decision == "Todo":
-            print(f"Issue #{number} closed with disicion Todo; allowed and distinguished from PO-confirmed Done")
+            print(f"Issue #{number} closed with Decision Todo; allowed and distinguished from PO-confirmed Done")
         print(f"Issue #{number} and {len(descendants)} child issues synchronized to Done")
         for parent_number in self.parent_issues(number):
             self.sync_completion(parent_number)
@@ -570,7 +595,7 @@ class BoardLifecycle:
             print(f"Issue #{number} is not ready for automatic Status Done")
             return False
         self.set_field(issue, STATUS_FIELD, "Done")
-        print(f"Issue #{number}: 子Issue Done・未マージPRなし・disicion Done を確認")
+        print(f"Issue #{number}: 子Issue Done・未マージPRなし・Decision Done を確認")
         return True
 
     def handle_project_item(self, item_id: str) -> None:
@@ -628,7 +653,7 @@ class BoardLifecycle:
                                             current.get("user", {}).get("login", ""), self.po_login)
         self.set_field(current, STATUS_FIELD, "Todo")
         self.set_field(current, DECISION_FIELD, "Done" if explicit else "Todo")
-        print(f"Issue #{number} opened: Status Todo; disicion {'Done (PO明示)' if explicit else 'Todo'}")
+        print(f"Issue #{number} opened: Status Todo; Decision {'Done (PO明示)' if explicit else 'Todo'}")
 
     def handle_opening_comment(self, issue: dict[str, Any], comment: dict[str, Any]) -> None:
         number = int(issue["number"])
@@ -648,13 +673,13 @@ class BoardLifecycle:
             return
         current = self.get_issue(number)
         self.set_field(current, DECISION_FIELD, "Done")
-        print(f"Issue #{number}: POの起票時コメントを確認し、初期disicionをDoneに設定")
+        print(f"Issue #{number}: POの起票時コメントを確認し、初期DecisionをDoneに設定")
 
     def handle_reopened(self, number: int) -> None:
         issue = self.get_issue(number)
         self.set_field(issue, DECISION_FIELD, "Todo")
         self.set_field(issue, STATUS_FIELD, "Todo")
-        print(f"Issue #{number} reopened: Status / disicion をTodoへリセット。Sprintは維持")
+        print(f"Issue #{number} reopened: Status / Decision をTodoへリセット。Sprintは維持")
 
     def run(self, event_name: str, payload: dict[str, Any]) -> None:
         if event_name == "issues":

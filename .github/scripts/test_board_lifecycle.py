@@ -2,6 +2,7 @@ import unittest
 
 from board_lifecycle import (
     BoardLifecycle,
+    GitHubAPIError,
     completion_conditions,
     close_blockers,
     is_explicit_no_po_review,
@@ -126,80 +127,80 @@ class TransitionTests(unittest.TestCase):
         lifecycle.issues[2] = {"number": 2, "body": "PO確認不要", "node_id": "2", "user": {"login": "someone"}}
         lifecycle.handle_opened(lifecycle.issues[1])
         lifecycle.handle_opened(lifecycle.issues[2])
-        self.assertEqual(lifecycle.fields[1], {"Status": "Todo", "disicion": "Done"})
-        self.assertEqual(lifecycle.fields[2], {"Status": "Todo", "disicion": "Todo"})
+        self.assertEqual(lifecycle.fields[1], {"Status": "Todo", "Decision": "Done"})
+        self.assertEqual(lifecycle.fields[2], {"Status": "Todo", "Decision": "Todo"})
 
     def test_only_first_same_day_po_comment_can_set_initial_decision(self):
-        lifecycle = FakeLifecycle({1: "open"}, {1: {"Status": "Todo", "disicion": "Todo"}})
+        lifecycle = FakeLifecycle({1: "open"}, {1: {"Status": "Todo", "Decision": "Todo"}})
         comment = {"id": 101, "body": "PO確認不要", "created_at": "2026-12-12T10:30:00Z",
                    "user": {"login": "M0G3K0"}}
         lifecycle.issues[1] = {"number": 1, "state": "open", "node_id": "1",
                                "created_at": "2026-12-12T10:00:00Z", "user": {"login": "other"}}
         lifecycle.comments_by_issue[1] = [comment]
         lifecycle.handle_opening_comment(lifecycle.issues[1], comment)
-        self.assertEqual(lifecycle.fields[1]["disicion"], "Done")
+        self.assertEqual(lifecycle.fields[1]["Decision"], "Done")
 
     def test_close_with_in_review_reopens_and_resets_both_fields(self):
-        lifecycle = FakeLifecycle({1: "closed"}, {1: {"Status": "Done", "disicion": "In review"}})
+        lifecycle = FakeLifecycle({1: "closed"}, {1: {"Status": "Done", "Decision": "In review"}})
         lifecycle.handle_closed(1)
         self.assertEqual(lifecycle.states[1], "open")
-        self.assertEqual(lifecycle.fields[1], {"Status": "Todo", "disicion": "Todo"})
+        self.assertEqual(lifecycle.fields[1], {"Status": "Todo", "Decision": "Todo"})
         self.assertEqual(len(lifecycle.comments), 1)
 
     def test_close_with_open_pr_reopens_issue(self):
-        lifecycle = FakeLifecycle({1: "closed"}, {1: {"Status": "In Progress", "disicion": "Done"}},
+        lifecycle = FakeLifecycle({1: "closed"}, {1: {"Status": "In Progress", "Decision": "Done"}},
                                   pr_links={1: [12]})
         lifecycle.handle_closed(1)
         self.assertEqual(lifecycle.states[1], "open")
         self.assertEqual(lifecycle.fields[1]["Status"], "Todo")
-        self.assertEqual(lifecycle.fields[1]["disicion"], "Todo")
+        self.assertEqual(lifecycle.fields[1]["Decision"], "Todo")
 
     def test_closed_todo_issue_is_allowed_and_status_becomes_done(self):
-        lifecycle = FakeLifecycle({1: "closed"}, {1: {"Status": "Todo", "disicion": "Todo"}})
+        lifecycle = FakeLifecycle({1: "closed"}, {1: {"Status": "Todo", "Decision": "Todo"}})
         lifecycle.handle_closed(1)
         self.assertEqual(lifecycle.states[1], "closed")
-        self.assertEqual(lifecycle.fields[1], {"Status": "Done", "disicion": "Todo"})
+        self.assertEqual(lifecycle.fields[1], {"Status": "Done", "Decision": "Todo"})
 
     def test_parent_close_closes_all_descendants_and_sets_status_done(self):
         lifecycle = FakeLifecycle(
             {1: "closed", 2: "open", 3: "open"},
-            {1: {"Status": "Todo", "disicion": "Done"},
-             2: {"Status": "Todo", "disicion": "Todo"},
-             3: {"Status": "In Progress", "disicion": "Done"}},
+            {1: {"Status": "Todo", "Decision": "Done"},
+             2: {"Status": "Todo", "Decision": "Todo"},
+             3: {"Status": "In Progress", "Decision": "Done"}},
             descendants={1: [2, 3]},
         )
         lifecycle.handle_closed(1)
         self.assertEqual(lifecycle.states, {1: "closed", 2: "closed", 3: "closed"})
         self.assertEqual([lifecycle.fields[n]["Status"] for n in (1, 2, 3)], ["Done", "Done", "Done"])
-        self.assertEqual(lifecycle.fields[2]["disicion"], "Todo")
+        self.assertEqual(lifecycle.fields[2]["Decision"], "Todo")
         self.assertEqual(lifecycle.comments, [])
 
     def test_blocked_child_prevents_partial_parent_cascade(self):
         lifecycle = FakeLifecycle(
             {1: "closed", 2: "open"},
-            {1: {"Status": "Done", "disicion": "Done"},
-             2: {"Status": "In Progress", "disicion": "Todo"}},
+            {1: {"Status": "Done", "Decision": "Done"},
+             2: {"Status": "In Progress", "Decision": "Todo"}},
             descendants={1: [2]}, pr_links={2: [22]},
         )
         lifecycle.handle_closed(1)
         self.assertEqual(lifecycle.states, {1: "open", 2: "open"})
         self.assertEqual(lifecycle.fields[1]["Status"], "Todo")
-        self.assertEqual(lifecycle.fields[1]["disicion"], "Todo")
+        self.assertEqual(lifecycle.fields[1]["Decision"], "Todo")
         self.assertEqual(lifecycle.fields[2]["Status"], "In Progress")
         self.assertTrue(lifecycle.comments)
 
     def test_reopen_resets_status_and_decision_but_keeps_sprint(self):
-        lifecycle = FakeLifecycle({1: "open"}, {1: {"Status": "In Progress", "disicion": "Done", "sprint": "ITM-001"}})
+        lifecycle = FakeLifecycle({1: "open"}, {1: {"Status": "In Progress", "Decision": "Done", "sprint": "ITM-001"}})
         lifecycle.handle_reopened(1)
-        self.assertEqual(lifecycle.fields[1], {"Status": "Todo", "disicion": "Todo", "sprint": "ITM-001"})
-        self.assertEqual(lifecycle.field_updates, [(1, "disicion", "Todo"), (1, "Status", "Todo")])
+        self.assertEqual(lifecycle.fields[1], {"Status": "Todo", "Decision": "Todo", "sprint": "ITM-001"})
+        self.assertEqual(lifecycle.field_updates, [(1, "Decision", "Todo"), (1, "Status", "Todo")])
 
     def test_project_completion_sync_requires_decision_and_every_child_done(self):
         lifecycle = FakeLifecycle(
             {1: "open", 2: "closed", 3: "open"},
-            {1: {"Status": "In Progress", "disicion": "Done"},
-             2: {"Status": "Done", "disicion": "Todo"},
-             3: {"Status": "Todo", "disicion": "Todo"}},
+            {1: {"Status": "In Progress", "Decision": "Done"},
+             2: {"Status": "Done", "Decision": "Todo"},
+             3: {"Status": "Todo", "Decision": "Todo"}},
         )
         lifecycle.children[1] = [2]
         self.assertTrue(lifecycle.sync_completion(1))
@@ -207,14 +208,14 @@ class TransitionTests(unittest.TestCase):
 
     def test_scheduled_poll_syncs_project_decision_change(self):
         lifecycle = FakeLifecycle({1: "open", 2: "open"},
-                                  {1: {"Status": "In Progress", "disicion": "Done"},
-                                   2: {"Status": "Todo", "disicion": "Todo"}})
+                                  {1: {"Status": "In Progress", "Decision": "Done"},
+                                   2: {"Status": "Todo", "Decision": "Todo"}})
         lifecycle.items["item-1"] = (
-            {"Status": "In Progress", "disicion": "Done"},
+            {"Status": "In Progress", "Decision": "Done"},
             {"number": 1, "repository": {"nameWithOwner": lifecycle.repo}},
         )
         lifecycle.items["item-2"] = (
-            {"Status": "Todo", "disicion": "Todo"},
+            {"Status": "Todo", "Decision": "Todo"},
             {"number": 2, "repository": {"nameWithOwner": lifecycle.repo}},
         )
         lifecycle.project_items = [
@@ -230,17 +231,17 @@ class TransitionTests(unittest.TestCase):
     def test_scheduled_poll_rechecks_parent_after_project_field_edit(self):
         lifecycle = FakeLifecycle(
             {1: "open", 2: "open"},
-            {1: {"Status": "Todo", "disicion": "Done"},
-             2: {"Status": "Done", "disicion": "Todo"}},
+            {1: {"Status": "Todo", "Decision": "Done"},
+             2: {"Status": "Done", "Decision": "Todo"}},
         )
         lifecycle.children[1] = [2]
         lifecycle.parents[2] = {1}
         lifecycle.items["project-item-1"] = (
-            {"Status": "Todo", "disicion": "Done"},
+            {"Status": "Todo", "Decision": "Done"},
             {"number": 1, "repository": {"nameWithOwner": lifecycle.repo}},
         )
         lifecycle.items["project-item-2"] = (
-            {"Status": "Done", "disicion": "Todo"},
+            {"Status": "Done", "Decision": "Todo"},
             {"number": 2, "repository": {"nameWithOwner": lifecycle.repo}},
         )
         lifecycle.project_items = [
@@ -255,6 +256,16 @@ class TransitionTests(unittest.TestCase):
     def test_project_poll_loads_all_pages_and_only_repository_issues(self):
         class ProjectAPI:
             def graphql(self, query, variables, project=False):
+                if "fields(first: 100)" in query:
+                    return {"node": {"fields": {"nodes": [
+                        {"id": "status-field", "name": "Status", "options": [
+                            {"name": "Todo", "id": "status-todo"},
+                            {"name": "Done", "id": "status-done"}]},
+                        {"id": "decision-field", "name": "Decision", "options": [
+                            {"name": "Todo", "id": "decision-todo"},
+                            {"name": "In review", "id": "decision-review"},
+                            {"name": "Done", "id": "decision-done"}]},
+                    ]}}}
                 self_project = "M0G3K0/image-to-3d-app"
                 if variables.get("after") is None:
                     nodes = [{
@@ -263,7 +274,7 @@ class TransitionTests(unittest.TestCase):
                                     "repository": {"nameWithOwner": self_project}},
                         "fieldValues": {"nodes": [
                             {"name": "Todo", "field": {"name": "Status"}},
-                            {"name": "Done", "field": {"name": "disicion"}},
+                            {"name": "Done", "field": {"id": "decision-field", "name": "Decision"}},
                         ]},
                     }, {
                         "id": "pull-item",
@@ -287,14 +298,14 @@ class TransitionTests(unittest.TestCase):
         items = lifecycle.project_issue_items()
 
         self.assertEqual([item["id"] for item in items], ["issue-item"])
-        self.assertEqual(items[0]["values"], {"Status": "Todo", "disicion": "Done"})
-        self.assertEqual(lifecycle.read_field(1, "disicion"), "Done")
+        self.assertEqual(items[0]["values"], {"Status": "Todo", "Decision": "Done"})
+        self.assertEqual(lifecycle.read_field(1, "Decision"), "Done")
 
     def test_child_close_rechecks_parent_completion(self):
         lifecycle = FakeLifecycle(
             {1: "open", 2: "closed"},
-            {1: {"Status": "Todo", "disicion": "Done"},
-             2: {"Status": "Todo", "disicion": "Todo"}},
+            {1: {"Status": "Todo", "Decision": "Done"},
+             2: {"Status": "Todo", "Decision": "Todo"}},
         )
         lifecycle.children[1] = [2]
         lifecycle.parents[2] = {1}
@@ -312,7 +323,7 @@ class TransitionTests(unittest.TestCase):
             def rest(self, method, path, body=None):
                 return {"body": "Fixes #1"}
 
-        lifecycle = FakeLifecycle({1: "open"}, {1: {"Status": "In Progress", "disicion": "Done"}})
+        lifecycle = FakeLifecycle({1: "open"}, {1: {"Status": "In Progress", "Decision": "Done"}})
         lifecycle.api = FakeAPI()
         lifecycle.handle_merged_pr(44)
         self.assertEqual(lifecycle.fields[1]["Status"], "Done")
@@ -320,7 +331,8 @@ class TransitionTests(unittest.TestCase):
     def test_project_field_write_is_idempotent_and_only_mutates_when_needed(self):
         class ProjectAPI:
             def __init__(self, current):
-                self.current = current
+                self.current_status = current
+                self.current_decision = "In review"
                 self.mutations = []
 
             def graphql(self, query, variables, project=False):
@@ -328,21 +340,32 @@ class TransitionTests(unittest.TestCase):
                     return {"node": {"fields": {"nodes": [
                         {"id": "status-field", "name": "Status", "options": [
                             {"name": "Todo", "id": "todo-option"}, {"name": "Done", "id": "done-option"}]},
-                        {"id": "decision-field", "name": "disicion", "options": [
+                        {"id": "decision-field", "name": "Decision", "options": [
                             {"name": "Todo", "id": "decision-todo"},
                             {"name": "In review", "id": "review-option"},
                             {"name": "Done", "id": "decision-done"}]},
                     ]}}}
                 if "items(first: 100" in query:
                     return {"node": {"items": {"nodes": [{"id": "item-1", "content": {
-                        "id": "issue-node", "repository": {"nameWithOwner": "M0G3K0/image-to-3d-app"}}}],
+                        "__typename": "Issue", "id": "issue-node", "number": 1,
+                        "repository": {"nameWithOwner": "M0G3K0/image-to-3d-app"}},
+                        "fieldValues": {"nodes": [
+                            {"name": self.current_status, "optionId": "current-status-option",
+                             "field": {"id": "status-field", "name": "Status"}},
+                            {"name": self.current_decision, "optionId": "current-decision-option",
+                             "field": {"id": "decision-field", "name": "Decision"}},
+                        ]}}],
                         "pageInfo": {"hasNextPage": False}}}}
                 if "fieldValues(first: 100)" in query:
                     return {"node": {"id": "item-1", "project": {"id": "project-node"},
                         "content": {"id": "issue-node", "number": 1,
                                     "repository": {"nameWithOwner": "M0G3K0/image-to-3d-app"}},
-                        "fieldValues": {"nodes": [{"name": self.current, "optionId": "current-option",
-                            "field": {"id": "status-field", "name": "Status"}}]}}}
+                        "fieldValues": {"nodes": [
+                            {"name": self.current_status, "optionId": "current-status-option",
+                             "field": {"id": "status-field", "name": "Status"}},
+                            {"name": self.current_decision, "optionId": "current-decision-option",
+                             "field": {"id": "decision-field", "name": "Decision"}},
+                        ]}}}
                 if "updateProjectV2ItemFieldValue" in query:
                     self.mutations.append(variables)
                     return {"updateProjectV2ItemFieldValue": {"projectV2Item": {"id": "item-1"}}}
@@ -351,12 +374,130 @@ class TransitionTests(unittest.TestCase):
         api = ProjectAPI("Todo")
         lifecycle = BoardLifecycle(api, "M0G3K0/image-to-3d-app", "project-node", "M0G3K0")
         issue = {"number": 1, "node_id": "issue-node"}
+        lifecycle.project_issue_items()
+        self.assertEqual(lifecycle.read_field(1, "Decision"), "In review")
         self.assertFalse(lifecycle.set_field(issue, "Status", "Todo"))
         self.assertEqual(api.mutations, [])
-        api.current = "In Progress"
+        api.current_status = "In Progress"
         self.assertTrue(lifecycle.set_field(issue, "Status", "Todo"))
         self.assertEqual(len(api.mutations), 1)
         self.assertEqual(api.mutations[0]["optionId"], "todo-option")
+        self.assertTrue(lifecycle.set_field(issue, "Decision", "Todo"))
+        self.assertEqual(api.mutations[1]["fieldId"], "decision-field")
+        self.assertEqual(api.mutations[1]["optionId"], "decision-todo")
+
+    def test_close_guard_resolves_project_decision_field_by_schema(self):
+        class ProjectAPI:
+            def __init__(self):
+                self.issue_state = "closed"
+                self.values = {"Status": "Done", "Decision": "In review"}
+                self.mutations = []
+                self.comments = []
+
+            def graphql(self, query, variables, project=False):
+                if "fields(first: 100)" in query:
+                    return {"node": {"fields": {"nodes": [
+                        {"id": "status-field", "name": "Status", "options": [
+                            {"name": "Todo", "id": "status-todo"},
+                            {"name": "Done", "id": "status-done"}]},
+                        {"id": "decision-field", "name": "Decision", "options": [
+                            {"name": "Todo", "id": "decision-todo"},
+                            {"name": "In review", "id": "decision-review"},
+                            {"name": "Done", "id": "decision-done"}]},
+                    ]}}}
+                item = {
+                    "id": "item-1", "project": {"id": "project-node"},
+                    "content": {"__typename": "Issue", "id": "issue-node", "number": 1,
+                                "repository": {"nameWithOwner": "M0G3K0/image-to-3d-app"}},
+                    "fieldValues": {"nodes": [
+                        {"name": self.values["Status"], "optionId": "status-current",
+                         "field": {"id": "status-field", "name": "Status"}},
+                        {"name": self.values["Decision"], "optionId": "decision-current",
+                         "field": {"id": "decision-field", "name": "Decision"}},
+                    ]},
+                }
+                if "items(first: 100" in query:
+                    return {"node": {"items": {"nodes": [item],
+                        "pageInfo": {"hasNextPage": False, "endCursor": None}}}}
+                if "fieldValues(first: 100)" in query:
+                    return {"node": item}
+                if "updateProjectV2ItemFieldValue" in query:
+                    self.mutations.append(variables)
+                    field_name = {"status-field": "Status", "decision-field": "Decision"}[variables["fieldId"]]
+                    option_name = {"status-todo": "Todo", "status-done": "Done",
+                                   "decision-todo": "Todo", "decision-review": "In review",
+                                   "decision-done": "Done"}[variables["optionId"]]
+                    self.values[field_name] = option_name
+                    return {"updateProjectV2ItemFieldValue": {"projectV2Item": {"id": "item-1"}}}
+                raise AssertionError("Unexpected GraphQL query")
+
+            def rest(self, method, path, body=None):
+                if path.endswith("/issues/1") and method == "GET":
+                    return {"number": 1, "node_id": "issue-node", "state": self.issue_state}
+                if path.endswith("/issues/1") and method == "PATCH":
+                    self.issue_state = body["state"]
+                    return {}
+                if "/issues/1/timeline?" in path:
+                    return []
+                if "/issues/1/comments?" in path:
+                    return self.comments
+                if "/issues/1/comments" in path and method == "POST":
+                    self.comments.append({"body": body["body"]})
+                    return {}
+                raise AssertionError(f"Unexpected REST request: {method} {path}")
+
+        api = ProjectAPI()
+        lifecycle = BoardLifecycle(api, "M0G3K0/image-to-3d-app", "project-node", "M0G3K0")
+
+        lifecycle.handle_closed(1)
+
+        self.assertEqual(api.issue_state, "open")
+        self.assertEqual(api.values, {"Status": "Todo", "Decision": "Todo"})
+        self.assertEqual([mutation["fieldId"] for mutation in api.mutations],
+                         ["decision-field", "status-field"])
+        self.assertEqual(len(api.comments), 1)
+
+    def test_project_fields_rejects_ambiguous_decision_field(self):
+        class ProjectAPI:
+            def graphql(self, query, variables, project=False):
+                return {"node": {"fields": {"nodes": [
+                    {"id": "status-field", "name": "Status", "options": [
+                        {"name": "Todo", "id": "status-todo"},
+                        {"name": "Done", "id": "status-done"}]},
+                    {"id": "review-field-a", "name": "Review A", "options": [
+                        {"name": "Todo", "id": "a-todo"},
+                        {"name": "In review", "id": "a-review"},
+                        {"name": "Done", "id": "a-done"}]},
+                    {"id": "review-field-b", "name": "Review B", "options": [
+                        {"name": "Todo", "id": "b-todo"},
+                        {"name": "In review", "id": "b-review"},
+                        {"name": "Done", "id": "b-done"}]},
+                ]}}}
+
+        lifecycle = BoardLifecycle(ProjectAPI(), "M0G3K0/image-to-3d-app", "project-node", "M0G3K0")
+        with self.assertRaisesRegex(GitHubAPIError, "判断状態フィールドを一意に特定できない"):
+            lifecycle.project_fields()
+
+    def test_project_fields_excludes_status_by_id_from_decision_candidates(self):
+        class ProjectAPI:
+            def graphql(self, query, variables, project=False):
+                return {"node": {"fields": {"nodes": [
+                    {"id": "status-field", "name": "Status", "options": [
+                        {"name": "Todo", "id": "status-todo"},
+                        {"name": "In review", "id": "status-review"},
+                        {"name": "Done", "id": "status-done"}]},
+                    {"id": "decision-field", "name": "disicion", "options": [
+                        {"name": "Todo", "id": "decision-todo"},
+                        {"name": "In review", "id": "decision-review"},
+                        {"name": "Done", "id": "decision-done"}]},
+                ]}}}
+
+        lifecycle = BoardLifecycle(ProjectAPI(), "M0G3K0/image-to-3d-app", "project-node", "M0G3K0")
+
+        definitions = lifecycle.project_fields()
+
+        self.assertEqual(definitions["Status"].id, "status-field")
+        self.assertEqual(definitions["Decision"].id, "decision-field")
 
 
 if __name__ == "__main__":
