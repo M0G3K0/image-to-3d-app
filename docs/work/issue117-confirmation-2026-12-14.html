@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>節目以外の契機で新規追加分の棚卸しを回す仕組みを検討する（#117）</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+</style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title"><span class="formal-title">節目以外の契機で新規追加分の棚卸しを回す仕組みを検討する</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/117">#117</a>）</h1>
+  </header>
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>節目（スプリント切り替え）の棚卸しだけでは、新しく加わったIssueやルール・仕組みが次の節目まで未点検のまま積み上がることを、POが<a href="https://github.com/M0G3K0/image-to-3d-app/issues/88">Issue #88</a>の方針検討で指摘した。追加のペースに対して棚卸しの間隔が空き、未点検分を早く見つけにくい状態だった。</p>
+    </section>
+    <section id="purpose">
+      <h2>目的</h2>
+      <p>新規追加分をイベントで検知して棚卸し追跡Issueを作り、節目の間にも未点検分を拾える仕組みにする。</p>
+    </section>
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">候補3案（フェーズ切り替え、件数しきい値、定期監視）を比較。priorityの廃止、毎時定期検知の削除、GitHub schedule未発火を踏まえ、issues: openedで判定し、フェーズ切り替え時は手順で補う方針を確定。<a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">新規Issueの件数と経過日数に応じて追跡Issueを起票し、重複防止、Project登録、Status・判断状態の初期化を行う処理と運用手順を追加。<a href="#evidence-2">[証跡2]</a></li>
+      </ul>
+    </section>
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="other">候補比較、採用条件、4点宣言と点検範囲が一次資料に記録されていることを確認。<a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">自動テスト93件が成功し、CI全ジョブ通過とmainへのマージを確認。<a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="other">実ボードでテストIssueの起票から追跡Issueの自動起票まで確認。補完条件で8件を数え、Project登録と初期値も仕様どおりだった。<a href="#evidence-3">[証跡3]</a></li>
+      </ul>
+    </section>
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/266">PR #266</a>はマージ済み。対象外: 棚卸しの実施は<a href="https://github.com/M0G3K0/image-to-3d-app/issues/269">Issue #269</a>で行う。確認HTMLのIssue本文添付方法の明文化と実例確認は<a href="https://github.com/M0G3K0/image-to-3d-app/issues/267">Issue #267</a>が扱う。未実施: 基準点以降の対象全件の点検、HTML添付手順の正本化と実例確認。</p>
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="other">採用した契機と4点宣言が記録されているか</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>Issueの現在事項と確定コメントを照合し、候補、前提の変化、発火条件、4点宣言、発火件数と点検範囲の区別を確かめた。</dd>
+          <dt>結果</dt>
+          <dd>新規Issue10件を主条件、7日以上かつ1件以上を補完条件に採用。直近7日間は4件で、10件到達の見込みは約17.5日。フェーズ切り替え時は手順で補う。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/117#issuecomment-7674003569">確定コメント</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="tests-ci">自動テストとCIが通過し、処理がmainに入ったか</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>PRの変更内容、テスト結果、レビュー指摘への対応とマージ状態を確認した。</dd>
+          <dt>結果</dt>
+          <dd>自動テスト93件とCI全ジョブが成功。再試行時の未初期化を防ぐ修正とテストを追加し、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/266">PR #266</a>をマージ済み。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/266">PR #266</a> ・ <a href="https://github.com/M0G3K0/image-to-3d-app/commit/c80f0babdd454beec9576a6efd414c9ca59ee44c">マージコミット</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-3" data-proof-kind="other">Issue起票時に実ボードで追跡Issueが作られるか</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/266">PR #266</a>のマージ後に<a href="https://github.com/M0G3K0/image-to-3d-app/issues/268">Issue #268</a>を起票し、Projectとフィールドを確認した。</dd>
+          <dt>結果</dt>
+          <dd>補完条件が成立し8件を数えて<a href="https://github.com/M0G3K0/image-to-3d-app/issues/269">Issue #269</a>を自動起票。inventory-checkラベル、Project登録、Statusと判断状態はTodo、スプリントとSPは未設定。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/117#issuecomment-7674689248">実ボード確認記録</a></dd>
+        </dl>
+      </article>
+    </section>
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul>
+          <li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/266">PR #266</a>はマージ済み。</li>
+        </ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: 棚卸し作業は<a href="https://github.com/M0G3K0/image-to-3d-app/issues/269">Issue #269</a>で実施する。確認HTMLをIssue本文へ添付する手順の正本化と実例確認は<a href="https://github.com/M0G3K0/image-to-3d-app/issues/267">Issue #267</a>で扱う。</p>
+      <section id="trigger-declaration">
+        <h3>採用した契機と4点宣言</h3>
+        <ul>
+          <li>きっかけ: 次の issues: opened で判定する。基準点以後の新規Issueが10件以上、または基準点から7日以上かつ1件以上で追跡Issueを起票する。判定を起こしたIssue自身も数え、7日到達時の即時実行は約束しない。</li>
+          <li>実行主体: GitHub Actionsが検知して追跡Issueを作成する。実際の棚卸しはシグマが行い、完了確認HTMLでPOへ提示する。</li>
+          <li>失敗時の見え方: 未実施の棚卸しは開いた追跡IssueがProjectに残ることで分かる。開いている追跡Issueがあれば二重起票しない。</li>
+          <li>検出方法: 初回基準点は2026-12-06 09:18:19 UTC。以後はinventory-check付き追跡Issueのうちcompletedで閉じた最新時刻を使い、基準点より後の新規Issueを数える。追跡Issue自身は除外する。</li>
+          <li>対象範囲: 発火判定では新規Issueだけを数える。棚卸しでは基準点以後の新規Issue、既存Issueに紐づくルール・仕組み変更PR、文書変更を確認する。フェーズ切り替え時も件数に関わらず棚卸しを行う。</li>
+        </ul>
+      </section>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <ul>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/117">Issue #117の完了条件1</a>: 採用する契機と4点宣言を記録する。扱いと理由: 実施済み。確定コメントに契機、実行主体、失敗時の見え方、検出方法、対象範囲を記録した。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/117">Issue #117の完了条件2</a>: 採用した契機を実際に動く形に置く。扱いと理由: 実施済み。<a href="https://github.com/M0G3K0/image-to-3d-app/pull/266">PR #266</a>をマージし、Issue起票をきっかけとした実ボードの自動起票を確認した。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/117">Issue #117の前提変化</a>: priority廃止、毎時の定期検知削除、GitHub schedule未発火。扱いと理由: 起票イベントで判定する設計とし、定期実行への依存を避けた。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/117">Issue #117の点検範囲</a>: 発火件数は新規Issue、実際の棚卸し対象は基準点以後の新規Issue・関連PR・文書変更。扱いと理由: 判定対象と点検対象を分けて記録し、フェーズ切り替え時は件数に関わらず手順で棚卸しする。</li>
+        </ul>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>依頼者: シグマ。受注者: Codex。</dd>
+        <dt>HTML作成者</dt><dd>Codex。</dd>
+        <dt>役割</dt><dd>POは要件・DoDの決定とDone判断、シグマは実ボード確認、Codexは実装・テスト・HTML作成。</dd>
+        <dt>正本の版</dt><dd>c80f0babdd454beec9576a6efd414c9ca59ee44c (<a href="https://github.com/M0G3K0/image-to-3d-app/commit/c80f0babdd454beec9576a6efd414c9ca59ee44c">squash commit</a>)</dd>
+        <dt>一次資料</dt>
+        <dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/117">Issue #117</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/88">Issue #88</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/52">Issue #52</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/175">Issue #175</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/170">Issue #170</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/267">Issue #267</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/268">Issue #268</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/269">Issue #269</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/117#issuecomment-7674003569">確定コメント</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/117#issuecomment-7674689248">実ボード記録</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/266">PR #266</a></dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="present">
+        <li class="feedback-finding" data-po-decision="pending">自動レビューP2は、追跡Issue作成後にProject追加やフィールド初期化が失敗すると未初期化が残る懸念。修正と再試行テストは追加済み。POの採否記録は確認できない。<a href="https://github.com/M0G3K0/image-to-3d-app/pull/266">PR #266</a></li>
+      </ul>
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li><time datetime="2026-12-02T09:47:51Z">2026-12-02</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/issues/117">Issue #117</a>を起票。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/88">Issue #88</a>の指摘を受け、節目の間にも追加分を点検する契機を検討する。</li>
+        <li><time datetime="2026-12-06T09:18:19Z">2026-12-06 09:18:19 UTC</time> — 初回棚卸しの基準点を<a href="https://github.com/M0G3K0/image-to-3d-app/issues/52">Issue #52</a>の記録時刻に設定。priorityは同日に廃止された。</li>
+        <li><time datetime="2026-12-13T14:22:47Z">2026-12-13 14:22 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/issues/117#issuecomment-7674003569">確定コメント</a>で起票イベント判定、10件と7日補完条件、4点宣言、フェーズ切り替え時の手順を確定。定期実行未発火と毎時監視の廃止を受け、scheduleには依存しない。</li>
+        <li><time datetime="2026-12-13T15:04:53Z">2026-12-13 15:04 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/266">PR #266</a>をマージ。自動テスト93件とCI全ジョブ成功。</li>
+        <li><time datetime="2026-12-13T15:05:28Z">2026-12-13 15:05 UTC</time> — テストとして<a href="https://github.com/M0G3K0/image-to-3d-app/issues/268">Issue #268</a>を起票し、補完条件が成立。追跡用の<a href="https://github.com/M0G3K0/image-to-3d-app/issues/269">Issue #269</a>が自動起票された。基準点以後の新規Issueは8件だった。</li>
+        <li><time datetime="2026-12-13T15:14:50Z">2026-12-13</time> — 対象Issueは開いたまま確認HTMLをPOへ渡す段階。POからの差し戻し回数は、Issue記録上は0回。棚卸し本体は<a href="https://github.com/M0G3K0/image-to-3d-app/issues/269">Issue #269</a>、確認HTMLの添付方法は<a href="https://github.com/M0G3K0/image-to-3d-app/issues/267">Issue #267</a>で継続する。</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
