@@ -86,7 +86,7 @@ Projectのビューは次の役割で試行する。役割の重なりや探し�
 ProjectのREADMEに「現在のスプリント」欄を置く。目的・期間・状態・開始記録の場所・判断項目が集まるビューを示し、シグマが切り替え時に更新する。目的への到達とビューの使いやすさは、ITM-001からITM-002への切り替え時に評価する。Doneかつ代理決断の確認待ちの追跡は、実例が出た時点で確かめる。
 
 - 記録の投稿とAIによる起票、Projectの操作は通常シグマがAPIで行う。Issue選定スキルでCodexが受注者に割り当てられた回は、Codexが同スキルの共通手順と操作手順に従い、選定に必要な記録・Project更新まで行って依頼者へ報告する。依頼者は結果を確認し、同じ操作を重ねない。実装とPRの作成はCodexが担う。結果が不明な場合は再試行前に履歴や既存Issueを確認する。
-- 新規IssueはAuto-addの `is:issue` でProjectに入る。`.github/workflows/board-lifecycle.yml` が登録を確認し、漏れていれば追加する。Issue開閉とPRマージはイベントで同期する。個人所有Projectでは項目変更イベントを使えないため、3条件の照合を15分ごとのschedule実行で補う。`link_check` はボードの開閉状態を修復・判定しない。
+- 新規IssueはAuto-addの `is:issue` でProjectに入る。`.github/workflows/board-lifecycle.yml` が登録を確認し、漏れていれば追加する。Issue開閉とPRマージはイベントで同期する。個人所有Projectでは項目変更イベントを使えないため、3条件の照合を15分ごとのschedule実行で補う。手動の `workflow_dispatch` も同じ全件照合を行うが、本番Projectに対する実行にはPOの明示許可が必要である。`link_check` はボードの開閉状態を修復・判定しない。
 - Statusは未着手をTodo、着手済みをIn Progress、完了条件を満たしたものをDoneとする。Issueの新規起票時はStatusをTodoにする。選定だけではStatusを変更せず、作業に実際に着手するときIn Progressへ変更する。クローズ時は妥当性を確認してStatusをDoneにし、再オープン時はStatusとdisicionをTodoへ戻す。再オープン時のSprintは維持し、着手順とSPによる既存の割り当てを変えない。全IssueへのIn Progressの一律上限は設けない。実装チケットは原則1件ずつ進める。
 - 「assign」は次に動く人を表し、選択肢はひかこ／シグマ／Codexとする。In ProgressのIssueには必ず設定する。`link_check` は設定漏れを報告する。
 - 外部対応待ちは「外部待ち」ラベルを付け、理由をIssueに残す。着手済みで結論待ちのIssueはIn Progressのままとし、Todoに戻さない。待機が増えて混同が起きたらBlockedの追加を再検討する。
