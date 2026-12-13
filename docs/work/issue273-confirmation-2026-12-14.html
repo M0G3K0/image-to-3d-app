@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ワークフローにコンサル担当の役割を置く（#273）</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+</style>
+</head>
+<body data-report-kind="completion" data-action-needed="true" data-visual-change="false">
+<header>
+  <h1 id="report-title"><span class="formal-title">ワークフローにコンサル担当の役割を置く</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/273">#273</a>）</h1>
+</header>
+<main>
+  <section id="background">
+    <h2>背景</h2>
+    <p>POは、三者で進める運用を担当AIの名前に依存しない役割として、ワークフローとスキルに明記するよう求めた。着手を決めた進行管理担当が自ら作業を始め、他の担当へ客観的な相談を送る手順も求めた。</p>
+  </section>
+  <section id="purpose">
+    <h2>目的</h2>
+    <p>コンサル担当を含む四つの役割と着手・相談の手順を正本に置き、担当者を別に記録することで、担当AIが変わっても同じ運用を続けられる形にする。</p>
+  </section>
+  <section id="work-done">
+    <h2>やったこと</h2>
+    <ul id="work-items">
+      <li class="work-item">四役割を同じ六項目で定義し、現在の担当表を一か所に置いた。 <a href="#evidence-1">[証跡1]</a></li>
+      <li class="work-item">着手・客観的な相談・意見の統合・PO判断待ちの手順と、相談を省ける条件を記した。 <a href="#evidence-2">[証跡2]</a></li>
+      <li class="work-item">関連スキルと仕様文書の担当名を役割名にそろえ、担当表への参照を加えた。 <a href="#evidence-3">[証跡3]</a></li>
+    </ul>
+  </section>
+  <section id="completion-evidence">
+    <h2>完了の根拠</h2>
+    <ul>
+      <li class="completion-item" data-proof-kind="other">条件1・達成:四役割の定義と担当表を正本に置き、関連スキルは役割名と担当表への参照を使う。 <a href="#evidence-1">[証跡1]</a></li>
+      <li class="completion-item" data-proof-kind="cause-analysis">条件2・部分達成:着手から相談・合意まで記載。ただしIssue本文の広い指示と、後続コメント・正本の相談省略条件に適用範囲の違いが残る。 <a href="#evidence-2">[証跡2]</a></li>
+      <li class="completion-item" data-proof-kind="regeneration-structure">条件3・達成:実装担当とPOも役割で定義し、現在の担当名は担当表だけに置いた。 <a href="#evidence-3">[証跡3]</a></li>
+      <li class="completion-item" data-proof-kind="tests-ci">文書検査・CI:文書lintと関連自動テスト90件が成功し、PRの必須チェックも成功。自動レビューの指摘なし。 <a href="#evidence-4">[証跡4]</a></li>
+    </ul>
+    <p id="actions">POに確認: Issue本文は着手後の客観的相談を広く求めている一方、確定コメントと正本は「設計選択肢・記録の不一致・判断の迷いがある場合」に相談し、一意に決まる作業は省いてよいとしている。この例外を本文の指示を具体化したものと扱うか、相談を全作業で必須とするかを判断する。あわせて本IssueをDoneにするか判断する。</p>
+  </section>
+  <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/278">PR #278</a>はマージ済み。対象外: 四役割の責務・権限そのものを変更すること。未実施: 相談省略条件とIssue本文の広い指示の適用範囲に関するPO判断、本IssueのDone判断。</p>
+  <section id="evidence-details">
+    <h2>証跡</h2>
+    <article class="evidence-card">
+      <h3 id="evidence-1" data-proof-kind="other">四役割の定義と担当表</h3>
+      <dl>
+        <dt>やり方</dt><dd>Issueの要件と設計コメントを、マージ後の運用正本・関連スキル・PR差分と照合。</dd>
+        <dt>結果</dt><dd>四役割を責務・権限の境界・前提制約・呼ばれる時期・入力・出力で定義。現在の担当は進行管理=シグマ、コンサル=Gemini、実装=Codex、PO=ひかこ。</dd>
+        <dt>記録</dt><dd><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/273">Issue #273</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/273#issuecomment-7678981992">設計確定コメント</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/278">PR #278</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/blob/f946fa1b9d484d702191eb6713a449eb9d5857f5/docs/project-workflow.md">担当表と着手手順</a></dd>
+      </dl>
+    </article>
+    <article class="evidence-card">
+      <h3 id="evidence-2" data-proof-kind="cause-analysis">相談を省く条件と着手指示の照合</h3>
+      <dl>
+        <dt>やり方</dt><dd>Issue本文の指示、確定コメント、マージ後の着手手順を並べて確認。</dd>
+        <dt>結果</dt><dd>本文は着手後の相談を広く求める。コメントと正本は相談が要る場面を三条件に絞り、一意の作業は省略可とする。本文が絶対条件なら範囲は一致しない。</dd>
+        <dt>記録</dt><dd><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/273">Issue #273</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/273#issuecomment-7678981992">設計確定コメント</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/blob/f946fa1b9d484d702191eb6713a449eb9d5857f5/docs/project-workflow.md">担当表と着手手順</a></dd>
+      </dl>
+    </article>
+    <article class="evidence-card">
+      <h3 id="evidence-3" data-proof-kind="regeneration-structure">関連スキル・文書の役割名への統一</h3>
+      <dl>
+        <dt>やり方</dt><dd>PR差分で担当名の表記変更と担当表への参照を確認。</dd>
+        <dt>結果</dt><dd>スキルと仕様文書は個人名ではなく役割名を使い、担当別手順も役割名に改名。既存の責務・権限は変更しないとPRに記録。</dd>
+        <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/278">PR #278</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/blob/f946fa1b9d484d702191eb6713a449eb9d5857f5/docs/project-workflow.md">担当表と着手手順</a></dd>
+      </dl>
+    </article>
+    <article class="evidence-card">
+      <h3 id="evidence-4" data-proof-kind="tests-ci">文書lint・自動テスト・CI・レビュー</h3>
+      <dl>
+        <dt>やり方</dt><dd>PRの確認記録、PR時CI、マージ後のmainコミットCI、自動レビュー結果を確認。</dd>
+        <dt>結果</dt><dd>PR記載の文書lintと自動テスト90件が成功。PR時CIとマージ後CIの必須チェックは成功し、自動レビューは指摘なし。</dd>
+        <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/278">PR #278</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49156392167">PR時CI</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49156689248">マージ後CI</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/278#issuecomment-7679297009">自動レビュー記録</a></dd>
+      </dl>
+    </article>
+  </section>
+  <section id="supplemental-info">
+    <h2>補足情報</h2>
+    <p id="po-done-decision"><strong>PO判断:</strong> 本IssueをDoneにするか。相談省略条件が本文の指示を具体化する例外として意図されたか。</p>
+    <div id="pull-request-status">
+      <h3>関係するPR</h3>
+      <ul><li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/278">PR #278</a>はマージ済み（squash、<a href="https://github.com/M0G3K0/image-to-3d-app/commit/f946fa1b9d484d702191eb6713a449eb9d5857f5">f946fa1</a>）。</li></ul>
+    </div>
+    <p id="out-of-scope">今回の対象外: 四役割の現行の責務・権限範囲の変更。</p>
+    <section id="requirement-coverage">
+      <h3>対象Issueの要件と扱い</h3>
+      <ul>
+        <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/273">Issue #273</a>の条件1: 正本と関連スキルにコンサル担当を含む役割定義を置く。扱いと理由: 達成。正本で四役割を同じ六項目で定義し、関連スキルは役割名と担当表への参照を使う。</li>
+        <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/273">Issue #273</a>の条件2: 着手から客観的相談、三者の意見統合までを手順化する。扱いと理由: 部分達成。PRの手順は実装済みだが、本文の広い相談指示と、コメント・正本の省略条件に適用範囲の違いがある。例外として承認されたかはPO判断待ち。</li>
+        <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/273">Issue #273</a>の条件3: 実装担当とPOの役割も役割名で記し、担当名とは分ける。扱いと理由: 達成。現在の担当名は担当表に集約し、関連文書は役割名と担当表参照を使う。</li>
+      </ul>
+    </section>
+    <dl>
+      <dt>依頼者と受注者</dt><dd>依頼者は進行管理担当、受注者は実装担当。</dd>
+      <dt>HTML作成者</dt><dd>実装担当。</dd>
+      <dt>役割</dt><dd>進行管理担当が着手・進行、コンサル担当が独立した論点整理、実装担当が文書化と検証、POが方針・Doneを判断。</dd>
+      <dt>正本の版</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/278">PR #278</a>のマージコミット<a href="https://github.com/M0G3K0/image-to-3d-app/commit/f946fa1b9d484d702191eb6713a449eb9d5857f5">f946fa1</a>。</dd>
+      <dt>一次資料</dt><dd><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/273">Issue #273</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/273#issuecomment-7678981992">設計確定コメント</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/278">PR #278</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/blob/f946fa1b9d484d702191eb6713a449eb9d5857f5/docs/project-workflow.md">担当表と着手手順</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49156392167">PR時CI</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49156689248">マージ後CI</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/278#issuecomment-7679297009">自動レビュー記録</a></dd>
+    </dl>
+    <h3>初見チェックやレビューで出た指摘</h3>
+    <ul id="feedback-findings" data-findings="none">
+      <li>初見チェックは未実施。PRの自動レビューは指摘なし。<a href="https://github.com/M0G3K0/image-to-3d-app/pull/278#issuecomment-7679297009">自動レビュー記録</a></li>
+    </ul>
+    <h3>実際に起きたこと</h3>
+    <ol>
+      <li><time datetime="2026-12-13T16:53:08Z">2026-12-14 01:53 JST</time> — <a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/273">Issue #273</a>を起票。本文に、役割を名前に固定しないことと、着手後に客観的な相談を行う方針を記録。</li>
+      <li><time datetime="2026-12-13T19:36:02Z">2026-12-14 04:36 JST</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/issues/273#issuecomment-7678981992">設計確定コメント</a>に、相談が必要な場面、相談時に分けて渡す情報、一意の作業で相談を省ける条件、意見不一致時のPO判断を記録。</li>
+      <li><time datetime="2026-12-13T19:59:42Z">2026-12-14 04:59 JST</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/278">PR #278</a>をsquashマージ（<a href="https://github.com/M0G3K0/image-to-3d-app/commit/f946fa1b9d484d702191eb6713a449eb9d5857f5">f946fa1</a>）。PRレビューは指摘なし。PR時CIとmainでの必須チェック成功を確認。</li>
+      <li><time datetime="2026-12-13">2026-12-14 JST</time> — IssueはOpenのまま。GitHubのIssue記録ではPOの差し戻しコメントは確認できず、Done判断と相談条件の解釈は未実施。</li>
+    </ol>
+  </section>
+</main>
+</body>
+</html>
