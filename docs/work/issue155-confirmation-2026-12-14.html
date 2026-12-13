@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>追加の判断を根拠とセットで残す仕組みを改善する（#50の3条件）</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+</style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title"><span class="formal-title">追加の判断を根拠とセットで残す仕組みを改善する（#<!-- -->50の3条件）</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/155">#155</a>）</h1>
+  </header>
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>人が判断の経緯を後から検証し、必要なときに再利用できるよう、追加の判断は根拠とともに残す必要がある。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/50#issuecomment-7343134064">Issue #50</a>で定めた「どの作業で使うかを説明できる」「考え直すコストが高いか、ずれが起きやすい」「更新の契機を定義できる」の3条件は基準として妥当と確認された一方、判断を漏れなく記録し必要なときに見つける手順と記録形式が不足していた。</p>
+    </section>
+    <section id="purpose">
+      <h2>目的</h2>
+      <p>追加の判断を根拠とセットで残すため、記録する判断の範囲、記録先と形式、記録する人と時点、完了時の照合方法を定め、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/118">Issue #118</a>の参照手順と役割を分ける。</p>
+    </section>
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">追加判断を記録する対象と、既存のコメント分類・4項目の形式を定めた。 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="work-item">判断者によるマージ前の記録、横断ルールの正本への昇格、完了時の照合手順を定めた。 <a href="#evidence-3">[証跡3]</a></li>
+        <li class="work-item">開発手順、確認HTMLの点検表、進行管理担当の手順へ接続し、読む側との役割を分けた。 <a href="#evidence-3">[証跡3]</a></li>
+      </ul>
+    </section>
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="cause-analysis">3条件の基準自体ではなく、判断の記録手順と検索・照合の不足を具体例で特定した。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="other">対象・形式・担当・時点を定め、正本と完了確認へ反映した。 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="other">完了時の照合方法と記録側・参照側の役割分担を明記した。 <a href="#evidence-3">[証跡3]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">文書lintと確認HTML検査テスト90件が成功し、必須CIは成功、自動レビュー指摘はなかった。 <a href="#evidence-4">[証跡4]</a></li>
+      </ul>
+    </section>
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/282">PR #282</a>はマージ済み。対象外: <a href="https://github.com/M0G3K0/image-to-3d-app/issues/118">Issue #118</a>の参照手順。未実施: POの確認とDone判断。</p>
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="cause-analysis">3条件の不足を具体例から切り分けたか</h3>
+        <dl>
+          <dt>やり方</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/155#issuecomment-7681114592">Issue #155</a>の確定コメントと、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/50">Issue #50</a>および<a href="https://github.com/M0G3K0/image-to-3d-app/issues/269">Issue #269</a>の記録で例を照合した。</dd>
+          <dt>結果</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/258">PR #258</a>の自動レビュー指摘への判断は<a href="https://github.com/M0G3K0/image-to-3d-app/issues/269">Issue #269</a>の棚卸しまで未記録だった。<a href="https://github.com/M0G3K0/image-to-3d-app/pull/261">PR #261</a>による<a href="https://github.com/M0G3K0/image-to-3d-app/issues/260">Issue #260</a>の早期クローズは状態遷移条件の問題と区別した。優先度再評価は記録済みだが形式が揺れていた。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/155#issuecomment-7681114592">Issue #155の確定コメント</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/269#issuecomment-7676335111">Issue #269の棚卸し</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/258#issuecomment-7676327371">PR #258の判断記録</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="other">判断を記録する対象と形式を定めたか</h3>
+        <dl>
+          <dt>やり方</dt><dd>確定コメントと、マージ済みの<a href="https://github.com/M0G3K0/image-to-3d-app/pull/282">PR #282</a>の差分を確認した。</dd>
+          <dt>結果</dt><dd>[要件・DoDの確定と変更]・[PO判断・差し戻し]・[検証結果]・[完了記録]を使い、決めたこと・根拠・見送った案と理由・反映先を記す。対象は確定事項の変更、他作業へ影響する選択、既存ルールの例外や解釈とした。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/282">PR #282の差分とマージ記録</a>（squash <code>f9a591c4f3acebe1ea24ae53f19d3217eb8ea9d1</code>）</dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-3" data-proof-kind="other">記録担当・照合・役割分担を各手順へつないだか</h3>
+        <dl>
+          <dt>やり方</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/282">PR #282</a>の正本と関連手順の差分を確認した。</dd>
+          <dt>結果</dt><dd>判断者はマージ前に記録し、複数Issueに効くルールだけ正本へ反映する。完了時に確定事項・判断コメント・PR差分を照合し、棚卸しは補助とする。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/155">Issue #155</a>は記録側、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/118">Issue #118</a>は参照側とした。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/282">PR #282の変更ファイル</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/118">Issue #118</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-4" data-proof-kind="tests-ci">文書検査とPRのCIが成功したか</h3>
+        <dl>
+          <dt>やり方</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/282">PR #282</a>の検証結果、必須チェック、自動レビュー状態を確認した。</dd>
+          <dt>結果</dt><dd>文書lintと確認HTML検査テスト90件が成功した。必須CIはすべて成功し、自動レビューは指摘なしで完了した。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/282/checks">PR #282のCI</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/282#issuecomment-7681257253">自動レビュー状態</a></dd>
+        </dl>
+      </article>
+    </section>
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul><li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/282">PR #282</a>はマージ済み。</li></ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: <a href="https://github.com/M0G3K0/image-to-3d-app/issues/118">Issue #118</a>が担う、残した判断記録を検討時に参照する手順。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <ul>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/155">Issue #155の完了条件1</a>: 3条件が機能していなかった具体的な場面と理由を記録する。扱いと理由: 満たした。<a href="https://github.com/M0G3K0/image-to-3d-app/pull/258">PR #258</a>の判断が<a href="https://github.com/M0G3K0/image-to-3d-app/issues/269">Issue #269</a>の棚卸しまで未記録だった例、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/261">PR #261</a>のクローズ問題との切り分け、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/155">Issue #155</a>の記録形式のばらつきを確定コメントに記録した。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/155">Issue #155の完了条件2</a>: 追加判断を根拠とセットで残す形を決める。扱いと理由: 満たした。対象Issueコメントの既存分類見出しと4項目、対象範囲、記録担当・時点、正本への昇格と完了時の照合を正本に反映した。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/155">Issue #155の完了条件3</a>: <a href="https://github.com/M0G3K0/image-to-3d-app/issues/118">Issue #118</a>との役割分担を決める。扱いと理由: 満たした。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/155">Issue #155</a>は記録する側、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/118">Issue #118</a>は記録を参照する側と定め、重複しない境界を記録した。</li>
+        </ul>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>依頼者: 進行管理担当（シグマ）。受注者: 実装担当（Codex）。</dd>
+        <dt>HTML作成者</dt><dd>実装担当（Codex）。</dd>
+        <dt>役割</dt><dd>進行管理担当（シグマ）が一次資料を整理し、コンサル担当（Gemini）と実装担当（Codex）が設計を検討。PO（ひかこ）がDoneを判断する。</dd>
+        <dt>正本の版</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/282">PR #282</a>のsquashコミット <code>f9a591c4f3acebe1ea24ae53f19d3217eb8ea9d1</code>。</dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/155">Issue #155</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/155#issuecomment-7681114592">設計確定コメント</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/50#issuecomment-7343134064">Issue #50のPO確認</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/269#issuecomment-7676335111">Issue #269の棚卸し</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/282">PR #282</a></dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none"><li>指摘なし。本HTMLへの初見チェック・POレビューは未実施。</li></ul>
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li><time datetime="2026-12-02T10:53:45Z">2026-12-02</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/issues/50#issuecomment-7343134064">Issue #50</a>で、3条件は妥当だが追加判断の記録方法を改善する必要があると確認された。</li>
+        <li><time datetime="2026-12-02T10:53:58Z">2026-12-02</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/issues/155">Issue #155</a>が起票され、記録の仕組みと<a href="https://github.com/M0G3K0/image-to-3d-app/issues/118">Issue #118</a>との分担を検討対象にした。</li>
+        <li><time datetime="2026-12-13T21:54:34Z">2026-12-13</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/issues/155#issuecomment-7681114592">Issue #155の確定コメント</a>で、記録先・形式・対象・担当・照合方法を決めた。</li>
+        <li><time datetime="2026-12-13T22:08:30Z">2026-12-13</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/282">PR #282</a>をマージ。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/155">Issue #155</a>は開いたままで、PO確認とDone判断は未実施。HTMLへのPO差し戻しは0回（初回提示前）。</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
