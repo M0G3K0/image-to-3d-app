@@ -32,6 +32,7 @@ PARENT_CASCADE_MARKER = re.compile(
     r"<!-- board-lifecycle:parent-cascade:v1 parent=(\d+) "
     r"parent_closed_at=(\S+) child_closed_at=(\S+) -->"
 )
+GITHUB_ACTIONS_BOT_LOGIN = "github-actions[bot]"
 TASK_LINE = re.compile(r"^\s*[-*+]\s+\[[ xX]\]\s+(.+)$")
 ISSUE_URL_REFERENCE = re.compile(r"https?://github\.com/([^/\s]+)/([^/\s]+)/issues/(\d+)")
 ISSUE_SHORT_REFERENCE = re.compile(r"(?<![A-Za-z0-9/])#(\d+)\b")
@@ -648,7 +649,11 @@ class BoardLifecycle:
     def post_parent_cascade_marker(self, child_number: int, parent_number: int,
                                    parent_closed_at: str, child_closed_at: str) -> None:
         marker = self.parent_cascade_marker(parent_number, parent_closed_at, child_closed_at)
-        if any(marker in comment.get("body", "") for comment in self.get_all_comments(child_number)):
+        if any(
+            comment.get("user", {}).get("login") == GITHUB_ACTIONS_BOT_LOGIN
+            and marker in comment.get("body", "")
+            for comment in self.get_all_comments(child_number)
+        ):
             return
         self.api.rest("POST", self.path(f"issues/{child_number}/comments"), {
             "body": f"{marker}\n親Issue #{parent_number} の正当なクローズに伴い、自動で閉じた記録。"
@@ -668,7 +673,8 @@ class BoardLifecycle:
         markers = [
             match
             for comment in self.get_all_comments(child_number)
-            if (match := PARENT_CASCADE_MARKER.search(comment.get("body", "")))
+            if comment.get("user", {}).get("login") == GITHUB_ACTIONS_BOT_LOGIN
+            and (match := PARENT_CASCADE_MARKER.search(comment.get("body", "")))
         ]
         if not markers:
             return False
@@ -780,6 +786,9 @@ class BoardLifecycle:
             raise GitHubAPIError(f"親Issue #{number} のclosed_atがない")
         for child_number in reversed(descendants):
             child = self.get_issue(child_number)
+            if self.is_pre_cutover_closed_issue(child):
+                print(f"Child Issue #{child_number} predates the new close rule; left unchanged")
+                continue
             if child.get("state") != "closed":
                 self.set_issue_state(child_number, "closed")
                 child = self.get_issue(child_number)

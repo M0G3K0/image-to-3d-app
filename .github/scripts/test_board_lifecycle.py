@@ -173,6 +173,7 @@ class FakeLifecycle(BoardLifecycle):
         self.comments_by_issue.setdefault(child_number, []).append({
             "body": f"{marker}\n親Issue #{parent_number} の自動クローズ記録。",
             "created_at": "2026-12-13T13:00:02Z",
+            "user": {"login": "github-actions[bot]"},
         })
 
 
@@ -282,9 +283,11 @@ class TransitionTests(unittest.TestCase):
         )
         child = lifecycle.get_issue(2)
         child["closed_at"] = "2026-12-13T11:00:00Z"
+        lifecycle.fields[2]["Status"] = "In Progress"
         lifecycle.handle_closed(1)
         self.assertEqual(lifecycle.states[1], "closed")
         self.assertEqual(lifecycle.states[2], "closed")
+        self.assertEqual(lifecycle.fields[2]["Status"], "In Progress")
         self.assertEqual(lifecycle.fields[2]["Decision"], "In review")
 
     def test_cutover_timestamp_itself_is_in_scope(self):
@@ -343,6 +346,25 @@ class TransitionTests(unittest.TestCase):
         blockers = lifecycle.closed_issue_blockers(child, "Todo", [])
         self.assertTrue(blockers)
         self.assertFalse(lifecycle.has_valid_parent_cascade_close(child))
+
+    def test_human_cannot_forge_parent_cascade_marker(self):
+        lifecycle = FakeLifecycle(
+            {1: "closed", 2: "closed"},
+            {1: {"Status": "Done", "Decision": "Done"},
+             2: {"Status": "Done", "Decision": "Todo"}},
+        )
+        lifecycle.parents[2] = {1}
+        child = lifecycle.get_issue(2)
+        marker = lifecycle.parent_cascade_marker(
+            1, "2026-12-13T13:00:00Z", child["closed_at"]
+        )
+        lifecycle.comments_by_issue[2] = [{
+            "body": marker,
+            "user": {"login": "someone-else"},
+        }]
+
+        self.assertFalse(lifecycle.has_valid_parent_cascade_close(child))
+        self.assertTrue(lifecycle.closed_issue_blockers(child, "Todo", []))
 
     def test_project_poll_reopens_cascade_child_when_parent_is_reopened(self):
         lifecycle = FakeLifecycle(
