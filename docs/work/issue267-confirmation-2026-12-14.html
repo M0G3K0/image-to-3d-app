@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>完了確認HTMLを、対象Issueの本文へ添付する形に定める（#267）</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+  </style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title"><span class="formal-title">完了確認HTMLを、対象Issueの本文へ添付する形に定める</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/267">#267</a>）</h1>
+  </header>
+
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>POが判断状態を更新するとき、対象Issueを開いたまま確認内容を読める必要がある。以前の一時ブランチ上のHTMLへ貼ったblobリンクではGitHubがソースコードを表示し、POが内容を読めなかった。</p>
+    </section>
+
+    <section id="purpose">
+      <h2>目的</h2>
+      <p>完了確認HTMLをMarkdownへ変えず対象Issueの本文へ添付し、本文の現在事項から取得して読める手順を正本と実例で確かめる。本文に置けば確認先が集まり、HTMLをリポジトリへ恒久保存せずに済む。</p>
+    </section>
+
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">提示手順を具体化: Issue本文への添付、作成日版の記録、ダウンロード後の閲覧、一時ブランチの扱いを両文書に統一 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">本文添付の実例を確認: 二つの実例Issueへ確認HTMLを添付し、現在の確定事項に版を記録 <a href="#evidence-3">[証跡3]</a></li>
+      </ul>
+    </section>
+
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="tests-ci">両文書に具体的な提示手順が反映され、必須CIが成功し、自動レビューの指摘はなかった <a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="other">添付HTMLはIssue上で描画されずダウンロードされ、取得後にブラウザーで様式どおり読めることを確認 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="other">二つの実例Issueの本文に添付ファイルと作成日版が記録され、実例の条件を満たした <a href="#evidence-3">[証跡3]</a></li>
+      </ul>
+    </section>
+
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/270">PR #270</a>はマージ済み。対象外: 確認HTMLの様式変更、Markdown化、リポジトリへの恒久保存。未実施: このHTMLのIssue本文への添付とPOのDone判断。</p>
+
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="tests-ci">提示手順と自動検査</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/270">PR #270</a>の文書差分、CI結果、自動レビュー記録を確認した。</dd>
+          <dt>結果</dt>
+          <dd>docs/project-workflow.mdとpo-confirmation-html/references/sigma.mdに具体手順が反映され、必須CIが成功。自動レビュー指摘はなかった。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/270">PR #270</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/commit/3bf70a62ba6975356f00d88d8471840247d18510">squash commit</a></dd>
+        </dl>
+      </article>
+
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="other">添付HTMLの実測</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/259#issuecomment-7674605798">Issue #259</a>の添付HTMLをクリックし、ダウンロードしたファイルをブラウザーで開いた。</dd>
+          <dt>結果</dt>
+          <dd>GitHub上では描画されずダウンロードが始まり、取得したHTMLはブラウザーで様式どおり読めた。結果は<a href="https://github.com/M0G3K0/image-to-3d-app/issues/267">Issue #267</a>に記録されている。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/259#issuecomment-7674605798">Issue #259</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/267">Issue #267</a></dd>
+        </dl>
+      </article>
+
+      <article class="evidence-card">
+        <h3 id="evidence-3" data-proof-kind="other">Issue本文への添付実例</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/175">Issue #175</a>と<a href="https://github.com/M0G3K0/image-to-3d-app/issues/117">Issue #117</a>の現在の確定事項を確認した。</dd>
+          <dt>結果</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/175">Issue #175</a>は2026-12-13版、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/117">Issue #117</a>は2026-12-14版の確認HTMLを本文へ添付した。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/175">Issue #175</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/117">Issue #117</a></dd>
+        </dl>
+      </article>
+    </section>
+
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul>
+          <li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/266">PR #266</a>はマージ済み。汎用の記録手順を導入した。</li>
+          <li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/270">PR #270</a>はマージ済み。添付方式へ具体化した。</li>
+        </ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: 確認HTMLの様式変更、Markdown版の作成、HTMLを本番リポジトリへ恒久保存すること。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <ul>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/267">Issue #267</a>の完了条件1: project-workflow.mdとシグマ手順に具体的な提示方法を記す。扱いと理由: 達成。<a href="https://github.com/M0G3K0/image-to-3d-app/pull/270">PR #270</a>で両文書を更新し、CI成功を確認した <a href="#evidence-1">[証跡1]</a>。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/267">Issue #267</a>の完了条件2: 実例のIssue本文へHTMLを添付し、POが本文から開けることを確かめる。扱いと理由: 達成。Markdown化はPOが取り下げ、添付方式はダウンロード後なら読めると実測し、二つのIssue本文で実例を確認した <a href="#evidence-2">[証跡2]</a>・<a href="#evidence-3">[証跡3]</a>。</li>
+        </ul>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>シグマ（Muse）／Codex</dd>
+        <dt>HTML作成者</dt><dd>Codex</dd>
+        <dt>役割</dt><dd>POがDoneを判断する。シグマがIssueの記録と実例添付を担当し、Codexが一次資料照合・HTML作成・検査を担当する。</dd>
+        <dt>正本の版</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/commit/3bf70a62ba6975356f00d88d8471840247d18510">Commit 3bf70a6</a></dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/267">Issue #267</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/270">PR #270</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/259#issuecomment-7674605798">Issue #259</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/175">Issue #175</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/117">Issue #117</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/120">Issue #120</a></dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none">
+        <li>自動レビューの指摘なし。</li>
+      </ul>
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li><time datetime="2026-12-13">2026-12-13</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/issues/267">Issue #267</a>に、blobリンクではHTMLを読めなかった経緯と、HTML形式・Issue本文・一時文書というPOの条件を記録した。</li>
+        <li><time datetime="2026-12-14">2026-12-14</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/issues/259#issuecomment-7674605798">Issue #259</a>でHTML添付を試し、ダウンロード後ならブラウザーで読めると確認した。</li>
+        <li><time datetime="2026-12-14">2026-12-14</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/issues/175">Issue #175</a>と<a href="https://github.com/M0G3K0/image-to-3d-app/issues/117">Issue #117</a>の本文に確認HTMLを添付し、作成日版を記録した。</li>
+        <li><time datetime="2026-12-14">2026-12-14</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/270">PR #270</a>をマージし、同じ提示方法を正本手順に反映した。</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
