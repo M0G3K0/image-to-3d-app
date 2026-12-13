@@ -1,0 +1,36 @@
+name: Board lifecycle synchronization
+
+on:
+  issues:
+    types: [opened, closed, reopened]
+  issue_comment:
+    types: [created]
+  pull_request:
+    types: [closed]
+  schedule:
+    - cron: '*/15 * * * *'
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+concurrency:
+  group: board-lifecycle-${{ github.event.issue.node_id || github.event.pull_request.node_id || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  synchronize:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Synchronize Issue and Project state
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PROJECTS_PAT: ${{ secrets.PROJECTS_PAT }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          BOARD_PROJECT_ID: PVT_kwHOCch3Ac4BuKcB
+          BOARD_PO_LOGIN: M0G3K0
+        run: python3 .github/scripts/board_lifecycle.py
