@@ -478,6 +478,27 @@ class TransitionTests(unittest.TestCase):
         with self.assertRaisesRegex(GitHubAPIError, "判断状態フィールドを一意に特定できない"):
             lifecycle.project_fields()
 
+    def test_project_fields_excludes_status_by_id_from_decision_candidates(self):
+        class ProjectAPI:
+            def graphql(self, query, variables, project=False):
+                return {"node": {"fields": {"nodes": [
+                    {"id": "status-field", "name": "Status", "options": [
+                        {"name": "Todo", "id": "status-todo"},
+                        {"name": "In review", "id": "status-review"},
+                        {"name": "Done", "id": "status-done"}]},
+                    {"id": "decision-field", "name": "disicion", "options": [
+                        {"name": "Todo", "id": "decision-todo"},
+                        {"name": "In review", "id": "decision-review"},
+                        {"name": "Done", "id": "decision-done"}]},
+                ]}}}
+
+        lifecycle = BoardLifecycle(ProjectAPI(), "M0G3K0/image-to-3d-app", "project-node", "M0G3K0")
+
+        definitions = lifecycle.project_fields()
+
+        self.assertEqual(definitions["Status"].id, "status-field")
+        self.assertEqual(definitions["Decision"].id, "decision-field")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -271,7 +271,7 @@ class BoardLifecycle:
             status = status_candidates[0]
             decision_options = {"Todo", "In review", "Done"}
             decision_candidates = [field for field in actual_fields
-                                   if decision_options.issubset(field.options)]
+                                   if field.id != status.id and decision_options.issubset(field.options)]
             if len(decision_candidates) > 1:
                 known_names = {"decision", "judgment", "judgement", "判断状態", "判断"}
                 named_candidates = [field for field in decision_candidates
