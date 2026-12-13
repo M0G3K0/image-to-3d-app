@@ -46,6 +46,7 @@ PARENT_CASCADE_INVALIDATION_MARKER = re.compile(
 GITHUB_ACTIONS_BOT_LOGIN = "github-actions[bot]"
 TASK_LINE = re.compile(r"^\s*[-*+]\s+\[[ xX]\]\s+(.+)$")
 ISSUE_URL_REFERENCE = re.compile(r"https?://github\.com/([^/\s]+)/([^/\s]+)/issues/(\d+)")
+ISSUE_REPO_SHORT_REFERENCE = re.compile(r"(?<![A-Za-z0-9/])([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#(\d+)\b")
 ISSUE_SHORT_REFERENCE = re.compile(r"(?<![A-Za-z0-9/])#(\d+)\b")
 
 
@@ -110,6 +111,16 @@ class NotFound(GitHubAPIError):
     pass
 
 
+@dataclass(frozen=True, order=True)
+class IssueReference:
+    repository: str
+    number: int
+
+    def __post_init__(self) -> None:
+        # GitHub repository names are case-insensitive; canonicalize before set membership.
+        object.__setattr__(self, "repository", self.repository.casefold())
+
+
 @dataclass(frozen=True)
 class FieldDefinition:
     id: str
@@ -154,15 +165,51 @@ def parse_issue_references(text: str, repo: str | None = None) -> set[int]:
     return found
 
 
-def parse_task_issue_numbers(body: str, repo: str | None = None) -> set[int]:
-    """Return issue references in GitHub Markdown task-list items."""
-    found: set[int] = set()
+def parse_task_issue_references(body: str, default_repo: str) -> set[IssueReference]:
+    """Keep repository identity for every Issue referenced by a task-list item."""
+    found: set[IssueReference] = set()
     for line in (body or "").splitlines():
         task = TASK_LINE.match(line)
         if not task:
             continue
-        found.update(parse_issue_references(task.group(1), repo))
+        content = task.group(1)
+        found.update(IssueReference(f"{match.group(1)}/{match.group(2)}", int(match.group(3)))
+                     for match in ISSUE_URL_REFERENCE.finditer(content))
+        found.update(IssueReference(match.group(1), int(match.group(2)))
+                     for match in ISSUE_REPO_SHORT_REFERENCE.finditer(content))
+        found.update(IssueReference(default_repo, int(match.group(1)))
+                     for match in ISSUE_SHORT_REFERENCE.finditer(content))
     return found
+
+
+def parse_task_issue_numbers(body: str, repo: str | None = None) -> set[int]:
+    """Return only same-repository Issue numbers from task-list items."""
+    if not repo:
+        return {reference.number for reference in parse_task_issue_references(body, "")}
+    return {reference.number for reference in parse_task_issue_references(body, repo)
+            if reference.repository.casefold() == repo.casefold()}
+
+
+def issue_reference_from_api_record(issue: dict[str, Any]) -> IssueReference:
+    """Extract an Issue's repository identity instead of inferring it from its number."""
+    repository = issue.get("repository")
+    if isinstance(repository, dict):
+        full_name = repository.get("full_name") or repository.get("nameWithOwner")
+        if full_name:
+            return IssueReference(str(full_name), int(issue["number"]))
+    elif isinstance(repository, str) and repository:
+        return IssueReference(repository, int(issue["number"]))
+
+    for key in ("repository_url", "html_url"):
+        value = issue.get(key)
+        if not value:
+            continue
+        path = urllib.parse.urlparse(str(value)).path.strip("/").split("/")
+        if key == "repository_url" and len(path) >= 3 and path[0] == "repos":
+            return IssueReference(f"{path[1]}/{path[2]}", int(issue["number"]))
+        if key == "html_url" and len(path) >= 4 and path[2] in {"issues", "pull"}:
+            return IssueReference(f"{path[0]}/{path[1]}", int(issue["number"]))
+    raise GitHubAPIError(f"Issue #{issue.get('number', '?')} のリポジトリを特定できない")
 
 
 def should_update(current: str | None, desired: str) -> bool:
@@ -322,7 +369,7 @@ class BoardLifecycle:
         self._item_id_by_issue_node: dict[str, str] = {}
         self._item_values_by_id: dict[str, tuple[dict[str, str], dict[str, Any]]] = {}
         self._item_id_by_issue_number: dict[int, str] = {}
-        self._parent_issues_by_child: dict[int, set[int]] = {}
+        self._parent_issues_by_child: dict[int, set[IssueReference]] = {}
         self._close_guard_merged_at: datetime | None = None
 
     def path(self, suffix: str) -> str:
@@ -546,14 +593,21 @@ class BoardLifecycle:
         self.api.rest("POST", self.path(f"issues/{number}/comments"), {"body": f"{marker}\n{message}"})
 
     def linked_pull_requests(self, number: int) -> list[int]:
-        timeline = self.api.rest("GET", self.path(f"issues/{number}/timeline?per_page=100"))
         found: set[int] = set()
-        for event in timeline:
-            if event.get("event") != "cross-referenced":
-                continue
-            source = event.get("source", {}).get("issue", {})
-            if source.get("pull_request") and source.get("repository", {}).get("full_name", self.repo) == self.repo:
-                found.add(int(source["number"]))
+        page = 1
+        while True:
+            query = urllib.parse.urlencode({"per_page": 100, "page": page})
+            timeline = self.api.rest("GET", self.path(f"issues/{number}/timeline?{query}"))
+            for event in timeline:
+                if event.get("event") != "cross-referenced":
+                    continue
+                source = event.get("source", {}).get("issue", {})
+                source_repo = source.get("repository", {}).get("full_name")
+                if source.get("pull_request") and source_repo and source_repo.casefold() == self.repo.casefold():
+                    found.add(int(source["number"]))
+            if len(timeline) < 100:
+                break
+            page += 1
         return sorted(found)
 
     def open_linked_pull_requests(self, number: int) -> list[int]:
@@ -564,9 +618,9 @@ class BoardLifecycle:
                 open_prs.append(pr_number)
         return open_prs
 
-    def child_issues(self, number: int) -> set[int]:
+    def child_issues(self, number: int) -> set[IssueReference]:
         issue = self.get_issue(number)
-        children = parse_task_issue_numbers(issue.get("body", ""), self.repo)
+        children = parse_task_issue_references(issue.get("body", ""), self.repo)
         page = 1
         while True:
             query = urllib.parse.urlencode({"per_page": 100, "page": page})
@@ -576,22 +630,22 @@ class BoardLifecycle:
                 break
             for child in sub_issues:
                 if child.get("pull_request") is None and child.get("number"):
-                    children.add(int(child["number"]))
+                    children.add(issue_reference_from_api_record(child))
             if len(sub_issues) < 100:
                 break
             page += 1
-        children.discard(number)
+        children.discard(IssueReference(self.repo, number))
         return children
 
-    def parent_issues(self, child_number: int) -> set[int]:
+    def parent_issues(self, child_number: int) -> set[IssueReference]:
         cached = self._parent_issues_by_child.get(child_number)
         if cached is not None:
             return set(cached)
-        parents: set[int] = set()
+        parents: set[IssueReference] = set()
         try:
             parent = self.api.rest("GET", self.path(f"issues/{child_number}/parent"))
             if parent.get("number"):
-                parents.add(int(parent["number"]))
+                parents.add(issue_reference_from_api_record(parent))
         except NotFound:
             pass
         # GitHub task lists can express parentage without the sub-issue API.
@@ -601,8 +655,9 @@ class BoardLifecycle:
             issues = self.api.rest("GET", self.path(f"issues?{query}"))
             for candidate in issues:
                 if candidate.get("pull_request") is None and candidate.get("number") != child_number:
-                    if child_number in parse_task_issue_numbers(candidate.get("body", ""), self.repo):
-                        parents.add(int(candidate["number"]))
+                    child_ref = IssueReference(self.repo, child_number)
+                    if child_ref in parse_task_issue_references(candidate.get("body", ""), self.repo):
+                        parents.add(IssueReference(self.repo, int(candidate["number"])))
             if len(issues) < 100:
                 break
             page += 1
@@ -612,14 +667,15 @@ class BoardLifecycle:
     def is_descendant_of(self, child_number: int, ancestor_number: int) -> bool:
         seen = {child_number}
         pending = list(self.parent_issues(child_number))
+        ancestor = IssueReference(self.repo, ancestor_number)
         while pending:
-            parent_number = pending.pop()
-            if parent_number == ancestor_number:
+            parent = pending.pop()
+            if parent == ancestor:
                 return True
-            if parent_number in seen:
+            if parent.repository.casefold() != self.repo.casefold() or parent.number in seen:
                 continue
-            seen.add(parent_number)
-            pending.extend(self.parent_issues(parent_number) - seen)
+            seen.add(parent.number)
+            pending.extend(self.parent_issues(parent.number))
         return False
 
     def descendants(self, root_number: int) -> list[int]:
@@ -629,10 +685,12 @@ class BoardLifecycle:
         while pending:
             parent = pending.pop(0)
             for child in sorted(self.child_issues(parent)):
-                if child not in seen:
-                    seen.add(child)
-                    ordered.append(child)
-                    pending.append(child)
+                if child.repository.casefold() != self.repo.casefold():
+                    continue
+                if child.number not in seen:
+                    seen.add(child.number)
+                    ordered.append(child.number)
+                    pending.append(child.number)
         return ordered
 
     def apply_reopen_reset(self, number: int, event_at: str | None = None) -> None:
@@ -851,6 +909,28 @@ class BoardLifecycle:
             return self.closed_issue_blockers(issue, decision, open_prs)
         return cascade_close_blockers(decision, open_prs)
 
+    @staticmethod
+    def is_current_issue_event(action: str, event_issue: dict[str, Any] | None,
+                               current_issue: dict[str, Any]) -> bool:
+        """Use current REST state first, then match the event to that transition."""
+        expected_state = {"closed": "closed", "reopened": "open"}.get(action)
+        if expected_state is None or current_issue.get("state") != expected_state:
+            return False
+        if not event_issue:
+            return True
+        if event_issue.get("state") and event_issue["state"] != expected_state:
+            return False
+        if action == "closed":
+            event_closed_at = event_issue.get("closed_at")
+            current_closed_at = current_issue.get("closed_at")
+            if event_closed_at and current_closed_at:
+                return parse_github_datetime(event_closed_at) == parse_github_datetime(current_closed_at)
+            event_updated_at = event_issue.get("updated_at")
+            current_updated_at = current_issue.get("updated_at")
+            if event_updated_at and current_updated_at:
+                return parse_github_datetime(event_updated_at) == parse_github_datetime(current_updated_at)
+        return True
+
     def reject_close(self, number: int, blockers: list[str], subject: int | None = None) -> None:
         issue = self.get_issue(number)
         if issue.get("state") != "open":
@@ -868,9 +948,9 @@ class BoardLifecycle:
             f"自動チェックで閉じる条件を満たさないため、Issue #{number} を開き直し、Statusと判断状態をTodoへ戻した。理由: {detail}。"
         )
 
-    def handle_closed(self, number: int) -> None:
+    def handle_closed(self, number: int, event_issue: dict[str, Any] | None = None) -> None:
         issue = self.get_issue(number)
-        if issue.get("state") != "closed":
+        if not self.is_current_issue_event("closed", event_issue, issue):
             print(f"Issue #{number} is no longer closed; stale close event skipped")
             return
         if self.is_pre_cutover_closed_issue(issue):
@@ -949,8 +1029,9 @@ class BoardLifecycle:
         self.post_parent_cascade_phase_marker("complete", number, parent_closed_at)
         self.set_field(issue, STATUS_FIELD, "Done")
         print(f"Issue #{number} and {len(descendants)} child issues synchronized to Done")
-        for parent_number in self.parent_issues(number):
-            self.sync_completion(parent_number)
+        for parent in self.parent_issues(number):
+            if parent.repository.casefold() == self.repo.casefold():
+                self.sync_completion(parent.number)
 
     def sync_completion(self, number: int) -> bool:
         issue = self.get_issue(number)
@@ -968,7 +1049,11 @@ class BoardLifecycle:
                 self.set_field(issue, STATUS_FIELD, "Done")
                 print(f"Issue #{number}: 正当な親Issueのクローズに伴う子としてStatus Doneを維持")
                 return True
-        child_statuses = [self.read_field(child, STATUS_FIELD) for child in sorted(self.child_issues(number))]
+        local_children = sorted(
+            child.number for child in self.child_issues(number)
+            if child.repository.casefold() == self.repo.casefold()
+        )
+        child_statuses = [self.read_field(child, STATUS_FIELD) for child in local_children]
         if not completion_conditions(decision, child_statuses, open_prs):
             print(f"Issue #{number} is not ready for automatic Status Done")
             return False
@@ -1201,8 +1286,11 @@ class BoardLifecycle:
         self.set_field(current, DECISION_FIELD, "Done")
         print(f"Issue #{number}: POの起票時コメントを確認し、初期DecisionをDoneに設定")
 
-    def handle_reopened(self, number: int) -> None:
+    def handle_reopened(self, number: int, event_issue: dict[str, Any] | None = None) -> None:
         issue = self.get_issue(number)
+        if not self.is_current_issue_event("reopened", event_issue, issue):
+            print(f"Issue #{number} is no longer open; stale reopen event skipped")
+            return
         self.post_parent_cascade_invalidation_marker(number, issue.get("updated_at"))
         self.set_field(issue, DECISION_FIELD, "Todo")
         self.set_field(issue, STATUS_FIELD, "Todo")
@@ -1216,9 +1304,9 @@ class BoardLifecycle:
             if action == "opened":
                 self.handle_opened(issue)
             elif action == "reopened":
-                self.handle_reopened(number)
+                self.handle_reopened(number, issue)
             elif action == "closed":
-                self.handle_closed(number)
+                self.handle_closed(number, issue)
             return
         if event_name == "issue_comment":
             issue = payload.get("issue") or {}
@@ -1236,6 +1324,17 @@ class BoardLifecycle:
             self.poll_project()
 
 
+def append_step_summary(message: str) -> None:
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "")
+    if not summary_path:
+        return
+    try:
+        with open(summary_path, "a", encoding="utf-8") as summary:
+            summary.write(message.rstrip() + "\n")
+    except OSError as error:
+        print(f"GITHUB_STEP_SUMMARY に記録できない: {error}", file=sys.stderr)
+
+
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
@@ -1250,8 +1349,8 @@ def main(argv: list[str] | None = None) -> int:
     if not repo or "/" not in repo:
         print("GITHUB_REPOSITORY is missing or invalid", file=sys.stderr)
         return 2
-    if not repo_token or not project_token:
-        print("GITHUB_TOKEN と Projects read/write 権限を持つ PROJECTS_PAT が必要", file=sys.stderr)
+    if not repo_token:
+        print("GITHUB_TOKEN が必要", file=sys.stderr)
         return 2
     if not event_path:
         print("GITHUB_EVENT_PATH is missing", file=sys.stderr)
@@ -1259,11 +1358,28 @@ def main(argv: list[str] | None = None) -> int:
     try:
         with open(event_path, encoding="utf-8") as source:
             payload = json.load(source)
+        event_name = os.environ.get("GITHUB_EVENT_NAME", "")
+        pull_request = payload.get("pull_request") or {}
+        head_repository = ((pull_request.get("head") or {}).get("repo") or {}).get("full_name")
+        base_repository = ((pull_request.get("base") or {}).get("repo") or {}).get("full_name") or repo
+        is_merged_fork_pr_close = (
+            event_name == "pull_request" and payload.get("action") == "closed"
+            and pull_request.get("merged")
+            and (not head_repository or head_repository.casefold() != base_repository.casefold())
+        )
+        if not project_token:
+            if is_merged_fork_pr_close:
+                message = (f"PR #{pull_request.get('number', '?')} はマージ済みだが、PROJECTS_PAT が利用できないため "
+                           "Issue・Project同期をスキップした。workflow_dispatch または次回の照合で再確認する。")
+                print(message)
+                append_step_summary(f"## 同期をスキップ\n\n{message}")
+                return 0
+            print("Projects read/write 権限を持つ PROJECTS_PAT が必要", file=sys.stderr)
+            return 2
         api = GitHubAPI(repo_token, project_token)
         automation = BoardLifecycle(api, repo,
                                     os.environ.get("BOARD_PROJECT_ID", DEFAULT_PROJECT_ID),
                                     os.environ.get("BOARD_PO_LOGIN", DEFAULT_PO_LOGIN))
-        event_name = os.environ.get("GITHUB_EVENT_NAME", "")
         if args.inventory_check_only:
             if event_name != "issues" or payload.get("action") != "opened":
                 print("--inventory-check-only requires an issues: opened event", file=sys.stderr)
