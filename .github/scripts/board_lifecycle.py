@@ -116,6 +116,10 @@ class IssueReference:
     repository: str
     number: int
 
+    def __post_init__(self) -> None:
+        # GitHub repository names are case-insensitive; canonicalize before set membership.
+        object.__setattr__(self, "repository", self.repository.casefold())
+
 
 @dataclass(frozen=True)
 class FieldDefinition:

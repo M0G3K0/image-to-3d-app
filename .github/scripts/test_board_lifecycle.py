@@ -143,6 +143,20 @@ class RepositoryAndPaginationTests(unittest.TestCase):
         self.assertEqual(lifecycle.parent_issues(12), {IssueReference("other/repo", 1)})
         self.assertFalse(lifecycle.is_descendant_of(12, 1))
 
+    def test_parent_task_reference_matches_repository_names_case_insensitively(self):
+        class ParentAPI:
+            def rest(self, method, path, body=None):
+                if path.endswith("/issues/12/parent"):
+                    raise NotFound(path)
+                if "/issues?" in path:
+                    return [{"number": 1, "body": "- [ ] https://github.com/m0g3k0/IMAGE-TO-3D-APP/issues/12"}]
+                raise AssertionError(f"Unexpected request: {method} {path}")
+
+        lifecycle = BoardLifecycle(ParentAPI(), self.REPO, "project-node", "M0G3K0")
+
+        self.assertEqual(lifecycle.parent_issues(12), {IssueReference(self.REPO, 1)})
+        self.assertTrue(lifecycle.is_descendant_of(12, 1))
+
     def test_linked_pull_request_timeline_reads_pages_after_the_first_100_events(self):
         class TimelineAPI:
             def __init__(self):
