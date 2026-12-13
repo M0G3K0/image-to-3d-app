@@ -1,6 +1,8 @@
-# シグマの記録と更新
+# 進行管理担当の記録と更新
 
-Issue の記録・ボード操作はシグマが行う。Projects の読み取りは[共通の取得手順](../../issue-preparation/references/project-reading.md)に従い、ページングしてリポジトリ名と Issue 番号が一致するアイテムを探し、アイテム ID と現在の SP を控える。
+担当名の確認: [プロジェクト運用ルールの担当表](../../../../docs/project-workflow.md#役割と着手手順)。
+
+Issue の記録・ボード操作は進行管理担当が行う。Projects の読み取りは[共通の取得手順](../../issue-preparation/references/project-reading.md)に従い、ページングしてリポジトリ名と Issue 番号が一致するアイテムを探し、アイテム ID と現在の SP を控える。
 
 根拠または保留の出力を `{"body":"<出力本文>"}` の JSON ファイルに保存し、対象番号とファイルパスを置き換えて投稿する。PO 起票の本文は編集しない。
 

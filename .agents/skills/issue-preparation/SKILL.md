@@ -5,6 +5,8 @@ description: 対象 Issue の DoD・SP・着手順の入力を記録して準備
 
 # Issue を準備する
 
+担当名の確認: [プロジェクト運用ルールの担当表](../../../docs/project-workflow.md#役割と着手手順)。
+
 対象 Issue を起票または準備し、用意ができたか保留かを返す。実際に着手する Issue の選定は行わない。
 
 ## 依頼者と受注者
@@ -14,7 +16,7 @@ description: 対象 Issue の DoD・SP・着手順の入力を記録して準備
 下記の手順1〜8は、受注者が実行する。下位スキルが別の役割に作業を割り当てた部分だけ、その役割の担当者が実行して受注者へ結果を返す。依頼者は起票・記録・更新を重ねず、依頼者にしか答えられない質問への回答と、受注者の結果確認を行う。
 
 - 依頼者は[依頼者の手順](references/requester.md)を読む。
-- 受注者は[受注者の手順](references/receiver.md)と、自分に対応する操作手順を読む。シグマは[シグマの手順](references/sigma.md)、Codex は[Codex の手順](references/codex.md)を使う。
+- 受注者は[受注者の手順](references/receiver.md)と、自分に対応する操作手順を読む。進行管理担当は[進行管理担当の手順](references/progress-manager.md)、実装担当は[実装担当の手順](references/implementation.md)を使う。
 - DoD・SP の各スキルに独自の役割分担がある場合は、その分担を守る。受注者は必要な結果を集めて準備を完了し、全体を依頼者へ報告する。
 - シミュレーションだけを求められた場合は、作成・編集・コメント投稿・Projects 更新を行わず、実際の流れを説明する。
 

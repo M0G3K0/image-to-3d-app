@@ -1,6 +1,8 @@
-# シグマの記録手順
+# 進行管理担当の記録手順
 
-Issue の記録・ボード操作はシグマが行う。対象の Issue 番号を確認して次を実行する。`<番号>` は実際の番号に置き換える。
+担当名の確認: [プロジェクト運用ルールの担当表](../../../../docs/project-workflow.md#役割と着手手順)。
+
+Issue の記録・ボード操作は進行管理担当が行う。対象の Issue 番号を確認して次を実行する。`<番号>` は実際の番号に置き換える。
 
 ```bash
 python3 ~/workspace/custom-connectors/custom.github-projects/bin/gh_projects.py rest GET /repos/M0G3K0/image-to-3d-app/issues/<番号>
