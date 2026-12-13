@@ -71,14 +71,16 @@
     <section id="completion-evidence">
       <h2>完了の根拠</h2>
       <ul>
-        <li class="completion-item" data-proof-kind="tests-ci">自動テストの記録（commit 88ef859）で78件成功。起票・クローズ・親子連動・完了条件・再オープンの各ケースを含む <a href="#evidence-1">[証跡1]</a></li>
-        <li class="completion-item" data-proof-kind="tests-ci">最新コミット 576ae38 に対する GitHub Actions の12チェックがすべて成功 <a href="#evidence-2">[証跡2]</a></li>
-        <li class="completion-item" data-proof-kind="other">現在の完了条件と PR 差分を照合し、実施済み・未確認の範囲を分けて記録 <a href="#evidence-3">[証跡3]</a></li>
-        <li class="completion-item" data-proof-kind="other">PR の自動レビュー5件を最新差分と照合し、1件の対応と4件の未解決を確認 <a href="#evidence-4">[証跡4]</a></li>
-        <li class="completion-item" data-proof-kind="regeneration-structure">確認 HTML を固定ひな形から生成し、構造・形式検査に合格。PO 判断・PR マージ・Issue クローズは未実施 <a href="#evidence-5">[証跡5]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">自動テスト記録（commit 88ef859）で78件成功。起票・クローズ・親子連動・完了条件・再オープンを含む <a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">初版コミット 576ae38 に対する GitHub Actions の12チェックがすべて成功 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="other">後続 PR のマージ後、実ボードの動作確認と未確認事項を一次資料で照合 <a href="#evidence-3">[証跡3]</a></li>
+        <li class="completion-item" data-proof-kind="other">初版の自動レビュー5件を、初版作成時点の対応状況として記録 <a href="#evidence-4">[証跡4]</a></li>
+        <li class="completion-item" data-proof-kind="regeneration-structure">確認 HTML は構造・形式検査に合格。関連 PR はマージ済み、PO の Done 判断と Issue クローズは未実施 <a href="#evidence-5">[証跡5]</a></li>
+        <li class="completion-item" data-proof-kind="other">実ボードのテスト用 Issue で再オープンとクローズガードの両シナリオを確認 <a href="#evidence-6">[証跡6]</a></li>
+        <li class="completion-item" data-proof-kind="other">手動の全件照合で Status 同期とボード164件への影響を記録。定期実行の発火は未確認 <a href="#evidence-7">[証跡7]</a></li>
       </ul>
     </section>
-    <p id="opening-note">関連 PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/258">PR #258</a> は未マージ。対象外: <a href="https://github.com/M0G3K0/image-to-3d-app/issues/175">Issue #175</a>で見送った CI 出口ゲート。未実施: PR マージ、PO の Done 判断、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/175">Issue #175</a>のクローズ。</p>
+    <p id="opening-note">関連 PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/258">PR #258</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/261">PR #261</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/262">PR #262</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/264">PR #264</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/265">PR #265</a> はマージ済み。対象外: <a href="https://github.com/M0G3K0/image-to-3d-app/issues/175">Issue #175</a>で見送った CI 出口ゲート。未実施: schedule の発火確認、PO の Done 判断、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/175">Issue #175</a>のクローズ。</p>
     <section id="evidence-details">
       <h2>証跡</h2>
       <article class="evidence-card">
@@ -92,7 +94,7 @@
       <article class="evidence-card">
         <h3 id="evidence-2" data-proof-kind="tests-ci">証跡2：PR の CI 実行結果</h3>
         <dl>
-          <dt>やり方</dt><dd>最新コミット 576ae38 の GitHub checks を確認</dd>
+          <dt>やり方</dt><dd>初版コミット 576ae38 の GitHub checks を確認</dd>
           <dt>結果</dt><dd>CI の12チェックすべてが成功</dd>
           <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49066710816">CI 実行</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/258">PR #258</a></dd>
         </dl>
@@ -101,15 +103,15 @@
         <h3 id="evidence-3" data-proof-kind="other">証跡3：完了条件と変更範囲の照合</h3>
         <dl>
           <dt>やり方</dt><dd>現在の確定事項、PR の変更一覧、最新コミットのスキル・ワークフロー差分を照合</dd>
-          <dt>結果</dt><dd>自動同期とスキル経路接続を確認。PR 未マージのため main での有効化は未確認</dd>
-          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/175">Issue #175</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/175#issuecomment-7666097111">更新コメント</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/258">PR #258</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/576ae38484289fec5d64991aca429a20954f19a7/.github/workflows/board-lifecycle.yml">同期 Workflow</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/576ae38484289fec5d64991aca429a20954f19a7/.agents/skills/development-workflow/SKILL.md">作業経路</a></dd>
+          <dt>結果</dt><dd>関連 PR はすべてマージ済み。main の手動照合で実ボードの同期を確認した一方、schedule の発火は未確認</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/175">Issue #175</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/175#issuecomment-7666097111">更新コメント</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/258">PR #258</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49115527689">手動照合</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/260#issuecomment-7673295143">全件差分</a></dd>
         </dl>
       </article>
       <article class="evidence-card">
-        <h3 id="evidence-4" data-proof-kind="other">証跡4：自動レビュー指摘の現状</h3>
+        <h3 id="evidence-4" data-proof-kind="other">証跡4：初版の自動レビュー指摘</h3>
         <dl>
-          <dt>やり方</dt><dd>PR の自動レビューコメント5件を最新コミットの workflow・スクリプトと照合</dd>
-          <dt>結果</dt><dd>項目変更イベントの指摘は15分ごとの照合で対応。他4件は現行コードで未解消、POの判断待ち</dd>
+          <dt>やり方</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/258">PR #258</a> 初版の自動レビューコメント5件を、その時点の workflow・スクリプトと照合</dd>
+          <dt>結果</dt><dd>初版作成時点では1件を対応、4件を未解決として記録。後続 PR と実ボード検証の結果は別の証跡に記載</dd>
           <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/258">PR #258</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/576ae38484289fec5d64991aca429a20954f19a7/.github/scripts/board_lifecycle.py">同期スクリプト</a></dd>
         </dl>
       </article>
@@ -117,8 +119,24 @@
         <h3 id="evidence-5" data-proof-kind="regeneration-structure">証跡5：確認 HTML の構造・形式検査</h3>
         <dl>
           <dt>やり方</dt><dd>Issue の現在事項と PR の一次資料を固定ひな形に反映し、正式タイトル指定で検査器を実行</dd>
-          <dt>結果</dt><dd>固定構造、上限、番号とリンク、証跡カードの検査に合格</dd>
-          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/blob/576ae38484289fec5d64991aca429a20954f19a7/.agents/skills/po-confirmation-html/scripts/validate_template.py">検査器</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/576ae38484289fec5d64991aca429a20954f19a7/.agents/skills/po-confirmation-html/assets/confirmation.html">ひな形</a></dd>
+          <dt>結果</dt><dd>固定構造、上限、番号とリンク、証跡カードの検査に合格。PO の Done 判断と Issue クローズは未実施</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/blob/909357e265a4fd3f0db015501ab83bfc56e557aa/.agents/skills/po-confirmation-html/scripts/validate_template.py">検査器</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/909357e265a4fd3f0db015501ab83bfc56e557aa/.agents/skills/po-confirmation-html/assets/confirmation.html">ひな形</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-6" data-proof-kind="other">証跡6：実ボードでの再オープンとクローズガード</h3>
+        <dl>
+          <dt>やり方</dt><dd>テスト用 <a href="https://github.com/M0G3K0/image-to-3d-app/issues/259">Issue #259</a> を閉じた状態から再オープン（c）。別試行は Status In Progress・判断状態 In review のままクローズ（a）</dd>
+          <dt>結果</dt><dd>(c) は再オープン後に両状態 Todo。(a) はクローズが差し戻され、Issue が開き、両状態 Todo に戻った</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49073329571">再オープン run</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49073470020">クローズガード run</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/260#issuecomment-7667534347">再テスト記録</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-7" data-proof-kind="other">証跡7：手動の全件照合と実ボードへの影響</h3>
+        <dl>
+          <dt>やり方</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/265">PR #265</a> のマージ後、main の workflow を手動起動し、判断 Done・Status Todo のテスト Issue と Project 全164件を実行前後で比較</dd>
+          <dt>結果</dt><dd>手動 run は成功。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/259">Issue #259</a> は判断状態 Done・Status Todo から Status Done へ同期。全件20件が変化。schedule 発火は未確認</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49115527689">手動 run</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/260#issuecomment-7673295143">全164件の差分</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/178#issuecomment-7673238401">Issue #178 の再オープン理由</a></dd>
         </dl>
       </article>
     </section>
@@ -127,27 +145,36 @@
       <p id="po-done-decision"><strong>PO判断:</strong> この Issue を Done にするか</p>
       <div id="pull-request-status">
         <h3>関係する PR</h3>
-        <ul><li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/258">PR #258</a>は未マージ。</li></ul>
+        <p>下記の関連PRはすべてマージ済み。</p>
+        <ul>
+          <li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/258">PR #258</a> は開閉同期とスキル経路を追加し、66b5cce でマージ。<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49066710816">CI</a> は12チェック成功。</li>
+          <li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/261">PR #261</a> は判断状態フィールドの照合を修正し、e02e1db でマージ。<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49072912675">CI</a> 成功。</li>
+          <li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/262">PR #262</a> は cron を毎時7・22・37・52分へ移し、47403a1 でマージ。<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49078170126">CI</a> 成功。</li>
+          <li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/264">PR #264</a> は定期実行と同じ全件照合の手動起動入口を追加し、dcb59fc でマージ。<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49111709225">CI</a> 成功。</li>
+          <li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/265">PR #265</a> は同じ処理を検証として手動で1回起動する許可条件を記録し、909357e でマージ。<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49115320707">CI</a> 成功。</li>
+          <li><a href="https://github.com/M0G3K0/image-to-3d-app/issues/260">Issue #260</a> は開いたまま。schedule による実行は未確認。</li>
+        </ul>
       </div>
       <p id="out-of-scope">今回の対象外: CI 出口ゲートの追加。GitHub Actions ではスキル経由の事実を判定できず、成果物の配置場所と対象外基準も未定義のため見送り。</p>
       <section id="requirement-coverage">
         <h3>対象 Issue の要件と扱い</h3>
         <ul>
-          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/175">完了条件1</a>: ボード開閉条件を自動化する。再オープン時は Status と判断状態を Todo に戻し、子 Issue がすべて Done・未マージの紐づき PR なし・判断状態 Done の3条件で Status を Done に同期する。扱いと理由: 一部未完了。PR の実装とテスト記録はあるが、自動レビューの未解決指摘4件があり、対象範囲の判断待ち。</li>
-          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/175">完了条件2</a>: PROJECTS_PAT 登録、PR への実装、CI 通過、マージ後の有効化。扱いと理由: Issue 本文に secret 登録済みと記録され、PR の CI は成功。未マージのため main での有効化は未確認。</li>
-          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/175">完了条件3</a>: entrance の3経路、development-workflow の開始条件と確認 HTML への出口、AGENTS.md の入口適用範囲を整える。扱いと理由: PR 差分に記載変更があり、最新コミットの CI も成功。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/175">完了条件1</a>: ボード開閉条件を自動化する。再オープン時は Status と判断状態を Todo に戻し、子 Issue がすべて Done・未マージの紐づき PR なし・判断状態 Done の3条件で Status を Done に同期する。扱いと理由: Issue イベントの再オープンとクローズガード、および3シナリオを実ボードで確認。Project 全件の手動照合も成功したが、schedule の発火自体は未確認のため、定期照合の実行は未検証。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/175">完了条件2</a>: PROJECTS_PAT 登録、PR への実装、CI 通過、マージ後の有効化。扱いと理由: Secret 登録は Issue 本文に記録済み。PR 群の CI は成功し、変更は main にマージ済み。手動起動も成功したが、定期実行は未確認。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/175">完了条件3</a>: entrance の3経路、development-workflow の開始条件と確認 HTML への出口、AGENTS.md の入口適用範囲を整える。扱いと理由: 入口経路と開始・完了条件の記載変更があり、実装 PR は CI 通過後にマージ済み。</li>
           <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/175">完了条件4</a>: シグマの定期検知を削除し、自動検知の運用を残さない。扱いと理由: Issue 本文では削除済みと記録。外部の定期検知設定はこの PR 差分から独立照合していない。</li>
-          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/175">完了条件5</a>: PO が判断できる完了根拠を確認 HTML に示す。扱いと理由: 本 HTML を作成し構造検査に合格。PO の判断、PR マージ、Issue クローズは未実施。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/175">完了条件5</a>: PO が判断できる完了根拠を確認 HTML に示す。扱いと理由: 本 HTML にテスト・CI・実ボードの前後結果を記録し、構造検査に合格。PO の Done 判断と Issue クローズは未実施。</li>
         </ul>
       </section>
       <dl>
         <dt>依頼者と受注者</dt><dd>依頼者: シグマ。作成者: Codex。</dd>
         <dt>HTML作成者</dt><dd>Codex</dd>
         <dt>役割</dt><dd>シグマは確定事項と PO 判断を管理。Codex は一次資料を照合し、HTML を作成。</dd>
-        <dt>正本の版</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/258">PR #258</a> の最新コミット 576ae38484289fec5d64991aca429a20954f19a7</dd>
-        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/175">Issue #175</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/175#issuecomment-7666097111">確定記録</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/258">PR #258</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49066710816">CI 実行</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/175#issuecomment-7344600161">開始記録</a></dd>
+        <dt>正本の版</dt><dd>main の現行コミット <a href="https://github.com/M0G3K0/image-to-3d-app/commit/909357e265a4fd3f0db015501ab83bfc56e557aa">909357e</a>。<a href="https://github.com/M0G3K0/image-to-3d-app/pull/258">PR #258</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/261">PR #261</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/262">PR #262</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/264">PR #264</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/265">PR #265</a> を順に反映</dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/175">Issue #175</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/175#issuecomment-7666097111">確定記録</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/258">PR #258</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/261">PR #261</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/262">PR #262</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/264">PR #264</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/265">PR #265</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49115527689">手動 run</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/260#issuecomment-7673295143">全件照合記録</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/175#issuecomment-7344600161">開始記録</a></dd>
       </dl>
       <h3>初見チェックやレビューで出た指摘</h3>
+      <p>以下5件は<a href="https://github.com/M0G3K0/image-to-3d-app/pull/258">PR #258</a> 初版のHTML作成時点での記録。後続PRの実装と今回の実ボード検証は別の証跡に記載し、初版時の指摘記録は残す。</p>
       <ul id="feedback-findings" data-findings="present">
         <li class="feedback-finding" data-po-decision="accepted_by_po">Project の項目変更をイベントで検知できないとの指摘は、15分ごとの schedule 照合に変更して対応。Issue の確定条件にも反映済み。<a href="https://github.com/M0G3K0/image-to-3d-app/pull/258#discussion_r4899530095">[レビュー1]</a> <a href="https://github.com/M0G3K0/image-to-3d-app/pull/258">[PR #258]</a></li>
         <li class="feedback-finding" data-po-decision="pending">別リポジトリの子 Issue を番号だけで扱うと誤った Issue を操作するとの指摘。最新差分で repository identity の保持は確認できず、対応判断待ち。<a href="https://github.com/M0G3K0/image-to-3d-app/pull/258#discussion_r4899530100">[レビュー2]</a> <a href="https://github.com/M0G3K0/image-to-3d-app/pull/258">[PR #258]</a></li>
@@ -161,9 +188,25 @@
         <li><time datetime="2026-12-12">2026-12-12</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/258">PR #258</a>を作成し、開閉同期の workflow とテストを追加した。</li>
         <li><time datetime="2026-12-12">2026-12-12</time> — 個人 Project の項目変更イベントを使えないため、15分ごとの schedule 照合へ変更した。</li>
         <li><time datetime="2026-12-13">2026-12-13</time> — PO 指示と三者合意により、スキル経路接続と入口適用範囲を追加。Issue 本文に現在の確定事項を記録した。</li>
-        <li><time datetime="2026-12-13">2026-12-13</time> — 最新コミット 576ae38 の CI 12件が成功。確認 HTML は作成済み、PR は未マージで PO 判断待ち。</li>
+        <li><time datetime="2026-12-13">2026-12-13</time> — 初版作成時点でコミット 576ae38 の CI 12件が成功。初版HTMLを提出し、当時はPR未マージ・PO判断待ちと記録した。</li>
+        <li><time datetime="2026-12-13">2026-12-13</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/258">PR #258</a> を05:03 UTCにマージ。Issue 作成とクローズ時の実ボード試験で <a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49070588003">run 49070588003</a> と <a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49070622549">run 49070622549</a> が失敗。</li>
+        <li><time datetime="2026-12-13">2026-12-13</time> — 原因は Project 判断状態フィールド名の固定値 <code>disicion</code>。実ボードのフィールドと一致せず、Issue イベント処理が必要フィールドを取得できなかった。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/260#issuecomment-7666655027">Issue #260 の原因記録</a>。</li>
+        <li><time datetime="2026-12-13">2026-12-13</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/261">PR #261</a> を05:46 UTCにマージし、実 Project の判断フィールド照合を修正。続く実ボード試験で再オープン（<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49073329571">run 49073329571</a>）と不正クローズガード（<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49073470020">run 49073470020</a>）が成功。PR のクローズ指定で <a href="https://github.com/M0G3K0/image-to-3d-app/issues/260">Issue #260</a> は条件未達のまま自動クローズされ、13:18 UTCにシグマが再オープンして記録した（<a href="https://github.com/M0G3K0/image-to-3d-app/issues/260#issuecomment-7673005649">是正記録</a>）。</li>
+        <li><time datetime="2026-12-13">2026-12-13</time> — schedule が発火しないため、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/262">PR #262</a> で cron を毎時7・22・37・52分へ変更し06:50 UTCにマージ。時刻変更後も run は作られず、schedule 実行記録は0件のまま（<a href="https://github.com/M0G3K0/image-to-3d-app/issues/260#issuecomment-7667985826">観測記録</a>）。</li>
+        <li><time datetime="2026-12-13">2026-12-13</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/264">PR #264</a> で定期実行と同じ全件照合の手動起動入口を追加し、13:03 UTCにマージ。</li>
+        <li><time datetime="2026-12-13">2026-12-13</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/265">PR #265</a> で同一処理を検証として手動で1回起動する許可条件に置き換え、13:28 UTCにマージ。</li>
+        <li><time datetime="2026-12-13">2026-12-13</time> — 13:34 UTCの <a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49115527689">手動起動 run</a> が成功。テスト用 <a href="https://github.com/M0G3K0/image-to-3d-app/issues/259">Issue #259</a> でシナリオ (b) の Todo→Done 同期を確認し、以前の (a)(c) と合わせ3シナリオすべてを実ボードで確認。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/259">Issue #259</a> は13:37 UTCにテスト完了としてクローズ。
+        </li>
+        <li><time datetime="2026-12-13">2026-12-13</time> — 手動全件照合で Project の164件を比較し、20件に変化。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/259">Issue #259</a>の同期が1件、再オープンが19件。判断状態 Done だった <a href="https://github.com/M0G3K0/image-to-3d-app/issues/178">Issue #178</a> は、未マージの <a href="https://github.com/M0G3K0/image-to-3d-app/pull/202">PR #202</a> がクローズを止める条件に該当したため再オープン。統合済みIssueを再オープン対象に含めるかは未決で、schedule発火も未確認。</li>
       </ol>
       <p>確認 HTML の PO 差し戻し回数: 0回（今回が初回提出）。</p>
+      <h3>全件照合で残った確認事項</h3>
+      <ul>
+        <li><a href="https://github.com/M0G3K0/image-to-3d-app/issues/178">Issue #178</a> は判断状態 Done でも再オープンされた。実行時通知は未マージの <a href="https://github.com/M0G3K0/image-to-3d-app/pull/202">PR #202</a> を理由として示す。main の <a href="https://github.com/M0G3K0/image-to-3d-app/blob/909357e265a4fd3f0db015501ab83bfc56e557aa/.github/scripts/board_lifecycle.py#L104-L110">クローズ判定</a>は判断状態 In review と未マージPRをそれぞれ阻害条件にしており、Decision Done でもPRが開いていれば再オープンされる。</li>
+        <li>全件差分: <a href="https://github.com/M0G3K0/image-to-3d-app/issues/259">Issue #259</a> は判断状態 Done・Status Todo から Status Done へ同期。再オープン19件は「Issue closed・Status Done」から「Issue open・Status Todo・判断状態 Todo」へ変化した。対象: <a href="https://github.com/M0G3K0/image-to-3d-app/issues/46">Issue #46</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/49">Issue #49</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/50">Issue #50</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/51">Issue #51</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/52">Issue #52</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/54">Issue #54</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/60">Issue #60</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/67">Issue #67</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/89">Issue #89</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/94">Issue #94</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/165">Issue #165</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/178">Issue #178</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/180">Issue #180</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/181">Issue #181</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/227">Issue #227</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/235">Issue #235</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/236">Issue #236</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/254">Issue #254</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/256">Issue #256</a>。内訳は判断状態 In review が17件、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/227">Issue #227</a>が未設定、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/178">Issue #178</a>が Done。</li>
+        <li><a href="https://github.com/M0G3K0/image-to-3d-app/issues/235">Issue #235</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/236">Issue #236</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/254">Issue #254</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/256">Issue #256</a> は <a href="https://github.com/M0G3K0/image-to-3d-app/issues/120">Issue #120</a> への集約後に閉じられていた（<a href="https://github.com/M0G3K0/image-to-3d-app/issues/235">Issue #235</a> は NOT_PLANNED）。統合・不要を理由に閉じた Issue を将来の全件照合から除外するかは未決。</li>
+        <li><a href="https://github.com/M0G3K0/image-to-3d-app/issues/260">Issue #260</a> は開いたまま。workflow_dispatch の実行と全件照合は成功したが、schedule 起動の記録は0件で、15分ごとの自動起動は確認できていない。</li>
+      </ul>
     </section>
   </main>
 </body>
