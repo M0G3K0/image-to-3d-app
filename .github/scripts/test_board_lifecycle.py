@@ -1,3 +1,8 @@
+import contextlib
+import io
+import json
+import os
+import tempfile
 import unittest
 from unittest.mock import patch
 from datetime import datetime, timedelta, timezone
@@ -6,6 +11,7 @@ from pathlib import Path
 from board_lifecycle import (
     BoardLifecycle,
     GitHubAPIError,
+    IssueReference,
     NotFound,
     PARENT_CASCADE_PENDING_MARKER,
     completion_conditions,
@@ -16,7 +22,9 @@ from board_lifecycle import (
     latest_completed_inventory_baseline,
     parse_github_datetime,
     parse_issue_references,
+    parse_task_issue_references,
     parse_task_issue_numbers,
+    main,
     should_update,
 )
 
@@ -82,10 +90,88 @@ Related #88 is not a task.
             "#12 https://github.com/M0G3K0/image-to-3d-app/issues/13 "
             "https://github.com/other/repo/issues/14", "M0G3K0/image-to-3d-app"), {12, 13})
 
+    def test_task_list_parser_preserves_external_repository_identity(self):
+        refs = parse_task_issue_references(
+            "- [ ] https://github.com/other/repo/issues/12\n"
+            "- [ ] M0G3K0/image-to-3d-app#13\n"
+            "- [ ] #14",
+            "M0G3K0/image-to-3d-app",
+        )
+        self.assertEqual(refs, {
+            IssueReference("other/repo", 12),
+            IssueReference("M0G3K0/image-to-3d-app", 13),
+            IssueReference("M0G3K0/image-to-3d-app", 14),
+        })
+        self.assertEqual(parse_task_issue_numbers(
+            "- [ ] https://github.com/other/repo/issues/12\n"
+            "- [ ] #14", "M0G3K0/image-to-3d-app"), {14})
+
     def test_field_updates_are_idempotent(self):
         self.assertFalse(should_update("Todo", "Todo"))
         self.assertTrue(should_update("In Progress", "Todo"))
         self.assertTrue(should_update(None, "Todo"))
+
+
+class RepositoryAndPaginationTests(unittest.TestCase):
+    REPO = "M0G3K0/image-to-3d-app"
+
+    def test_external_sub_issue_with_same_number_is_not_treated_as_local_child(self):
+        class ChildAPI:
+            def rest(self, method, path, body=None):
+                if path.endswith("/issues/1"):
+                    return {"number": 1, "body": "- [ ] https://github.com/other/repo/issues/12"}
+                if "/issues/1/sub_issues?" in path:
+                    return [{"number": 12, "repository_url": "https://api.github.com/repos/other/repo"}]
+                raise AssertionError(f"Unexpected request: {method} {path}")
+
+        lifecycle = BoardLifecycle(ChildAPI(), self.REPO, "project-node", "M0G3K0")
+
+        self.assertEqual(lifecycle.child_issues(1), {IssueReference("other/repo", 12)})
+        self.assertEqual(lifecycle.descendants(1), [])
+
+    def test_external_parent_with_same_number_is_not_a_local_ancestor(self):
+        class ParentAPI:
+            def rest(self, method, path, body=None):
+                if path.endswith("/issues/12/parent"):
+                    return {"number": 1, "repository_url": "https://api.github.com/repos/other/repo"}
+                if "/issues?" in path:
+                    return []
+                raise AssertionError(f"Unexpected request: {method} {path}")
+
+        lifecycle = BoardLifecycle(ParentAPI(), self.REPO, "project-node", "M0G3K0")
+
+        self.assertEqual(lifecycle.parent_issues(12), {IssueReference("other/repo", 1)})
+        self.assertFalse(lifecycle.is_descendant_of(12, 1))
+
+    def test_linked_pull_request_timeline_reads_pages_after_the_first_100_events(self):
+        class TimelineAPI:
+            def __init__(self):
+                self.paths = []
+
+            def rest(self, method, path, body=None):
+                self.paths.append(path)
+                if "&page=1" in path:
+                    return [{"event": "labeled"} for _ in range(100)]
+                if "&page=2" in path:
+                    return [
+                        {"event": "cross-referenced", "source": {"issue": {
+                            "number": 44, "pull_request": {"url": "https://api.github.com/repos/M0G3K0/image-to-3d-app/pulls/44"},
+                            "repository": {"full_name": "M0G3K0/image-to-3d-app"},
+                        }}},
+                        {"event": "cross-referenced", "source": {"issue": {
+                            "number": 45, "pull_request": {"url": "https://api.github.com/repos/other/repo/pulls/45"},
+                            "repository": {"full_name": "other/repo"},
+                        }}},
+                    ]
+                raise AssertionError(f"Unexpected request: {method} {path}")
+
+        api = TimelineAPI()
+        lifecycle = BoardLifecycle(api, self.REPO, "project-node", "M0G3K0")
+
+        self.assertEqual(lifecycle.linked_pull_requests(5), [44])
+        self.assertEqual(len(api.paths), 2)
+        self.assertIn("page=1", api.paths[0])
+        self.assertIn("page=2", api.paths[1])
 
 
 class FakeLifecycle(BoardLifecycle):
@@ -152,7 +238,10 @@ class FakeLifecycle(BoardLifecycle):
         return self._descendants.get(root_number, [])
 
     def child_issues(self, number):
-        return set(self.children.get(number, []))
+        return {
+            child if isinstance(child, IssueReference) else IssueReference(self.repo, child)
+            for child in self.children.get(number, [])
+        }
 
     def item_values(self, item_id):
         return self.items[item_id]
@@ -164,7 +253,10 @@ class FakeLifecycle(BoardLifecycle):
         return self.project_items
 
     def parent_issues(self, child_number):
-        return self.parents.get(child_number, set())
+        return {
+            parent if isinstance(parent, IssueReference) else IssueReference(self.repo, parent)
+            for parent in self.parents.get(child_number, set())
+        }
 
     def post_guard_comment(self, number, blocker_key, message):
         self.comments.append((number, blocker_key, message))
@@ -252,6 +344,39 @@ class TransitionTests(unittest.TestCase):
         self.assertEqual(lifecycle.states[1], "open")
         self.assertEqual(lifecycle.fields[1]["Status"], "Todo")
         self.assertEqual(lifecycle.fields[1]["Decision"], "Todo")
+
+    def test_stale_close_event_is_ignored_when_issue_has_since_been_reopened(self):
+        lifecycle = FakeLifecycle({1: "open"}, {1: {"Status": "In Progress", "Decision": "Done"}})
+        old_close_event = {"state": "closed", "closed_at": "2026-12-13T12:59:00Z"}
+
+        lifecycle.handle_closed(1, old_close_event)
+
+        self.assertEqual(lifecycle.states[1], "open")
+        self.assertEqual(lifecycle.fields[1], {"Status": "In Progress", "Decision": "Done"})
+        self.assertEqual(lifecycle.field_updates, [])
+        self.assertEqual(lifecycle.comments, [])
+
+    def test_stale_close_event_is_ignored_after_a_newer_close_transition(self):
+        lifecycle = FakeLifecycle({1: "closed"}, {1: {"Status": "Done", "Decision": "Done"}})
+        current = lifecycle.get_issue(1)
+        current["closed_at"] = "2026-12-13T13:00:01Z"
+        old_close_event = {"state": "closed", "closed_at": "2026-12-13T13:00:00Z"}
+
+        lifecycle.handle_closed(1, old_close_event)
+
+        self.assertEqual(lifecycle.states[1], "closed")
+        self.assertEqual(lifecycle.fields[1], {"Status": "Done", "Decision": "Done"})
+        self.assertEqual(lifecycle.field_updates, [])
+
+    def test_stale_reopen_event_is_ignored_when_issue_is_now_closed(self):
+        lifecycle = FakeLifecycle({1: "closed"}, {1: {"Status": "Done", "Decision": "Done"}})
+        old_reopen_event = {"state": "open", "updated_at": "2026-12-13T12:59:00Z"}
+
+        lifecycle.handle_reopened(1, old_reopen_event)
+
+        self.assertEqual(lifecycle.states[1], "closed")
+        self.assertEqual(lifecycle.fields[1], {"Status": "Done", "Decision": "Done"})
+        self.assertEqual(lifecycle.field_updates, [])
 
     def test_no_po_review_initial_done_is_allowed_but_reopen_invalidates_it(self):
         lifecycle = FakeLifecycle({1: "closed"}, {1: {"Status": "Done", "Decision": "Done"}})
@@ -984,6 +1109,62 @@ class TransitionTests(unittest.TestCase):
 
         self.assertEqual(definitions["Status"].id, "status-field")
         self.assertEqual(definitions["Decision"].id, "decision-field")
+
+
+class EntryPointTests(unittest.TestCase):
+    def run_main_with_event(self, payload, event_name="pull_request"):
+        with tempfile.TemporaryDirectory() as directory:
+            event_path = Path(directory) / "event.json"
+            summary_path = Path(directory) / "summary.md"
+            event_path.write_text(json.dumps(payload), encoding="utf-8")
+            environment = {
+                "GITHUB_REPOSITORY": "M0G3K0/image-to-3d-app",
+                "GITHUB_TOKEN": "repo-token",
+                "GITHUB_EVENT_NAME": event_name,
+                "GITHUB_EVENT_PATH": str(event_path),
+                "GITHUB_STEP_SUMMARY": str(summary_path),
+            }
+            with patch.dict(os.environ, environment, clear=True), contextlib.redirect_stdout(io.StringIO()):
+                result = main([])
+            summary = summary_path.read_text(encoding="utf-8") if summary_path.exists() else ""
+            return result, summary
+
+    def test_merged_fork_pr_without_projects_secret_is_logged_and_succeeds(self):
+        payload = {
+            "action": "closed",
+            "pull_request": {
+                "number": 42,
+                "merged": True,
+                "head": {"repo": {"full_name": "contributor/fork"}},
+                "base": {"repo": {"full_name": "M0G3K0/image-to-3d-app"}},
+            },
+        }
+
+        result, summary = self.run_main_with_event(payload)
+
+        self.assertEqual(result, 0)
+        self.assertIn("PROJECTS_PAT が利用できないため", summary)
+        self.assertIn("次回の照合で再確認", summary)
+
+    def test_merged_same_repository_pr_without_projects_secret_remains_an_error(self):
+        payload = {
+            "action": "closed",
+            "pull_request": {
+                "number": 43,
+                "merged": True,
+                "head": {"repo": {"full_name": "M0G3K0/image-to-3d-app"}},
+                "base": {"repo": {"full_name": "M0G3K0/image-to-3d-app"}},
+            },
+        }
+
+        result, summary = self.run_main_with_event(payload)
+
+        self.assertEqual(result, 2)
+        self.assertEqual(summary, "")
+
+    def test_no_pull_request_target_trigger_is_added(self):
+        workflow = (Path(__file__).resolve().parents[1] / "workflows" / "board-lifecycle.yml").read_text()
+        self.assertNotIn("pull_request_target:", workflow)
 
 
 class InventoryTriggerTests(unittest.TestCase):
