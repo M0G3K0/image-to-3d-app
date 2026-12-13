@@ -22,9 +22,9 @@ python3 ~/workspace/custom-connectors/custom.github-projects/bin/gh_projects.py 
 
 ## Projects の Status と assign を更新する
 
-更新前に対象・専用 Issue とボードの最新値を読み直す。対象アイテムの Projects の Status と assign を主手順で更新する。フィールドと選択肢は[共通の取得手順](../../issue-preparation/references/project-reading.md)で `list_project_fields` を使って確認し、Status・In Progress と assign・次の担当（ひかこ／シグマ／Codex）の ID をそれぞれ特定する。
+更新前に対象・専用 Issue とボードの最新値を読み直す。選定時は対象アイテムの Projects の assign だけを更新し、Status は変更しない。フィールドと選択肢は[共通の取得手順](../../issue-preparation/references/project-reading.md)で `list_project_fields` を使って確認し、assign・次の担当（ひかこ／シグマ／Codex）の ID を特定する。
 
-対象アイテム ID と各フィールド・選択肢 ID を確認し、次の mutation を Status と assign のそれぞれに対して実行する。上記リンク先と同じ `graphql <クエリファイル>` を使う。
+対象アイテム ID と assign フィールド・選択肢 ID を確認し、次の mutation を assign に対して実行する。上記リンク先と同じ `graphql <クエリファイル>` を使う。
 
 ```graphql
 mutation {
@@ -37,7 +37,7 @@ mutation {
 }
 ```
 
-Status は In Progress、assign は次の担当を指定する。片方だけ成功した場合は選定完了とせず、成功範囲と未実施を記録し、再取得して残りを修復する。
+assign は次の担当を指定する。Status は選定前の値を保つ。assign の更新に失敗した場合は選定完了とせず、成功範囲と未実施を記録し、再取得して修復する。
 
 Issue assignees の設定が別途必要な場合だけ、対象 Issue と GitHub ユーザーの node ID を確認し、次を実行する。Issue assignees は Projects の assign の代わりにしない。
 
@@ -49,4 +49,4 @@ mutation {
 }
 ```
 
-ID・型・選択肢や競合状態を確認できなければ操作せず更新失敗とする。更新の前後に対象・専用 Issue とボードを読み直し、Status が In Progress、assign が指定した次の担当であることをそれぞれ読み戻す。必要に応じて更新した Issue assignees も読み戻す。両 Issue の記録、成功範囲と再開条件を確認する。
+ID・型・選択肢や競合状態を確認できなければ操作せず更新失敗とする。更新の前後に対象・専用 Issue とボードを読み直し、Status が選定前から変わっていないこと、assign が指定した次の担当であることを確認する。必要に応じて更新した Issue assignees も読み戻す。両 Issue の記録、成功範囲と再開条件を確認する。実際の作業開始に伴う Status の In Progress への変更は、受注者が開発ワークフローに入って着手するときに行う。

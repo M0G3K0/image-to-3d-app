@@ -13,10 +13,9 @@
 - 構造と責務は `docs/architecture.md`、テスト範囲は `docs/testing.md` を読む。
 - 実サービスへの手動デプロイは `docs/deployment.md` を読む。
 - 起票・トリアージ・見積もり・分割・スプリント配置・ボード更新・判断の記録を始めるときは `docs/project-workflow.md` の該当節を読む。
-- Issue の起票・編集・準備は `.agents/skills/entrance/SKILL.md` から始める。
+- Issue の起票・編集・準備・選定、または特定 Issue の実装・検証・完了確認を始めるときは、着手前に `.agents/skills/entrance/SKILL.md` を読んで経路を判定する。
 
-機能・契約の変更、設計の検討、文書の作成を始めるときは、
-`.agents/skills/development-workflow/SKILL.md` を必ず読む。
+Issue に紐づかない一般の調査・設計・文書作成や機能・契約の変更を始めるときは、`.agents/skills/development-workflow/SKILL.md` を必ず読む。
 その他の作業で判断するときも、この手順の「判断して進める」を参照する。
 スキルが自動で表示されない場合も、このパスを通常のファイルとして読む。
 
