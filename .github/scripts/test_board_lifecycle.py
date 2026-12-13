@@ -331,6 +331,27 @@ class TransitionTests(unittest.TestCase):
         self.assertEqual(lifecycle.states[2], "closed")
         self.assertEqual(lifecycle.fields[2], {"Status": "Done", "Decision": "Todo"})
 
+    def test_project_poll_finishes_parent_cascade_when_close_event_was_missed(self):
+        lifecycle = FakeLifecycle(
+            {1: "closed", 2: "open"},
+            {1: {"Status": "Todo", "Decision": "Done"},
+             2: {"Status": "Todo", "Decision": "Todo"}},
+            descendants={1: [2]},
+        )
+        lifecycle.parents[2] = {1}
+        lifecycle.items["item-1"] = (
+            {"Status": "Todo", "Decision": "Done"},
+            {"number": 1, "repository": {"nameWithOwner": lifecycle.repo}},
+        )
+
+        lifecycle.handle_project_item("item-1")
+
+        self.assertEqual(lifecycle.states[1], "closed")
+        self.assertEqual(lifecycle.states[2], "closed")
+        self.assertEqual(lifecycle.fields[1]["Status"], "Done")
+        self.assertEqual(lifecycle.fields[2], {"Status": "Done", "Decision": "Todo"})
+        self.assertTrue(lifecycle.comments_by_issue[2])
+
     def test_parent_cascade_marker_does_not_exempt_independent_child_close_after_reopen(self):
         lifecycle = FakeLifecycle(
             {1: "closed", 2: "open"},
@@ -463,7 +484,8 @@ class TransitionTests(unittest.TestCase):
         self.assertIn("workflow_dispatch:", workflow)
         self.assertIn("github.ref == 'refs/heads/main'", workflow)
         self.assertIn("github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'", workflow)
-        self.assertIn("'project-poll'", workflow)
+        self.assertIn("github.event.action == 'closed'", workflow)
+        self.assertIn("'close-cascade-and-project-poll'", workflow)
         self.assertIn("cancel-in-progress: false", workflow)
 
     def test_scheduled_poll_rechecks_parent_after_project_field_edit(self):

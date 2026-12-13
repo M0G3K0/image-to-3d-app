@@ -827,7 +827,7 @@ class BoardLifecycle:
         return True
 
     def handle_project_item(self, item_id: str) -> None:
-        values, content = self.item_values(item_id)
+        _, content = self.item_values(item_id)
         if (content.get("__typename") == "PullRequest"
                 or content.get("repository", {}).get("nameWithOwner") != self.repo or not content.get("number")):
             print("Project item is not an Issue in the configured repository; skipped")
@@ -838,13 +838,9 @@ class BoardLifecycle:
             if self.is_pre_cutover_closed_issue(issue):
                 print(f"Issue #{number} was closed before the new rule's merge; grandfathered without changes")
                 return
-            open_prs = self.open_linked_pull_requests(number)
-            blockers = self.closed_issue_blockers(issue, values.get(DECISION_FIELD), open_prs)
-            if blockers:
-                self.reject_close(number, blockers)
-            else:
-                # Valid parent-cascade children remain closed while their parent's close is valid.
-                self.set_field(issue, STATUS_FIELD, "Done")
+            # Reuse the close handler so a scheduled poll can finish a parent
+            # cascade if its original close event failed or was superseded.
+            self.handle_closed(number)
         else:
             self.sync_completion(number)
         # The scheduled scan refreshes every item before processing any of them,
