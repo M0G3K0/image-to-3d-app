@@ -697,14 +697,16 @@ def validate_structure(
         if report.top_level_flow != expected_flow or report.opening_note_count != 1:
             errors.append("冒頭4区分の直後に一行注記を置き、証跡と補足情報を続ける")
         note = normalize("".join(report.opening_note_text))
-        if "未マージ" not in note and "PRなし" not in note:
-            errors.append("冒頭注記に未マージPRの番号と状態、またはPRなしを直接書く")
+        if not re.search(r"未マージ|マージ済み|PRなし", note):
+            errors.append("冒頭注記に関連PRの状態（未マージ・マージ済み・PRなし）を直接書く")
         if "対象外:" not in note or "未実施:" not in note:
             errors.append("冒頭注記に対象外と未実施の項目を直接書く")
         if re.search(r"(?:対象外|未実施):\s*(?:詳しくは)?補足情報(?:に記載|を参照|参照)", note):
             errors.append("冒頭注記を補足情報への誘導だけにしない")
-        if "未マージ" in note and not any(pull_number_from_github_url(href) for href in report.opening_note_links):
-            errors.append("冒頭注記の未マージPR番号をPRへのリンクにする")
+        if re.search(r"未マージ|マージ済み", note) and not any(
+            pull_number_from_github_url(href) for href in report.opening_note_links
+        ):
+            errors.append("冒頭注記の関連PR番号をPRへのリンクにする")
 
         opening_text = normalize("".join(report.opening_text))
         if len(opening_text) > MAX_OPENING_CHARS:

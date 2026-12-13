@@ -149,7 +149,9 @@ Issueの起票・編集・準備、次の着手Issueの選定、または特定I
 
 受注者は作業の終わりにPR、CI、DoD条件ごとの確認結果、未解決点を含めて報告する。シグマとCodexは一次資料・テスト・CIの証拠でDoDの充足を確認し、必要な壁打ちで未解消の反対がないことを確かめる。この確認はPOのDone判断とは別である。
 
-PO確認が必要なIssueでは、未マージPRの差分とCI結果などの一次資料から[PO確認HTML](../.agents/skills/po-confirmation-html/SKILL.md)を作り、シグマが検査と一次資料照合を行う。HTMLはマージ前の証拠で作成する。POが特定の追加Issueに `事前確認が必要（確認までマージしない）` と記録した場合を除き、シグマはDoDの証拠確認後にPRをマージする。マージ後はマージ状態・コミットをHTMLへ反映し、最終検査と一次資料照合を済ませてから `disicion` をIn reviewへ更新し、HTMLをPOへ提示する。Issueは開いたままにする。
+PO確認が必要なIssueでは、未マージPRの差分とCI結果などの一次資料から[PO確認HTML](../.agents/skills/po-confirmation-html/SKILL.md)を作り、シグマが検査と一次資料照合を行う。通常はHTMLをマージ前の証拠から作り、POレビューを待たずにPRをマージする。マージ後はマージ状態・コミットをHTMLへ反映し、最終検査と一次資料照合を済ませてから `disicion` をIn reviewへ更新し、HTMLをPOへ提示する。Issueは開いたままにする。
+
+POが特定の追加Issueに `事前確認が必要（確認までマージしない）` と記録した場合は、未マージのHTMLをPOへ提示して事前確認を待つ。この提示時に `disicion` をIn reviewへ更新する。POが事前確認を終え、マージ可と明示するまでPRをマージしない。マージ後はHTMLのマージ状態・コミットを更新して再検査し、最終版をPOへ再提示する。Done判断は最終版に対して行う。
 
 POがレビューを終えたら、`disicion` をDoneに更新する。子IssueがすべてDone（または存在しない）、未マージの紐づきPRがない、`disicion` がDoneの3条件が揃うと、Project StatusがDoneへ同期される。IssueのクローズはPOが手動で行う。起票時にPO本人が `PO確認不要` と明記した例外ではHTML提示とIn reviewへの更新を省き、初期判断状態とその後の同期は[日常運用](#日常運用)に従う。
 

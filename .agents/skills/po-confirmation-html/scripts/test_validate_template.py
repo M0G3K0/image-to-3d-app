@@ -159,7 +159,16 @@ class ValidatorTests(unittest.TestCase):
         self.assert_rejected(make_report().replace('<p id="opening-note">', '<p id="not-opening-note">'), "一行注記")
 
     def test_026_opening_note_needs_pr_state(self) -> None:
-        self.assert_rejected(make_report(note="対象外: Issue #156。未実施: ブラウザー表示。"), "未マージPR")
+        self.assert_rejected(make_report(note="対象外: Issue #156。未実施: ブラウザー表示。"), "関連PRの状態")
+
+    def test_opening_note_accepts_merged_pr_with_link(self) -> None:
+        note = f'関連PR: <a href="{PR}">PR #257</a>はマージ済み。対象外: 保存ルール。未実施: POレビュー。'
+        html = make_report(note=note).replace("PR #257</a>は未マージ", "PR #257</a>はマージ済み")
+        self.assertEqual([], self.inspect(html))
+
+    def test_opening_note_requires_link_for_merged_pr(self) -> None:
+        note = "関連PR: PR #257はマージ済み。対象外: 保存ルール。未実施: POレビュー。"
+        self.assert_rejected(make_report(note=note), "関連PR番号をPRへのリンク")
 
     def test_027_opening_note_needs_exclusions(self) -> None:
         self.assert_rejected(make_report(note=f'関連PR: <a href="{PR}">PR #257</a>は未マージ。対象外: 補足情報に記載。未実施: ブラウザー表示。'), "補足情報への誘導だけ")
@@ -173,7 +182,7 @@ class ValidatorTests(unittest.TestCase):
         self.assert_rejected(make_report(note=note), "補足情報への誘導だけ")
 
     def test_030_opening_note_requires_linked_pr_number(self) -> None:
-        self.assert_rejected(make_report(note="関連PR: PR #257は未マージ。対象外: 保存。未実施: 表示。"), "未マージPR番号をPRへのリンク")
+        self.assert_rejected(make_report(note="関連PR: PR #257は未マージ。対象外: 保存。未実施: 表示。"), "関連PR番号をPRへのリンク")
 
     def test_031_opening_character_limit(self) -> None:
         self.assert_rejected(make_report(background="人が結果を短時間で確かめられる必要がある。" + "あ" * 1250 + "。"), "1200字以内")
