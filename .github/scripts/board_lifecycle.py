@@ -36,6 +36,13 @@ PARENT_CASCADE_PHASE_MARKER = re.compile(
     r"<!-- board-lifecycle:parent-cascade:(started|complete):v1 "
     r"parent=(\d+) parent_closed_at=(\S+) -->"
 )
+PARENT_CASCADE_PENDING_MARKER = re.compile(
+    r"<!-- board-lifecycle:parent-cascade-pending:v1 parent=(\d+) "
+    r"parent_closed_at=(\S+) after=(\S+) -->"
+)
+PARENT_CASCADE_INVALIDATION_MARKER = re.compile(
+    r"<!-- board-lifecycle:parent-cascade-invalidated:v1 issue=(\d+) event=(\S+) -->"
+)
 GITHUB_ACTIONS_BOT_LOGIN = "github-actions[bot]"
 TASK_LINE = re.compile(r"^\s*[-*+]\s+\[[ xX]\]\s+(.+)$")
 ISSUE_URL_REFERENCE = re.compile(r"https?://github\.com/([^/\s]+)/([^/\s]+)/issues/(\d+)")
@@ -628,8 +635,11 @@ class BoardLifecycle:
                     pending.append(child)
         return ordered
 
-    def apply_reopen_reset(self, number: int) -> None:
+    def apply_reopen_reset(self, number: int, event_at: str | None = None) -> None:
         issue = self.get_issue(number)
+        self.post_parent_cascade_invalidation_marker(
+            number, event_at or issue.get("closed_at") or issue.get("updated_at")
+        )
         self.set_issue_state(number, "open")
         # Any reopening invalidates both earlier completion and PO decision.
         self.set_field(issue, DECISION_FIELD, "Todo")
@@ -649,6 +659,65 @@ class BoardLifecycle:
             f"parent={parent_number} parent_closed_at={self.timestamp_text(parent_closed_at)} "
             f"child_closed_at={self.timestamp_text(child_closed_at)} -->"
         )
+
+    def latest_parent_cascade_invalidation_event(self, issue_number: int) -> str:
+        events = []
+        for comment in self.get_all_comments(issue_number):
+            if comment.get("user", {}).get("login") != GITHUB_ACTIONS_BOT_LOGIN:
+                continue
+            match = PARENT_CASCADE_INVALIDATION_MARKER.search(comment.get("body", ""))
+            if not match or int(match.group(1)) != issue_number:
+                continue
+            events.append(parse_github_datetime(match.group(2)))
+        if not events:
+            return "none"
+        return self.timestamp_text(max(events).isoformat())
+
+    def parent_cascade_pending_marker(self, parent_number: int, parent_closed_at: str,
+                                     after: str) -> str:
+        return (
+            "<!-- board-lifecycle:parent-cascade-pending:v1 "
+            f"parent={parent_number} parent_closed_at={self.timestamp_text(parent_closed_at)} "
+            f"after={after} -->"
+        )
+
+    def post_parent_cascade_pending_marker(self, child_number: int, parent_number: int,
+                                           parent_closed_at: str) -> None:
+        latest_invalidation = self.latest_parent_cascade_invalidation_event(child_number)
+        marker = self.parent_cascade_pending_marker(parent_number, parent_closed_at, latest_invalidation)
+        if any(
+            comment.get("user", {}).get("login") == GITHUB_ACTIONS_BOT_LOGIN
+            and marker in comment.get("body", "")
+            for comment in self.get_all_comments(child_number)
+        ):
+            return
+        self.api.rest("POST", self.path(f"issues/{child_number}/comments"), {
+            "body": f"{marker}\n親Issue #{parent_number} の一括クローズ処理で、この子Issueを閉じる予定の記録。"
+        })
+
+    def post_parent_cascade_invalidation_marker(self, number: int, event_at: str | None) -> None:
+        event_time = event_at or datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        marker = (
+            f"<!-- board-lifecycle:parent-cascade-invalidated:v1 issue={number} "
+            f"event={self.timestamp_text(event_time)} -->"
+        )
+        if any(
+            comment.get("user", {}).get("login") == GITHUB_ACTIONS_BOT_LOGIN
+            and marker in comment.get("body", "")
+            for comment in self.get_all_comments(number)
+        ):
+            return
+        self.api.rest("POST", self.path(f"issues/{number}/comments"), {
+            "body": f"{marker}\n再オープンにより、以前の親Issueによるクローズ承認を無効化した記録。"
+        })
+
+    def pending_parent_cascade_is_current(self, issue_number: int, parent_number: int,
+                                           parent_closed_at: str, pending_comment: dict[str, Any]) -> bool:
+        match = PARENT_CASCADE_PENDING_MARKER.search(pending_comment.get("body", ""))
+        if (not match or int(match.group(1)) != parent_number
+                or parse_github_datetime(match.group(2)) != parse_github_datetime(parent_closed_at)):
+            return False
+        return match.group(3) == self.latest_parent_cascade_invalidation_event(issue_number)
 
     def post_parent_cascade_marker(self, child_number: int, parent_number: int,
                                    parent_closed_at: str, child_closed_at: str) -> None:
@@ -716,27 +785,34 @@ class BoardLifecycle:
         if child_closed_time < cutoff:
             return False
 
-        markers = [
-            match
-            for comment in self.get_all_comments(child_number)
+        comments = self.get_all_comments(child_number)
+        final_markers = [
+            (int(match.group(1)), match.group(2), match.group(3), None)
+            for comment in comments
             if comment.get("user", {}).get("login") == GITHUB_ACTIONS_BOT_LOGIN
             and (match := PARENT_CASCADE_MARKER.search(comment.get("body", "")))
         ]
+        pending_markers = [
+            (int(match.group(1)), match.group(2), None, comment)
+            for comment in comments
+            if comment.get("user", {}).get("login") == GITHUB_ACTIONS_BOT_LOGIN
+            and (match := PARENT_CASCADE_PENDING_MARKER.search(comment.get("body", "")))
+        ]
+        markers = final_markers + pending_markers
         if not markers:
             return False
 
-        for match in markers:
-            parent_number = int(match.group(1))
+        for parent_number, marked_parent_closed_at, marked_child_closed_at, pending_comment in markers:
             if not self.is_descendant_of(child_number, parent_number):
                 continue
-            if parse_github_datetime(match.group(3)) != child_closed_time:
+            if marked_child_closed_at and parse_github_datetime(marked_child_closed_at) != child_closed_time:
                 # A later independent close after reopening invalidates the old marker.
                 continue
             parent = self.get_issue(parent_number)
             parent_closed_at = parent.get("closed_at")
             if parent.get("state") != "closed" or not parent_closed_at:
                 continue
-            if parse_github_datetime(match.group(2)) != parse_github_datetime(parent_closed_at):
+            if parse_github_datetime(marked_parent_closed_at) != parse_github_datetime(parent_closed_at):
                 # The parent was reopened and closed again after this cascade record.
                 continue
             if parse_github_datetime(parent_closed_at) < cutoff:
@@ -747,6 +823,12 @@ class BoardLifecycle:
                 continue
             if not self.has_parent_cascade_phase_marker("started", parent_number, parent_closed_at):
                 continue
+            if pending_comment is not None:
+                if self.has_completed_parent_cascade(parent):
+                    continue
+                if not self.pending_parent_cascade_is_current(
+                        child_number, parent_number, parent_closed_at, pending_comment):
+                    continue
             return True
         return False
 
@@ -772,7 +854,7 @@ class BoardLifecycle:
     def reject_close(self, number: int, blockers: list[str], subject: int | None = None) -> None:
         issue = self.get_issue(number)
         if issue.get("state") != "open":
-            self.apply_reopen_reset(number)
+            self.apply_reopen_reset(number, issue.get("closed_at"))
         else:
             # The root can already be open when a descendant blocks a parent cascade.
             self.set_field(issue, DECISION_FIELD, "Todo")
@@ -844,8 +926,21 @@ class BoardLifecycle:
                 print(f"Child Issue #{child_number} predates the new close rule; left unchanged")
                 continue
             if child.get("state") != "closed":
+                self.post_parent_cascade_pending_marker(child_number, number, parent_closed_at)
                 self.set_issue_state(child_number, "closed")
                 child = self.get_issue(child_number)
+                child_closed_at = child.get("closed_at")
+                if not child_closed_at:
+                    raise GitHubAPIError(f"子Issue #{child_number} のclosed_atがない")
+                self.post_parent_cascade_marker(child_number, number, parent_closed_at, child_closed_at)
+            elif any(
+                comment.get("user", {}).get("login") == GITHUB_ACTIONS_BOT_LOGIN
+                and PARENT_CASCADE_PENDING_MARKER.search(comment.get("body", ""))
+                and self.pending_parent_cascade_is_current(
+                    child_number, number, parent_closed_at, comment
+                )
+                for comment in self.get_all_comments(child_number)
+            ):
                 child_closed_at = child.get("closed_at")
                 if not child_closed_at:
                     raise GitHubAPIError(f"子Issue #{child_number} のclosed_atがない")
@@ -1108,6 +1203,7 @@ class BoardLifecycle:
 
     def handle_reopened(self, number: int) -> None:
         issue = self.get_issue(number)
+        self.post_parent_cascade_invalidation_marker(number, issue.get("updated_at"))
         self.set_field(issue, DECISION_FIELD, "Todo")
         self.set_field(issue, STATUS_FIELD, "Todo")
         print(f"Issue #{number} reopened: Status / Decision をTodoへリセット。Sprintは維持")

@@ -7,6 +7,7 @@ from board_lifecycle import (
     BoardLifecycle,
     GitHubAPIError,
     NotFound,
+    PARENT_CASCADE_PENDING_MARKER,
     completion_conditions,
     close_blockers,
     is_explicit_no_po_review,
@@ -176,12 +177,41 @@ class FakeLifecycle(BoardLifecycle):
             "user": {"login": "github-actions[bot]"},
         })
 
+    def post_parent_cascade_pending_marker(self, child_number, parent_number, parent_closed_at):
+        after = self.latest_parent_cascade_invalidation_event(child_number)
+        marker = self.parent_cascade_pending_marker(parent_number, parent_closed_at, after)
+        if any(marker in comment.get("body", "") for comment in self.get_all_comments(child_number)):
+            return
+        comments = self.comments_by_issue.setdefault(child_number, [])
+        comments.append({
+            "id": len(comments) + 1,
+            "body": f"{marker}\n親Issue #{parent_number} の子クローズ予定記録。",
+            "created_at": "2026-12-13T13:00:02Z",
+            "user": {"login": "github-actions[bot]"},
+        })
+
+    def post_parent_cascade_invalidation_marker(self, number, event_at):
+        event_time = event_at or "2026-12-13T13:00:03Z"
+        marker = (f"<!-- board-lifecycle:parent-cascade-invalidated:v1 issue={number} "
+                  f"event={self.timestamp_text(event_time)} -->")
+        if any(marker in comment.get("body", "") for comment in self.get_all_comments(number)):
+            return
+        comments = self.comments_by_issue.setdefault(number, [])
+        comments.append({
+            "id": len(comments) + 1,
+            "body": f"{marker}\n再オープンで旧親クローズ承認を無効化。",
+            "created_at": "2026-12-13T13:00:03Z",
+            "user": {"login": "github-actions[bot]"},
+        })
+
     def post_parent_cascade_phase_marker(self, phase, parent_number, parent_closed_at):
         marker = self.parent_cascade_phase_marker(phase, parent_number, parent_closed_at)
         if self.has_parent_cascade_phase_marker(phase, parent_number, parent_closed_at):
             return
         description = "開始" if phase == "started" else "完了"
-        self.comments_by_issue.setdefault(parent_number, []).append({
+        comments = self.comments_by_issue.setdefault(parent_number, [])
+        comments.append({
+            "id": len(comments) + 1,
             "body": f"{marker}\n親子一括クローズ処理の{description}記録。",
             "created_at": "2026-12-13T13:00:02Z",
             "user": {"login": "github-actions[bot]"},
@@ -433,6 +463,83 @@ class TransitionTests(unittest.TestCase):
         self.assertEqual(lifecycle.states[2], "closed")
         self.assertEqual(lifecycle.fields[2], {"Status": "Done", "Decision": "Todo"})
 
+    def test_parent_cascade_retry_recovers_when_child_marker_post_fails(self):
+        class FailsChildMarkerOnce(FakeLifecycle):
+            fail_child_marker = True
+
+            def post_parent_cascade_marker(self, child_number, parent_number, parent_closed_at, child_closed_at):
+                if self.fail_child_marker:
+                    self.fail_child_marker = False
+                    raise GitHubAPIError("simulated child marker post failure")
+                return super().post_parent_cascade_marker(
+                    child_number, parent_number, parent_closed_at, child_closed_at
+                )
+
+        lifecycle = FailsChildMarkerOnce(
+            {1: "closed", 2: "open"},
+            {1: {"Status": "Todo", "Decision": "Done"},
+             2: {"Status": "Todo", "Decision": "Todo"}},
+            descendants={1: [2]},
+        )
+        lifecycle.parents[2] = {1}
+
+        with self.assertRaisesRegex(GitHubAPIError, "simulated child marker post failure"):
+            lifecycle.handle_closed(1)
+
+        child = lifecycle.get_issue(2)
+        self.assertEqual(lifecycle.states[1], "closed")
+        self.assertEqual(lifecycle.fields[1]["Decision"], "Done")
+        self.assertEqual(lifecycle.states[2], "closed")
+        self.assertTrue(any(
+            PARENT_CASCADE_PENDING_MARKER.search(comment.get("body", ""))
+            for comment in lifecycle.get_all_comments(2)
+        ))
+        self.assertTrue(lifecycle.has_valid_parent_cascade_close(child))
+
+        lifecycle.handle_closed(1)
+
+        self.assertEqual(lifecycle.states[1], "closed")
+        self.assertEqual(lifecycle.fields[1]["Decision"], "Done")
+        self.assertEqual(lifecycle.fields[1]["Status"], "Done")
+        self.assertEqual(lifecycle.states[2], "closed")
+        self.assertEqual(lifecycle.fields[2], {"Status": "Done", "Decision": "Todo"})
+        self.assertTrue(lifecycle.has_valid_parent_cascade_close(lifecycle.get_issue(2)))
+
+    def test_reopen_invalidates_pending_parent_cascade_child_marker(self):
+        class FailsChildMarkerOnce(FakeLifecycle):
+            fail_child_marker = True
+
+            def post_parent_cascade_marker(self, child_number, parent_number, parent_closed_at, child_closed_at):
+                if self.fail_child_marker:
+                    self.fail_child_marker = False
+                    raise GitHubAPIError("simulated child marker post failure")
+                return super().post_parent_cascade_marker(
+                    child_number, parent_number, parent_closed_at, child_closed_at
+                )
+
+        lifecycle = FailsChildMarkerOnce(
+            {1: "closed", 2: "open"},
+            {1: {"Status": "Todo", "Decision": "Done"},
+             2: {"Status": "Todo", "Decision": "Todo"}},
+            descendants={1: [2]},
+        )
+        lifecycle.parents[2] = {1}
+        with self.assertRaisesRegex(GitHubAPIError, "simulated child marker post failure"):
+            lifecycle.handle_closed(1)
+
+        lifecycle.states[2] = "open"
+        child = lifecycle.get_issue(2)
+        child["state"] = "open"
+        child["closed_at"] = None
+        child["updated_at"] = "2026-12-13T13:00:03Z"
+        lifecycle.handle_reopened(2)
+        lifecycle.states[2] = "closed"
+        child["state"] = "closed"
+        child["closed_at"] = "2026-12-13T13:00:04Z"
+
+        self.assertFalse(lifecycle.has_valid_parent_cascade_close(child))
+        self.assertTrue(lifecycle.closed_issue_blockers(child, "Todo", []))
+
     def test_project_poll_does_not_recascade_child_reopened_after_completed_parent_close(self):
         lifecycle = FakeLifecycle(
             {1: "closed", 2: "open"},
@@ -441,13 +548,13 @@ class TransitionTests(unittest.TestCase):
             descendants={1: [2]},
         )
         lifecycle.handle_closed(1)
-        original_child_markers = len(lifecycle.comments_by_issue[2])
 
         lifecycle.states[2] = "open"
         child = lifecycle.get_issue(2)
         child["state"] = "open"
         child["closed_at"] = None
         lifecycle.handle_reopened(2)
+        comments_after_reopen = len(lifecycle.comments_by_issue[2])
         lifecycle.items["parent-item"] = (
             {"Status": "Done", "Decision": "Done"},
             {"number": 1, "repository": {"nameWithOwner": lifecycle.repo}},
@@ -460,7 +567,7 @@ class TransitionTests(unittest.TestCase):
         self.assertEqual(lifecycle.states[1], "closed")
         self.assertEqual(lifecycle.states[2], "open")
         self.assertEqual(lifecycle.fields[2], {"Status": "Todo", "Decision": "Todo"})
-        self.assertEqual(len(lifecycle.comments_by_issue[2]), original_child_markers)
+        self.assertEqual(len(lifecycle.comments_by_issue[2]), comments_after_reopen)
 
     def test_parent_cascade_marker_does_not_exempt_independent_child_close_after_reopen(self):
         lifecycle = FakeLifecycle(
@@ -832,7 +939,9 @@ class TransitionTests(unittest.TestCase):
         self.assertEqual(api.values, {"Status": "Todo", "Decision": "Todo"})
         self.assertEqual([mutation["fieldId"] for mutation in api.mutations],
                          ["decision-field", "status-field"])
-        self.assertEqual(len(api.comments), 1)
+        self.assertEqual(len(api.comments), 2)
+        self.assertIn("parent-cascade-invalidated", api.comments[0]["body"])
+        self.assertIn("close-guard", api.comments[1]["body"])
 
     def test_project_fields_rejects_ambiguous_decision_field(self):
         class ProjectAPI:
