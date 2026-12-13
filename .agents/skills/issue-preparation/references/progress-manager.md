@@ -1,6 +1,8 @@
-# シグマの操作
+# 進行管理担当の操作
 
-シグマが受注者として実行する場合に使う。Codex が受注者の場合は[受注者の手順](receiver.md)から Codex の手順へ進み、シグマは[依頼者の手順](requester.md)に従う。
+担当名の確認: [プロジェクト運用ルールの担当表](../../../../docs/project-workflow.md#役割と着手手順)。
+
+進行管理担当が受注者として実行する場合に使う。実装担当が受注者の場合は[受注者の手順](receiver.md)から 実装担当の手順へ進み、進行管理担当は[依頼者の手順](requester.md)に従う。
 
 Projects の読み取りは [Projects の取得手順](project-reading.md) に従う。Issue 本文とコメントは以下の Issue 操作手順で取得し、対象 Issue と Projects の値を読み戻す。
 

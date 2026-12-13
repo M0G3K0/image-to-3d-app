@@ -1,6 +1,8 @@
-# シグマが受注者の場合の操作
+# 進行管理担当が受注者の場合の操作
 
-シグマが受注者として選定を実行する場合に使う。共通の担当範囲と報告は[受注者の手順](receiver.md)に従う。
+担当名の確認: [プロジェクト運用ルールの担当表](../../../../docs/project-workflow.md#役割と着手手順)。
+
+進行管理担当が受注者として選定を実行する場合に使う。共通の担当範囲と報告は[受注者の手順](receiver.md)に従う。
 
 専用 Issue の番号は依頼または既存の正本・記録で確認する。識別できない場合は別の Issue を推測せず保留する。対象 Issue と Projects の読み取りは[共通の取得手順](../../issue-preparation/references/project-reading.md)に従う。Open Issue の一覧とコメントは Issue 操作手順で全ページ取得する。
 
@@ -22,7 +24,7 @@ python3 ~/workspace/custom-connectors/custom.github-projects/bin/gh_projects.py 
 
 ## Projects の Status と assign を更新する
 
-更新前に対象・専用 Issue とボードの最新値を読み直す。選定時は対象アイテムの Projects の assign だけを更新し、Status は変更しない。フィールドと選択肢は[共通の取得手順](../../issue-preparation/references/project-reading.md)で `list_project_fields` を使って確認し、assign・次の担当（ひかこ／シグマ／Codex）の ID を特定する。
+更新前に対象・専用 Issue とボードの最新値を読み直す。選定時は対象アイテムの Projects の assign だけを更新し、Status は変更しない。フィールドと選択肢は[共通の取得手順](../../issue-preparation/references/project-reading.md)で `list_project_fields` を使って確認し、assign・次の担当（PO／進行管理担当／実装担当）の ID を特定する。
 
 対象アイテム ID と assign フィールド・選択肢 ID を確認し、次の mutation を assign に対して実行する。上記リンク先と同じ `graphql <クエリファイル>` を使う。
 
