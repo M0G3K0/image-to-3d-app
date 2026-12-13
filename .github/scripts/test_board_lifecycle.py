@@ -625,34 +625,111 @@ class InventoryTriggerTests(unittest.TestCase):
         self.assertEqual(latest_completed_inventory_baseline(issues),
                          parse_github_datetime("2026-12-12T09:00:00Z"))
 
-    def test_open_tracker_suppresses_duplicate_creation(self):
+    def test_retry_repairs_tracker_after_project_registration_failure(self):
         current = {"number": 30, "state": "open", "created_at": "2026-12-13T10:00:00Z", "labels": []}
-        tracker = {"number": 29, "state": "open", "labels": [{"name": "inventory-check"}]}
 
-        class DuplicateGuardLifecycle(BoardLifecycle):
+        class RetryingLifecycle(BoardLifecycle):
             def __init__(self):
                 self.repo = "M0G3K0/image-to-3d-app"
-                self.current = current
-                self.created = False
+                self.tracker = None
+                self.create_count = 0
+                self.add_attempts = 0
+                self.fail_first_add = True
+                self.project_values = {}
+                self.field_sets = []
 
             def get_issue(self, number):
-                return self.current
+                if number == current["number"]:
+                    return current
+                return self.tracker
 
             def inventory_tracking_issues(self):
-                return [tracker]
+                return [self.tracker] if self.tracker else []
 
             def count_new_issues_since(self, baseline, triggering_issue):
-                raise AssertionError("An existing open tracker must stop evaluation")
+                return 10
 
-            def create_inventory_tracking_issue(self, *args):
-                self.created = True
-                raise AssertionError("An existing open tracker must prevent creation")
+            def create_inventory_tracking_issue(self, baseline, now, count, reason):
+                self.create_count += 1
+                self.tracker = {"number": 99, "node_id": "tracker-node", "state": "open",
+                                "labels": [{"name": "inventory-check"}]}
+                return self.tracker
 
-        lifecycle = DuplicateGuardLifecycle()
+            def ensure_item(self, issue):
+                self.add_attempts += 1
+                if self.fail_first_add:
+                    self.fail_first_add = False
+                    raise GitHubAPIError("temporary Project add failure")
+                return "project-item-99"
+
+            def refresh_item_values(self, item_id):
+                self.asserted_item_id = item_id
+                return dict(self.project_values), {}
+
+            def set_field(self, issue, name, value):
+                self.field_sets.append((issue["number"], name, value))
+                self.project_values[name] = value
+                return True
+
+        lifecycle = RetryingLifecycle()
+
+        with self.assertRaisesRegex(GitHubAPIError, "temporary Project add failure"):
+            lifecycle.check_inventory_on_opened(current)
 
         result = lifecycle.check_inventory_on_opened(current)
 
         self.assertIsNone(result)
+        self.assertEqual(lifecycle.create_count, 1)
+        self.assertEqual(lifecycle.add_attempts, 2)
+        self.assertEqual(lifecycle.asserted_item_id, "project-item-99")
+        self.assertEqual(lifecycle.project_values, {"Status": "Todo", "Decision": "Todo"})
+        self.assertEqual(lifecycle.field_sets, [(99, "Status", "Todo"), (99, "Decision", "Todo")])
+
+    def test_retry_fills_only_unset_fields_on_tracker_already_in_use(self):
+        current = {"number": 30, "state": "open", "created_at": "2026-12-13T10:00:00Z", "labels": []}
+        tracker = {"number": 29, "node_id": "tracker-node", "state": "open",
+                   "labels": [{"name": "inventory-check"}]}
+
+        class ExistingTrackerLifecycle(BoardLifecycle):
+            def __init__(self):
+                self.repo = "M0G3K0/image-to-3d-app"
+                self.project_values = {"Status": "In Progress", "Decision": None}
+                self.field_sets = []
+                self.project_registration_checks = []
+                self.created = False
+
+            def get_issue(self, number):
+                return current if number == current["number"] else tracker
+
+            def inventory_tracking_issues(self):
+                return [tracker]
+
+            def ensure_item(self, issue):
+                self.project_registration_checks.append(issue["number"])
+                return "project-item-29"
+
+            def refresh_item_values(self, item_id):
+                self.asserted_item_id = item_id
+                return dict(self.project_values), {}
+
+            def set_field(self, issue, name, value):
+                self.field_sets.append((issue["number"], name, value))
+                self.project_values[name] = value
+                return True
+
+            def create_inventory_tracking_issue(self, *args):
+                self.created = True
+                raise AssertionError("An existing open tracker must prevent duplicate creation")
+
+        lifecycle = ExistingTrackerLifecycle()
+
+        result = lifecycle.check_inventory_on_opened(current)
+
+        self.assertIsNone(result)
+        self.assertEqual(lifecycle.project_registration_checks, [29])
+        self.assertEqual(lifecycle.asserted_item_id, "project-item-29")
+        self.assertEqual(lifecycle.project_values, {"Status": "In Progress", "Decision": "Todo"})
+        self.assertEqual(lifecycle.field_sets, [(29, "Decision", "Todo")])
         self.assertFalse(lifecycle.created)
 
     def test_new_tracker_is_explicitly_added_to_project_with_todo_fields(self):

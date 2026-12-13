@@ -809,6 +809,16 @@ class BoardLifecycle:
             "labels": [INVENTORY_LABEL],
         })
 
+    def complete_inventory_tracker_initialization(self, tracker: dict[str, Any]) -> None:
+        """Ensure an existing tracker is in the Project and fill only unset fields."""
+        item_id = self.ensure_item(tracker)
+        values, _ = self.refresh_item_values(item_id)
+        for field_name in (STATUS_FIELD, DECISION_FIELD):
+            if values.get(field_name) is None:
+                self.set_field(tracker, field_name, "Todo")
+            else:
+                print(f"No-op: Issue #{tracker['number']} の{field_name}は既に設定済み。現在値を維持")
+
     def check_inventory_on_opened(
         self, triggering_issue: dict[str, Any], now: datetime | None = None,
     ) -> dict[str, Any] | None:
@@ -822,7 +832,10 @@ class BoardLifecycle:
         open_trackers = [issue for issue in trackers if issue.get("state") == "open"]
         if open_trackers:
             numbers = ", ".join(f"#{issue['number']}" for issue in open_trackers)
-            print(f"Open inventory tracker already exists ({numbers}); no duplicate created")
+            for tracker in open_trackers:
+                current_tracker = self.get_issue(int(tracker["number"]))
+                self.complete_inventory_tracker_initialization(current_tracker)
+            print(f"Open inventory tracker already exists ({numbers}); initialization checked; no duplicate created")
             return None
 
         baseline = latest_completed_inventory_baseline(trackers)
