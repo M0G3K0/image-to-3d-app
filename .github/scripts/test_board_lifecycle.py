@@ -176,6 +176,17 @@ class FakeLifecycle(BoardLifecycle):
             "user": {"login": "github-actions[bot]"},
         })
 
+    def post_parent_cascade_phase_marker(self, phase, parent_number, parent_closed_at):
+        marker = self.parent_cascade_phase_marker(phase, parent_number, parent_closed_at)
+        if self.has_parent_cascade_phase_marker(phase, parent_number, parent_closed_at):
+            return
+        description = "開始" if phase == "started" else "完了"
+        self.comments_by_issue.setdefault(parent_number, []).append({
+            "body": f"{marker}\n親子一括クローズ処理の{description}記録。",
+            "created_at": "2026-12-13T13:00:02Z",
+            "user": {"login": "github-actions[bot]"},
+        })
+
 
 class TransitionTests(unittest.TestCase):
     def test_issue_opened_sets_status_todo_and_decision_from_po_marker(self):
@@ -351,6 +362,105 @@ class TransitionTests(unittest.TestCase):
         self.assertEqual(lifecycle.fields[1]["Status"], "Done")
         self.assertEqual(lifecycle.fields[2], {"Status": "Done", "Decision": "Todo"})
         self.assertTrue(lifecycle.comments_by_issue[2])
+
+    def test_parent_cascade_retry_after_parent_status_failure_preserves_decision(self):
+        class FailsParentStatusOnce(FakeLifecycle):
+            fail_parent_status = True
+
+            def set_field(self, issue, field_name, option_name):
+                if issue["number"] == 1 and field_name == "Status" and option_name == "Done" and self.fail_parent_status:
+                    self.fail_parent_status = False
+                    raise GitHubAPIError("simulated parent Status write failure")
+                return super().set_field(issue, field_name, option_name)
+
+        lifecycle = FailsParentStatusOnce(
+            {1: "closed", 2: "open"},
+            {1: {"Status": "Todo", "Decision": "Done"},
+             2: {"Status": "Todo", "Decision": "Todo"}},
+            descendants={1: [2]},
+        )
+
+        with self.assertRaisesRegex(GitHubAPIError, "simulated parent Status write failure"):
+            lifecycle.handle_closed(1)
+
+        parent = lifecycle.get_issue(1)
+        self.assertEqual(lifecycle.states[1], "closed")
+        self.assertEqual(lifecycle.fields[1]["Decision"], "Done")
+        self.assertEqual(lifecycle.states[2], "closed")
+        self.assertTrue(lifecycle.has_completed_parent_cascade(parent))
+
+        lifecycle.handle_closed(1)
+
+        self.assertEqual(lifecycle.states[1], "closed")
+        self.assertEqual(lifecycle.fields[1], {"Status": "Done", "Decision": "Done"})
+        self.assertEqual(lifecycle.states[2], "closed")
+        self.assertEqual(lifecycle.fields[2], {"Status": "Done", "Decision": "Todo"})
+
+    def test_partial_parent_cascade_retry_uses_started_marker(self):
+        class FailsChildStatusOnce(FakeLifecycle):
+            fail_child_status = True
+
+            def set_field(self, issue, field_name, option_name):
+                if issue["number"] == 2 and field_name == "Status" and option_name == "Done" and self.fail_child_status:
+                    self.fail_child_status = False
+                    raise GitHubAPIError("simulated child Status write failure")
+                return super().set_field(issue, field_name, option_name)
+
+        lifecycle = FailsChildStatusOnce(
+            {1: "closed", 2: "open"},
+            {1: {"Status": "Todo", "Decision": "Done"},
+             2: {"Status": "Todo", "Decision": "Todo"}},
+            descendants={1: [2]},
+        )
+        lifecycle.parents[2] = {1}
+
+        with self.assertRaisesRegex(GitHubAPIError, "simulated child Status write failure"):
+            lifecycle.handle_closed(1)
+
+        self.assertEqual(lifecycle.states[1], "closed")
+        self.assertEqual(lifecycle.fields[1]["Decision"], "Done")
+        self.assertEqual(lifecycle.states[2], "closed")
+        self.assertEqual(lifecycle.fields[2]["Status"], "Todo")
+        self.assertTrue(lifecycle.has_parent_cascade_phase_marker(
+            "started", 1, "2026-12-13T13:00:00Z"))
+        self.assertFalse(lifecycle.has_completed_parent_cascade(lifecycle.get_issue(1)))
+
+        lifecycle.handle_closed(1)
+
+        self.assertEqual(lifecycle.states[1], "closed")
+        self.assertEqual(lifecycle.fields[1]["Decision"], "Done")
+        self.assertEqual(lifecycle.fields[1]["Status"], "Done")
+        self.assertEqual(lifecycle.states[2], "closed")
+        self.assertEqual(lifecycle.fields[2], {"Status": "Done", "Decision": "Todo"})
+
+    def test_project_poll_does_not_recascade_child_reopened_after_completed_parent_close(self):
+        lifecycle = FakeLifecycle(
+            {1: "closed", 2: "open"},
+            {1: {"Status": "Todo", "Decision": "Done"},
+             2: {"Status": "Todo", "Decision": "Todo"}},
+            descendants={1: [2]},
+        )
+        lifecycle.handle_closed(1)
+        original_child_markers = len(lifecycle.comments_by_issue[2])
+
+        lifecycle.states[2] = "open"
+        child = lifecycle.get_issue(2)
+        child["state"] = "open"
+        child["closed_at"] = None
+        lifecycle.handle_reopened(2)
+        lifecycle.items["parent-item"] = (
+            {"Status": "Done", "Decision": "Done"},
+            {"number": 1, "repository": {"nameWithOwner": lifecycle.repo}},
+        )
+        lifecycle.project_items = [{"id": "parent-item", "number": 1,
+                                    "values": lifecycle.items["parent-item"][0]}]
+
+        lifecycle.handle_project_item("parent-item")
+
+        self.assertEqual(lifecycle.states[1], "closed")
+        self.assertEqual(lifecycle.states[2], "open")
+        self.assertEqual(lifecycle.fields[2], {"Status": "Todo", "Decision": "Todo"})
+        self.assertEqual(len(lifecycle.comments_by_issue[2]), original_child_markers)
 
     def test_parent_cascade_marker_does_not_exempt_independent_child_close_after_reopen(self):
         lifecycle = FakeLifecycle(

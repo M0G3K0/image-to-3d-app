@@ -32,6 +32,10 @@ PARENT_CASCADE_MARKER = re.compile(
     r"<!-- board-lifecycle:parent-cascade:v1 parent=(\d+) "
     r"parent_closed_at=(\S+) child_closed_at=(\S+) -->"
 )
+PARENT_CASCADE_PHASE_MARKER = re.compile(
+    r"<!-- board-lifecycle:parent-cascade:(started|complete):v1 "
+    r"parent=(\d+) parent_closed_at=(\S+) -->"
+)
 GITHUB_ACTIONS_BOT_LOGIN = "github-actions[bot]"
 TASK_LINE = re.compile(r"^\s*[-*+]\s+\[[ xX]\]\s+(.+)$")
 ISSUE_URL_REFERENCE = re.compile(r"https?://github\.com/([^/\s]+)/([^/\s]+)/issues/(\d+)")
@@ -659,6 +663,48 @@ class BoardLifecycle:
             "body": f"{marker}\n親Issue #{parent_number} の正当なクローズに伴い、自動で閉じた記録。"
         })
 
+    def parent_cascade_phase_marker(self, phase: str, parent_number: int,
+                                    parent_closed_at: str) -> str:
+        if phase not in {"started", "complete"}:
+            raise ValueError(f"Unknown parent cascade phase: {phase}")
+        return (
+            f"<!-- board-lifecycle:parent-cascade:{phase}:v1 "
+            f"parent={parent_number} parent_closed_at={self.timestamp_text(parent_closed_at)} -->"
+        )
+
+    def has_parent_cascade_phase_marker(self, phase: str, parent_number: int,
+                                        parent_closed_at: str) -> bool:
+        marker = self.parent_cascade_phase_marker(phase, parent_number, parent_closed_at)
+        return any(
+            comment.get("user", {}).get("login") == GITHUB_ACTIONS_BOT_LOGIN
+            and marker in comment.get("body", "")
+            for comment in self.get_all_comments(parent_number)
+        )
+
+    def post_parent_cascade_phase_marker(self, phase: str, parent_number: int,
+                                        parent_closed_at: str) -> None:
+        marker = self.parent_cascade_phase_marker(phase, parent_number, parent_closed_at)
+        if self.has_parent_cascade_phase_marker(phase, parent_number, parent_closed_at):
+            return
+        description = "開始" if phase == "started" else "完了"
+        self.api.rest("POST", self.path(f"issues/{parent_number}/comments"), {
+            "body": f"{marker}\nこのクローズ時点の親子一括クローズ処理の{description}記録。"
+        })
+
+    def has_completed_parent_cascade(self, issue: dict[str, Any]) -> bool:
+        """Return true only for a completed cascade tied to this exact parent close."""
+        parent_number = int(issue["number"])
+        parent_closed_at = issue.get("closed_at")
+        if issue.get("state") != "closed" or not parent_closed_at:
+            return False
+        if parse_github_datetime(parent_closed_at) < self.close_guard_merged_at():
+            return False
+        if self.read_field(parent_number, DECISION_FIELD) != "Done":
+            return False
+        if self.open_linked_pull_requests(parent_number):
+            return False
+        return self.has_parent_cascade_phase_marker("complete", parent_number, parent_closed_at)
+
     def has_valid_parent_cascade_close(self, issue: dict[str, Any]) -> bool:
         """Accept a Todo child only while the exact parent-driven close remains valid."""
         child_number = int(issue["number"])
@@ -697,9 +743,9 @@ class BoardLifecycle:
                 continue
             if self.read_field(parent_number, DECISION_FIELD) != "Done":
                 continue
-            if self.read_field(parent_number, STATUS_FIELD) != "Done":
-                continue
             if self.open_linked_pull_requests(parent_number):
+                continue
+            if not self.has_parent_cascade_phase_marker("started", parent_number, parent_closed_at):
                 continue
             return True
         return False
@@ -756,6 +802,13 @@ class BoardLifecycle:
             print(f"Rejected invalid close for Issue #{number}: {'; '.join(blockers)}")
             return
 
+        if self.has_completed_parent_cascade(issue):
+            # A completed cascade is not replayed: a child may have been
+            # intentionally reopened after the parent was completed.
+            self.sync_completion(number)
+            print(f"Issue #{number}: 親子一括クローズは完了済み。子を再クローズしない")
+            return
+
         descendants = self.descendants(number)
         # Preflight the complete tree before mutating any child, so a blocked
         # descendant cannot leave a half-closed hierarchy.
@@ -784,6 +837,7 @@ class BoardLifecycle:
         parent_closed_at = issue.get("closed_at")
         if not parent_closed_at:
             raise GitHubAPIError(f"親Issue #{number} のclosed_atがない")
+        self.post_parent_cascade_phase_marker("started", number, parent_closed_at)
         for child_number in reversed(descendants):
             child = self.get_issue(child_number)
             if self.is_pre_cutover_closed_issue(child):
@@ -797,6 +851,7 @@ class BoardLifecycle:
                     raise GitHubAPIError(f"子Issue #{child_number} のclosed_atがない")
                 self.post_parent_cascade_marker(child_number, number, parent_closed_at, child_closed_at)
             self.set_field(child, STATUS_FIELD, "Done")
+        self.post_parent_cascade_phase_marker("complete", number, parent_closed_at)
         self.set_field(issue, STATUS_FIELD, "Done")
         print(f"Issue #{number} and {len(descendants)} child issues synchronized to Done")
         for parent_number in self.parent_issues(number):
