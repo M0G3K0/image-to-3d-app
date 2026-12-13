@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>追加分の棚卸し（#269）</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+  </style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title"><span class="formal-title">追加分の棚卸し</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/269">#269</a>）</h1>
+  </header>
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>節目のスプリント切り替えだけで棚卸しを行うと、追加分を点検するまで間が空く。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/117">Issue #117</a>で一定数または一定期間を契機に棚卸しを起票する仕組みを作り、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/269">Issue #269</a>はその仕組みが初めて自動起票した棚卸しである。</p>
+    </section>
+    <section id="purpose">
+      <h2>目的</h2>
+      <p>基準点（2026-12-06 09:18:19 UTC）以降に追加されたIssue、ルールや仕組みを変えるPR、文書を点検し、正本とのずれを後続Issueへ分けて、POが確認できる形で結果を提示する。</p>
+    </section>
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">基準点以降の新規Issue 8件とマージ済みPR 14件を点検対象として確定した。<a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">Project登録、SP、判断状態の初期値を新規Issue全件と追跡Issueで照合した。<a href="#evidence-2">[証跡2]</a></li>
+        <li class="work-item">正本との食い違いと残存指摘を後続Issueへ分け、運用上の疑問を一次資料で確認した。<a href="#evidence-3">[証跡3]</a></li>
+      </ul>
+    </section>
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="other">7日経過の補完条件が満たされ、新規Issue 8件が対象として記録された。<a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="other">8件すべてのProject登録と判断状態Todoを確認し、SPの割当状況を記録した。<a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="cause-analysis">正本との食い違いと残存レビュー指摘を特定し、後続Issueへ引き継いだ。<a href="#evidence-3">[証跡3]</a></li>
+        <li class="completion-item" data-proof-kind="other">実ボードでの手動照合結果と定期実行の未確認状態を区別して記録した。<a href="#evidence-4">[証跡4]</a></li>
+      </ul>
+    </section>
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/266">PR #266</a>はマージ済み、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/258">PR #258</a>はマージ済み。対象外: 見つかった問題の修正（<a href="https://github.com/M0G3K0/image-to-3d-app/issues/271">Issue #271</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/272">Issue #272</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/273">Issue #273</a>で扱う）。未実施: 本HTMLのIssue本文添付、POのDone判断、判断状態のDone更新、本Issueのクローズ。</p>
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="other">契機と対象範囲の照合</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/269">Issue #269</a>の基準点・判定時刻・点検結果を本文とコメントで照合</dd>
+          <dt>結果</dt>
+          <dd>7日経過と新規Issue 8件を確認。対象にマージ済みPR 14件も含めた。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/269#issuecomment-7676335111">棚卸し結果</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/117#issuecomment-7674003569">契機の確定</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="other">Project・SP・判断状態の確認</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>新規Issue 8件と追跡IssueのProject項目を点検結果に沿って照合</dd>
+          <dt>結果</dt>
+          <dd>8件すべて登録済みで判断状態はTodo。追跡IssueもTodo。SPは<a href="https://github.com/M0G3K0/image-to-3d-app/issues/260">Issue #260</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/267">Issue #267</a>が2、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/271">Issue #271</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/272">Issue #272</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/273">Issue #273</a>は起票時に設定。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/269#issuecomment-7676335111">棚卸し結果</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-3" data-proof-kind="cause-analysis">正本との照合と後続への引き継ぎ</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/175">Issue #175</a>のクローズ条件、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/258">PR #258</a>の判断記録、後続Issueの確定事項を照合</dd>
+          <dt>結果</dt>
+          <dd>クローズ条件の食い違いを<a href="https://github.com/M0G3K0/image-to-3d-app/issues/271">Issue #271</a>へ、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/258">PR #258</a>の残存指摘4件（すべて対応する判断）を<a href="https://github.com/M0G3K0/image-to-3d-app/issues/272">Issue #272</a>へ、役割の未定義を<a href="https://github.com/M0G3K0/image-to-3d-app/issues/273">Issue #273</a>へ引き継いだ。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/269#issuecomment-7676335111">棚卸し結果</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/258#issuecomment-7676327371">PR #258の判断</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-4" data-proof-kind="other">運用上の疑問の確認</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/178">Issue #178</a>の履歴・紐づくPRと、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/260">Issue #260</a>の照合記録を確認</dd>
+          <dt>結果</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/178">Issue #178</a>は未マージの<a href="https://github.com/M0G3K0/image-to-3d-app/pull/202">PR #202</a>のため再オープン。手動実行49115527689は成功し全164件を照合、scheduleは実行記録0件。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/269#issuecomment-7676335111">棚卸し結果</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/260#issuecomment-7673295143">Issue #260の照合記録</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49115527689">手動実行結果</a></dd>
+        </dl>
+      </article>
+    </section>
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> 棚卸し結果を確認し、このIssueをDoneにするか</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul>
+          <li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/266">PR #266</a>はマージ済み。自動起票の自動テスト93件とCI全ジョブが成功。</li>
+          <li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/258">PR #258</a>はマージ済み。残存指摘4件への対応判断を記録。</li>
+        </ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: <a href="https://github.com/M0G3K0/image-to-3d-app/issues/271">Issue #271</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/272">Issue #272</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/273">Issue #273</a>で扱う問題の修正、POのDone判断、本Issueのクローズ。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <ul>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/269">Issue #269の対象範囲</a>: 基準点以降の新規Issue、ルールや仕組み変更のPR、文書を点検する。扱いと理由: 新規Issue 8件とマージ済みPR 14件を照合し、次の一覧に記録。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/269">Issue #269のProject確認</a>: Project登録、SP、判断状態の初期値を確認する。扱いと理由: 8件すべてProjectに登録され、判断状態はTodoで開始。SPの未設定・設定先も棚卸し結果に記録。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/269">Issue #269の不整合確認</a>: 正本とのずれと未解消の疑問を切り分ける。扱いと理由: 問題3点を<a href="https://github.com/M0G3K0/image-to-3d-app/issues/271">Issue #271</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/272">Issue #272</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/273">Issue #273</a>へ引き継いだ。解消済みの疑問とschedule未確認も区別して記録。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/269">Issue #269の完了条件</a>: 結果をHTMLにまとめ、POへ提示して判断を受ける。扱いと理由: 点検結果を本HTMLにまとめ、提示待ち。提示をもって棚卸しを完了し、問題の修正は後続Issueで扱う。POのDone判断とクローズは未実施。</li>
+        </ul>
+        <p>SPの内訳: 点検対象8件は当初すべて未設定。確認時点で<a href="https://github.com/M0G3K0/image-to-3d-app/issues/260">Issue #260</a>と<a href="https://github.com/M0G3K0/image-to-3d-app/issues/267">Issue #267</a>は2に設定済み。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/235">Issue #235</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/236">Issue #236</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/254">Issue #254</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/256">Issue #256</a>は<a href="https://github.com/M0G3K0/image-to-3d-app/issues/271">Issue #271</a>で扱いを決めるまで未設定。テスト用の<a href="https://github.com/M0G3K0/image-to-3d-app/issues/259">Issue #259</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/268">Issue #268</a>は記録のみ。後続の<a href="https://github.com/M0G3K0/image-to-3d-app/issues/271">Issue #271</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/272">Issue #272</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/273">Issue #273</a>は起票時に設定。</p>
+        <p>点検対象の新規Issue: <a href="https://github.com/M0G3K0/image-to-3d-app/issues/235">Issue #235</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/236">Issue #236</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/254">Issue #254</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/256">Issue #256</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/259">Issue #259</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/260">Issue #260</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/267">Issue #267</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/268">Issue #268</a>。</p>
+        <p>点検対象のマージ済みPR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/232">PR #232</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/233">PR #233</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/234">PR #234</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/237">PR #237</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/255">PR #255</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/257">PR #257</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/258">PR #258</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/261">PR #261</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/262">PR #262</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/263">PR #263</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/264">PR #264</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/265">PR #265</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/266">PR #266</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/270">PR #270</a>。</p>
+      </section>
+      <section id="trigger-choice">
+        <h3>契機の検討と決定</h3>
+        <p>候補はフェーズ切り替え時、追加件数のしきい値、差分の定期検知の3つ。priorityは2026-12-06に廃止され、シグマの毎時監視も2026-12-13に削除された。GitHubのscheduleも発火実績がないため、定期実行に依存しない設計を選んだ。</p>
+        <p>主条件は基準点以降の新規Issueが10件に達した時、補完条件は7日以上経過して未点検Issueが1件以上ある時とし、どちらもissues: openedで判定する。直近の完了した7日間は新規Issue 4件で、10件到達は平均約17.5日後と見積もり、追加の集中を拾う値として採用した。フェーズ切り替え時は件数に関係なく手順で棚卸しを行う。今回は8件で10件未満だったが、7日経過と1件以上の条件を満たして自動起票された。</p>
+        <p>記録: <a href="https://github.com/M0G3K0/image-to-3d-app/issues/117#issuecomment-7674003569">契機と4点宣言</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/117#issuecomment-7674689248">実ボード確認</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/260#issuecomment-7673295143">手動照合</a></p>
+      </section>
+      <section id="follow-up-findings">
+        <h3>見つかった問題と引き取り先</h3>
+        <ul>
+          <li>クローズ条件の不一致: <a href="https://github.com/M0G3K0/image-to-3d-app/issues/260">Issue #260</a>の「判断状態がDoneでないクローズは差し戻す」という理解に対し、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/175">Issue #175</a>の実装は判断状態がIn review、または未マージPRがあるときに再オープンする。Todoで未マージPRがなければクローズでき、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/268">Issue #268</a>の動作は仕様どおり。集約クローズ後に再オープンされた<a href="https://github.com/M0G3K0/image-to-3d-app/issues/235">Issue #235</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/236">Issue #236</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/254">Issue #254</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/256">Issue #256</a>の扱いも含め、条件の整合を<a href="https://github.com/M0G3K0/image-to-3d-app/issues/271">Issue #271</a>で決める。</li>
+          <li>自動レビューの残存指摘4件: 子Issue収集時のリポジトリ情報、古いクローズイベント、Issueタイムラインのページング、フォークPRのマージ同期を点検し、すべて対応する判断を<a href="https://github.com/M0G3K0/image-to-3d-app/pull/258#issuecomment-7676327371">PR #258のコメント</a>に記録した。修正は<a href="https://github.com/M0G3K0/image-to-3d-app/issues/272">Issue #272</a>で扱う。</li>
+          <li>コンサル担当の役割が正本に定義されていないため、定義と記載を<a href="https://github.com/M0G3K0/image-to-3d-app/issues/273">Issue #273</a>へ引き継いだ。</li>
+        </ul>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>依頼者はシグマ（Muse）、受注者はCodex</dd>
+        <dt>HTML作成者</dt><dd>Codex</dd>
+        <dt>役割</dt><dd>シグマが棚卸しを実施し、Codexが一次資料照合とHTML作成を担当。コンサル担当の役割明記は<a href="https://github.com/M0G3K0/image-to-3d-app/issues/273">Issue #273</a>へ引き継いだ。</dd>
+        <dt>正本の版</dt><dd>main、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/266">PR #266</a>のマージコミット c80f0babdd454beec9576a6efd414c9ca59ee44c</dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/269">Issue #269</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/269#issuecomment-7676335111">棚卸し結果</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/117#issuecomment-7674003569">契機の確定</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/117#issuecomment-7674689248">実ボード確認</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/260#issuecomment-7673295143">Issue #260の照合記録</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/258#issuecomment-7676327371">PR #258の判断</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/266">PR #266</a></dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none">
+        <li>指摘なし</li>
+      </ul>
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li><time datetime="2026-12-06T09:18:19Z">2026-12-06 09:18:19 UTC</time> — 棚卸しの基準点。以降に追加されたIssue・PR・文書が今回の対象。</li>
+        <li><time datetime="2026-12-13T15:04:53Z">2026-12-13 15:04:53 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/266">PR #266</a>をマージし、自動起票の仕組みを有効化。</li>
+        <li><time datetime="2026-12-13T15:05:28Z">2026-12-13 15:05:28 UTC</time> — テスト用<a href="https://github.com/M0G3K0/image-to-3d-app/issues/268">Issue #268</a>の起票を契機に、7日経過と新規Issue 8件の条件が確認され、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/269">Issue #269</a>が自動起票。</li>
+        <li><time datetime="2026-12-13T16:53:35Z">2026-12-13 16:53:35 UTC</time> — 点検結果と3件の問題、後続Issueを記録。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/269">Issue #269</a>はOpenのままで、POの判断とクローズ待ち。</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
