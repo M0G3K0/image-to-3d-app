@@ -9,7 +9,7 @@ import re
 import sys
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Callable
 
 from board_lifecycle import GitHubAPI, GitHubAPIError
 
@@ -459,7 +459,8 @@ class SprintRollover:
                 blockers.append(f"{label}: Issueの状態とStatusが矛盾（state={item.get('state')}, Status={item.get('status') or '未設定'}）")
         return to_keep, to_move, blockers
 
-    def move_issue(self, item: dict[str, Any], source: Iteration, target: Iteration) -> str:
+    def move_issue(self, item: dict[str, Any], source: Iteration, target: Iteration,
+                   before_update: Callable[[], None] | None = None) -> str:
         latest = self.load_item(str(item["id"]))
         label = f"#{item['number']}"
         if latest.get("content_type") != "Issue" or latest.get("repository", "").casefold() != self.repo.casefold():
@@ -481,6 +482,8 @@ class SprintRollover:
                 f"{label}: 実行直前にIssueの状態とStatusが矛盾（state={latest.get('state')}, "
                 f"Status={latest.get('status') or '未設定'}）"
             )
+        if before_update:
+            before_update()
         self.api.graphql(self.UPDATE_ITEM_ITERATION, {
             "projectId": self.project_id,
             "itemId": item["id"],
@@ -513,7 +516,7 @@ class SprintRollover:
             lines.append(f"- 遅延: 予定終了から{delay}日後に実行")
         lines.extend([
             f"- 旧スプリントに残した Closed・Done: {len(marker.get('kept', []))}件",
-            f"- 次へ移した Open・Done以外: {len(marker.get('moved', []))}件",
+            f"- 実際に所属を変更した Open・Done以外: {len(marker.get('moved', []))}件",
             f"- 移動したIssue: {', '.join('#' + str(number) for number in marker.get('moved', [])) or 'なし'}",
             f"- SP合計: {marker.get('moved_sp', '未集計')}",
             f"- SP未設定: {marker.get('unestimated', '未集計')}件",
@@ -572,6 +575,7 @@ class SprintRollover:
             "planned": planned_numbers,
             "planned_items": planned_items,
             "moved": list((marker_state or {}).get("moved", [])),
+            "in_flight": list((marker_state or {}).get("in_flight", [])),
             "kept": sorted(int(item["number"]) for item in kept if item.get("number") is not None),
             "moved_sp": "未集計",
             "unestimated": "未集計",
@@ -586,6 +590,7 @@ class SprintRollover:
         if marker_state:
             marker["comment_id"] = marker_state.get("comment_id")
             marker["moved"] = sorted(set(marker["moved"]) | set(marker_state.get("moved", [])))
+            marker["in_flight"] = sorted(set(marker["in_flight"]) | set(marker_state.get("in_flight", [])))
             # Preserve the original point-in-time list through retries.
             marker["planned"] = sorted(set(marker_state.get("planned", [])) | set(planned_numbers))
             marker["kept"] = sorted(set(marker_state.get("kept", [])) | set(marker["kept"]))
@@ -753,14 +758,29 @@ class SprintRollover:
         self.update_record(existing_record_id, marker, "Issueの付け替えを開始した。")
 
         moved: set[int] = set(int(n) for n in marker.get("moved", []))
+        in_flight: set[str] = {str(item_id) for item_id in marker.get("in_flight", [])}
         for planned_item in planned_items:
             number = planned_item["number"]
-            candidate = next((item for item in items if str(item.get("id")) == planned_item["item_id"]), None)
+            item_id = str(planned_item["item_id"])
+            candidate = next((item for item in items if str(item.get("id")) == item_id), None)
             if candidate is None:
                 raise RolloverBlocked(f"#{number}: Project一覧のページング結果から見つからない")
-            result = self.move_issue(candidate, source, target)
-            if result in {"moved", "already_moved"}:
+
+            def record_move_attempt() -> None:
+                in_flight.add(item_id)
+                marker["in_flight"] = sorted(in_flight)
+                self.update_record(existing_record_id, marker)
+
+            result = self.move_issue(candidate, source, target, before_update=record_move_attempt)
+            # Persist intent before the API mutation. If the response is lost and a
+            # retry sees the item at the target, in_flight distinguishes that
+            # partial success from an item that was already there before this run.
+            if result == "moved" or (result == "already_moved" and item_id in in_flight):
                 moved.add(number)
+                marker["moved"] = sorted(moved)
+            if item_id in in_flight:
+                in_flight.discard(item_id)
+                marker["in_flight"] = sorted(in_flight)
                 marker["moved"] = sorted(moved)
                 marker["state"] = "pending"
                 self.update_record(existing_record_id, marker)
@@ -777,7 +797,7 @@ class SprintRollover:
         self.summary("スプリント切り替え完了", [
             f"- {source.title} → {target.title}",
             f"- Closed・Doneで旧スプリントに残した: {len(marker['kept'])}件",
-            f"- 次へ移したIssue: {', '.join('#' + str(number) for number in marker['moved']) or 'なし'}",
+            f"- 実際に所属を変更したIssue: {', '.join('#' + str(number) for number in marker['moved']) or 'なし'}",
             f"- SP合計: {marker['moved_sp']}、未設定: {marker['unestimated']}件",
             f"- 記録: Issue #{self.record_issue} のコメント",
         ])
