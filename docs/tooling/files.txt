@@ -8,6 +8,7 @@
 ../getting-started.md
 ../testing.md
 ../project-workflow.md
+../progress-manager.md
 ../requirements.md
 ../technical-spec.md
 ../specs/image-input-preprocessing.md
