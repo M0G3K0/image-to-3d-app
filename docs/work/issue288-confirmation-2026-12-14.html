@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DoD照合表の欠落を機械検査する</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    #requirement-coverage .dod-coverage { width: 100%; margin: .75rem 0; border-collapse: collapse; table-layout: fixed; }
+    #requirement-coverage .dod-coverage th, #requirement-coverage .dod-coverage td { padding: .5rem; border: 1px solid #d0d7de; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    #requirement-coverage .dod-coverage th:nth-child(2) { width: 5.5rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+</style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title">
+      <span class="formal-title">DoD照合表の欠落を機械検査する</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/288">#288</a>）
+    </h1>
+  </header>
+
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>完了確認HTMLではDoD照合表の有無と中身を確かめる必要があるが、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/279">Issue #279</a>で表がない場合に作成を止める手順が入った後も、表の記載確認は人の注意に残っていた。実際に<a href="https://github.com/M0G3K0/image-to-3d-app/issues/170">Issue #170</a>では照合表がなく、作成を止めてから表を埋めた。</p>
+    </section>
+
+    <section id="purpose">
+      <h2>目的</h2>
+      <p>完了条件の数とHTMLの照合表の行数、判定欄、根拠ポインタの不足を機械で見つけ、根拠が条件を満たすかは人が一次資料で照合する。</p>
+    </section>
+
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+<li class="work-item">Issue本文の条件数とHTML表の行数を照合し、判定・根拠欄も検査する機能を追加。 <a href="#evidence-1">[証跡1]</a></li>
+<li class="work-item">照合表をひな形へ追加し、検査失敗時の停止手順をスキルと正本へ反映。 <a href="#evidence-3">[証跡3]</a></li>
+</ul>
+    </section>
+
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul><li class="completion-item" data-proof-kind="other">HTML検査器に照合表の存在、条件数、判定値、根拠ポインタの検査を追加し、mainへ反映。 <a href="#evidence-1">[証跡1]</a></li>
+<li class="completion-item" data-proof-kind="tests-ci">確認HTMLの自動テスト101件が成功し、文書検査を含むPR CIも成功。 <a href="#evidence-2">[証跡2]</a></li>
+<li class="completion-item" data-proof-kind="other">検査失敗時はHTMLを添付せずIn reviewへ更新しない停止条件を正本に記録。 <a href="#evidence-3">[証跡3]</a></li></ul>
+    </section>
+
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/292">PR #292</a>はマージ済み。対象外: 根拠の内容が完了条件を実際に証明するかの機械判定。未実施: POのDone判断。</p>
+
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="other">照合表の構造を検査する実装</h3>
+        <dl>
+          <dt>やり方</dt><dd>Issue本文のUTF-8ローカルファイルを受け取り、完了条件数と表の行数、表・判定・根拠欄を検査する。</dd>
+          <dt>結果</dt><dd>「満たした」「未達」「未確認」を許容し、検査は根拠の正しさを判定しない。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/commit/3459c025b3967969a685804d8fc8cf3a5645036d">マージコミット</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/3459c025b3967969a685804d8fc8cf3a5645036d/.agents/skills/po-confirmation-html/scripts/validate_template.py">検査器</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="tests-ci">正常例・不足例のテストとCI</h3>
+        <dl>
+          <dt>やり方</dt><dd>行・判定・根拠が欠けた表と、完了した表を自動テストで確認した。</dd>
+          <dt>結果</dt><dd>自動テスト101件成功。CIのci-gate・documentation・paths・validate-titleが成功した。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/blob/3459c025b3967969a685804d8fc8cf3a5645036d/.agents/skills/po-confirmation-html/scripts/test_validate_template.py">テスト</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49204584884">CI実行結果</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-3" data-proof-kind="other">提示停止条件を正本へ反映</h3>
+        <dl>
+          <dt>やり方</dt><dd>確認HTMLの作成手順、進行管理担当の点検手順、プロジェクト運用正本を更新した。</dd>
+          <dt>結果</dt><dd>検査失敗時はIssue本文への添付とIn review更新を止める。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/292">PR #292</a></dd>
+        </dl>
+      </article>
+    </section>
+
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul>
+          <li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/292">PR #292</a>はマージ済み。</li>
+        </ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: 根拠の内容の正しさの自動判定</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <table id="dod-coverage-288" class="dod-coverage" data-issue-number="288">
+          <thead><tr><th scope="col">完了条件</th><th scope="col">判定</th><th scope="col">根拠</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="dod-condition">照合表の不足（行の欠け、判定の欠け、根拠リンクの欠け）を検出する機械検査が置かれている。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/292">PR #292</a>（squash 3459c025b3967969a685804d8fc8cf3a5645036d）</td>
+            </tr>
+            <tr>
+              <td class="dod-condition">不足のある表と不足のない表の両方で、検査が期待どおりに動くことを確かめた記録が残っている。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence">自動テスト101件成功。<a href="https://github.com/M0G3K0/image-to-3d-app/blob/3459c025b3967969a685804d8fc8cf3a5645036d/.agents/skills/po-confirmation-html/scripts/test_validate_template.py">テスト</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49204584884">CI</a></td>
+            </tr>
+          </tbody>
+        </table>
+        <ul>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/288#issuecomment-7685864718">Issue #288の設計</a>: 報告文は書式が揺れるため、確認HTMLへ転記した照合表を検査対象にした。扱いと理由: HTMLの構造を固定すれば、条件数と各欄の不足を一貫して検査できる。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/288#issuecomment-7685864718">Issue #288の判定値</a>: 「満たした」「未達」「未確認」を認める。扱いと理由: 正直な未達・未確認の報告を検査で止めず、機械は値の記載有無と許可値だけを確認する。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/288">Issue #288の対象外</a>: 根拠が完了条件を実際に証明するかは機械判定しない。扱いと理由: 根拠の中身は進行管理担当が一次資料で照合する。</li>
+        </ul>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>依頼者・進行管理担当: シグマ（Muse）。受注者・実装担当: Codex。</dd>
+        <dt>HTML作成者</dt><dd>Codex</dd>
+        <dt>役割</dt><dd>進行管理担当が一次資料を照合し、POがDoneを判断する。</dd>
+        <dt>正本の版</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/292">PR #292</a> squash 3459c025b3967969a685804d8fc8cf3a5645036d</dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/288">Issue #288</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/288#issuecomment-7685864718">設計確定</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/292">PR #292</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49204584884">CI実行結果</a></dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none"><li>指摘なし</li></ul>
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li><time datetime="2026-12-14T01:31:27Z">2026-12-14 01:31 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/issues/288">Issue #288</a>を起票し、照合表の不足を機械検査する目的と完了条件2件を記録。</li>
+        <li><time datetime="2026-12-14T02:45:52Z">2026-12-14 02:45 UTC</time> — 検査対象をHTMLの表に定め、判定値に「未達」「未確認」も含めると決定。判定値の訂正はシグマが記録。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/288#issuecomment-7685864718">設計コメント</a></li>
+        <li><time datetime="2026-12-14T03:25:37Z">2026-12-14 03:25 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/292">PR #292</a>をsquashコミットでマージ。自動テスト101件とCIが成功。</li>
+        <li><time datetime="2026-12-14">2026-12-14</time> — 確認できたIssue記録上、POの修正依頼は0回。確認HTMLを提出し、POのDone判断を待つ。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/288">Issue #288</a></li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
