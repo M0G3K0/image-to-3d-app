@@ -221,6 +221,7 @@ class RolloverExecutionTests(unittest.TestCase):
         rollover(api).run(apply=True, now=datetime(2026, 12, 15, tzinfo=timezone.utc), trigger="issues:closed")
         body = api.comments[0]["body"]
         self.assertIn("旧スプリントに残した Closed・Done: 1件", body)
+        self.assertIn("実際に所属を変更した Open・Done以外: 1件", body)
         self.assertIn("#2", body)
         self.assertEqual(api.items["closed"]["fieldValues"]["nodes"][0]["iterationId"], "it-002")
         self.assertEqual(api.items["open"]["fieldValues"]["nodes"][0]["iterationId"], "new-ITM-003")
@@ -228,6 +229,40 @@ class RolloverExecutionTests(unittest.TestCase):
             decision = next(value["name"] for value in item["fieldValues"]["nodes"]
                             if value.get("field", {}).get("id") == "decision-field")
             self.assertEqual(decision, "Todo")
+
+    def test_items_already_in_target_are_not_recorded_as_moved(self):
+        existing = [
+            project_item(f"item-{number}", number, "OPEN", "Todo", "it-003", "ITM-003")
+            for number in range(20, 25)
+        ]
+        api = FakeAPI(existing, target_exists=True)
+        job = rollover(api)
+        planned_items = [
+            {"item_id": f"item-{number}", "number": number}
+            for number in range(20, 25)
+        ]
+        api.comments.append({
+            "id": 42,
+            "databaseId": 42,
+            "author": {"login": "github-actions[bot]"},
+            "body": job.marker_body({
+                "version": 1,
+                "state": "pending",
+                "source_title": "ITM-002",
+                "target_title": "ITM-003",
+                "planned": [item["number"] for item in planned_items],
+                "planned_items": planned_items,
+                "moved": [],
+                "kept": [],
+            }),
+        })
+
+        job.run(apply=True, now=datetime(2026, 12, 15, tzinfo=timezone.utc), trigger="schedule")
+
+        body = api.comments[0]["body"]
+        self.assertIn("実際に所属を変更した Open・Done以外: 0件", body)
+        self.assertIn("移動したIssue: なし", body)
+        self.assertFalse(any(mutation[0] == "item_iteration" for mutation in api.mutations))
 
     def test_same_number_in_another_repository_does_not_replace_target_item(self):
         foreign = project_item("foreign", 11, "OPEN", "Todo", "it-001", "ITM-001")
@@ -298,6 +333,7 @@ class RolloverExecutionTests(unittest.TestCase):
         job.run(apply=True, now=now, trigger="schedule")
         self.assertEqual(len(api.iterations), 3)
         self.assertEqual(len([m for m in api.mutations if m[0] == "item_iteration"]), 2)
+        self.assertIn("実際に所属を変更した Open・Done以外: 2件", api.comments[0]["body"])
         self.assertIn("切り替えを完了した", api.comments[0]["body"])
         self.assertIn("#1, #2", api.comments[0]["body"])
 
