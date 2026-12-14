@@ -4,7 +4,7 @@ import json
 import os
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -205,6 +205,8 @@ class FakeLifecycle(BoardLifecycle):
         self.items = {}
         self.project_items = []
         self.comments_by_issue = {}
+        self.state_updates = []
+        self.next_comment_id = 1
         self.cutover_at = datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc)
 
     def close_guard_merged_at(self):
@@ -237,6 +239,7 @@ class FakeLifecycle(BoardLifecycle):
         return self.fields.get(number, {}).get(field_name)
 
     def set_issue_state(self, number, state):
+        self.state_updates.append((number, state))
         self.states[number] = state
         issue = self.get_issue(number)
         issue["state"] = state
@@ -275,26 +278,24 @@ class FakeLifecycle(BoardLifecycle):
     def post_guard_comment(self, number, blocker_key, message):
         self.comments.append((number, blocker_key, message))
 
+    def add_bot_comment(self, number, body):
+        comment = {"id": self.next_comment_id, "body": body,
+                   "created_at": "2026-12-13T13:00:02Z",
+                   "user": {"login": "github-actions[bot]"}}
+        self.next_comment_id += 1
+        self.comments_by_issue.setdefault(number, []).append(comment)
+        return comment
+
     def post_parent_cascade_marker(self, child_number, parent_number, parent_closed_at, child_closed_at):
         marker = self.parent_cascade_marker(parent_number, parent_closed_at, child_closed_at)
-        self.comments_by_issue.setdefault(child_number, []).append({
-            "body": f"{marker}\n親Issue #{parent_number} の自動クローズ記録。",
-            "created_at": "2026-12-13T13:00:02Z",
-            "user": {"login": "github-actions[bot]"},
-        })
+        self.add_bot_comment(child_number, f"{marker}\n親Issue #{parent_number} の自動クローズ記録。")
 
     def post_parent_cascade_pending_marker(self, child_number, parent_number, parent_closed_at):
         after = self.latest_parent_cascade_invalidation_event(child_number)
         marker = self.parent_cascade_pending_marker(parent_number, parent_closed_at, after)
         if any(marker in comment.get("body", "") for comment in self.get_all_comments(child_number)):
             return
-        comments = self.comments_by_issue.setdefault(child_number, [])
-        comments.append({
-            "id": len(comments) + 1,
-            "body": f"{marker}\n親Issue #{parent_number} の子クローズ予定記録。",
-            "created_at": "2026-12-13T13:00:02Z",
-            "user": {"login": "github-actions[bot]"},
-        })
+        self.add_bot_comment(child_number, f"{marker}\n親Issue #{parent_number} の子クローズ予定記録。")
 
     def post_parent_cascade_invalidation_marker(self, number, event_at):
         event_time = event_at or "2026-12-13T13:00:03Z"
@@ -302,26 +303,25 @@ class FakeLifecycle(BoardLifecycle):
                   f"event={self.timestamp_text(event_time)} -->")
         if any(marker in comment.get("body", "") for comment in self.get_all_comments(number)):
             return
-        comments = self.comments_by_issue.setdefault(number, [])
-        comments.append({
-            "id": len(comments) + 1,
-            "body": f"{marker}\n再オープンで旧親クローズ承認を無効化。",
-            "created_at": "2026-12-13T13:00:03Z",
-            "user": {"login": "github-actions[bot]"},
-        })
+        self.add_bot_comment(number, f"{marker}\n再オープンで旧親クローズ承認を無効化。")
+
+    def post_parent_reopen_comment(self, parent_number, body):
+        return self.add_bot_comment(parent_number, body)
+
+    def update_parent_reopen_comment(self, comment_id, body):
+        for comments in self.comments_by_issue.values():
+            for comment in comments:
+                if comment.get("id") == comment_id:
+                    comment["body"] = body
+                    return
+        raise AssertionError(f"Unknown comment id: {comment_id}")
 
     def post_parent_cascade_phase_marker(self, phase, parent_number, parent_closed_at):
         marker = self.parent_cascade_phase_marker(phase, parent_number, parent_closed_at)
         if self.has_parent_cascade_phase_marker(phase, parent_number, parent_closed_at):
             return
         description = "開始" if phase == "started" else "完了"
-        comments = self.comments_by_issue.setdefault(parent_number, [])
-        comments.append({
-            "id": len(comments) + 1,
-            "body": f"{marker}\n親子一括クローズ処理の{description}記録。",
-            "created_at": "2026-12-13T13:00:02Z",
-            "user": {"login": "github-actions[bot]"},
-        })
+        self.add_bot_comment(parent_number, f"{marker}\n親子一括クローズ処理の{description}記録。")
 
 
 class TransitionTests(unittest.TestCase):
@@ -679,13 +679,14 @@ class TransitionTests(unittest.TestCase):
         self.assertFalse(lifecycle.has_valid_parent_cascade_close(child))
         self.assertTrue(lifecycle.closed_issue_blockers(child, "Todo", []))
 
-    def test_project_poll_does_not_recascade_child_reopened_after_completed_parent_close(self):
+    def test_project_poll_reopens_parent_after_child_reopened_after_completed_cascade(self):
         lifecycle = FakeLifecycle(
             {1: "closed", 2: "open"},
             {1: {"Status": "Todo", "Decision": "Done"},
              2: {"Status": "Todo", "Decision": "Todo"}},
             descendants={1: [2]},
         )
+        lifecycle.children[1] = [2]
         lifecycle.handle_closed(1)
 
         lifecycle.states[2] = "open"
@@ -701,12 +702,22 @@ class TransitionTests(unittest.TestCase):
         lifecycle.project_items = [{"id": "parent-item", "number": 1,
                                     "values": lifecycle.items["parent-item"][0]}]
 
-        lifecycle.handle_project_item("parent-item")
+        lifecycle.project_items = [{"id": "parent-item", "number": 1,
+                                    "values": lifecycle.items["parent-item"][0]}]
+        lifecycle.poll_project("workflow_dispatch")
 
-        self.assertEqual(lifecycle.states[1], "closed")
+        self.assertEqual(lifecycle.states[1], "open")
         self.assertEqual(lifecycle.states[2], "open")
+        self.assertEqual(lifecycle.fields[1], {"Status": "Todo", "Decision": "Todo"})
         self.assertEqual(lifecycle.fields[2], {"Status": "Todo", "Decision": "Todo"})
         self.assertEqual(len(lifecycle.comments_by_issue[2]), comments_after_reopen)
+        parent_reopen_comments = [
+            comment for comment in lifecycle.comments_by_issue[1]
+            if "board-lifecycle:parent-reopen:v1" in comment.get("body", "")
+        ]
+        self.assertEqual(len(parent_reopen_comments), 1)
+        self.assertIn("開いている子Issue: #2", parent_reopen_comments[0]["body"])
+        self.assertIn("契機: workflow_dispatch", parent_reopen_comments[0]["body"])
 
     def test_parent_cascade_marker_does_not_exempt_independent_child_close_after_reopen(self):
         lifecycle = FakeLifecycle(
@@ -771,12 +782,18 @@ class TransitionTests(unittest.TestCase):
              2: {"Status": "In Progress", "Decision": "Todo"}},
             descendants={1: [2]}, pr_links={2: [22]},
         )
+        lifecycle.children[1] = [2]
         lifecycle.handle_closed(1)
         self.assertEqual(lifecycle.states, {1: "open", 2: "open"})
         self.assertEqual(lifecycle.fields[1]["Status"], "Todo")
         self.assertEqual(lifecycle.fields[1]["Decision"], "Todo")
         self.assertEqual(lifecycle.fields[2]["Status"], "In Progress")
-        self.assertTrue(lifecycle.comments)
+        parent_reopen_comments = [
+            comment for comment in lifecycle.comments_by_issue[1]
+            if "board-lifecycle:parent-reopen:v1" in comment.get("body", "")
+        ]
+        self.assertEqual(len(parent_reopen_comments), 1)
+        self.assertIn("開いている子Issue: #2", parent_reopen_comments[0]["body"])
 
     def test_parent_close_does_not_absorb_already_closed_invalid_child(self):
         lifecycle = FakeLifecycle(
@@ -785,12 +802,111 @@ class TransitionTests(unittest.TestCase):
              2: {"Status": "Done", "Decision": "Todo"}},
             descendants={1: [2]},
         )
+        lifecycle.children[1] = [2]
 
         lifecycle.handle_closed(1)
 
         self.assertEqual(lifecycle.states, {1: "open", 2: "open"})
         self.assertEqual(lifecycle.fields[1], {"Status": "Todo", "Decision": "Todo"})
         self.assertEqual(lifecycle.fields[2], {"Status": "Todo", "Decision": "Todo"})
+
+    def test_reconciliation_reopens_parent_when_child_is_added_after_completed_close(self):
+        lifecycle = FakeLifecycle(
+            {1: "closed", 2: "open"},
+            {1: {"Status": "Todo", "Decision": "Done"},
+             2: {"Status": "Todo", "Decision": "Todo"}},
+            descendants={1: [2]},
+        )
+        # The parent completed its cascade while it had no child. The later
+        # relationship is discovered on the next reconciliation scan.
+        lifecycle.children[1] = []
+        lifecycle._descendants[1] = []
+        lifecycle.handle_closed(1)
+        lifecycle.children[1] = [2]
+        lifecycle._descendants[1] = [2]
+
+        reopened = lifecycle.reconcile_parent_child_integrity([1], "Issue編集後の照合")
+
+        self.assertEqual(reopened, 1)
+        self.assertEqual(lifecycle.states[1], "open")
+        self.assertEqual(lifecycle.fields[1], {"Status": "Todo", "Decision": "Todo"})
+        comments = [c for c in lifecycle.comments_by_issue[1]
+                    if "board-lifecycle:parent-reopen:v1" in c.get("body", "")]
+        self.assertEqual(len(comments), 1)
+        self.assertIn("開いている子Issue: #2", comments[0]["body"])
+
+    def test_reconciliation_evaluates_nested_parents_from_children_upward(self):
+        lifecycle = FakeLifecycle(
+            {1: "closed", 2: "closed", 3: "open"},
+            {1: {"Status": "Done", "Decision": "Done"},
+             2: {"Status": "Done", "Decision": "Done"},
+             3: {"Status": "Todo", "Decision": "Todo"}},
+            descendants={1: [2, 3], 2: [3]},
+        )
+        lifecycle.children.update({1: [2], 2: [3]})
+
+        lifecycle.reconcile_parent_child_integrity([1], "workflow_dispatch")
+
+        self.assertEqual(lifecycle.states, {1: "open", 2: "open", 3: "open"})
+        self.assertEqual([number for number, state in lifecycle.state_updates if state == "open"], [2, 1])
+        for number in (1, 2):
+            self.assertEqual(lifecycle.fields[number], {"Status": "Todo", "Decision": "Todo"})
+            comments = [c for c in lifecycle.comments_by_issue[number]
+                        if "board-lifecycle:parent-reopen:v1" in c.get("body", "")]
+            self.assertEqual(len(comments), 1)
+
+    def test_reconciliation_recovers_pending_parent_reopen_without_duplicate_comment(self):
+        lifecycle = FakeLifecycle(
+            {1: "closed", 2: "open"},
+            {1: {"Status": "Done", "Decision": "Done"},
+             2: {"Status": "Todo", "Decision": "Todo"}},
+        )
+        lifecycle.children[1] = [2]
+        comment = lifecycle.post_parent_reopen_comment(
+            1, lifecycle.parent_reopen_comment_body(
+                1, "2026-12-13T13:00:00Z", "子が開いている", [2], "workflow_dispatch"
+            )
+        )
+        lifecycle.states[1] = "open"
+        lifecycle.get_issue(1)["state"] = "open"
+
+        lifecycle.reconcile_parent_child_integrity([1], "schedule")
+
+        self.assertEqual(lifecycle.fields[1], {"Status": "Todo", "Decision": "Todo"})
+        self.assertEqual(len(lifecycle.comments_by_issue[1]), 1)
+        self.assertIn("state=complete", lifecycle.comments_by_issue[1][0]["body"])
+
+    def test_reconciliation_retries_parent_reopen_after_field_write_failure(self):
+        class FailingOnceLifecycle(FakeLifecycle):
+            def __init__(self):
+                super().__init__(
+                    {1: "closed", 2: "open"},
+                    {1: {"Status": "Done", "Decision": "Done"},
+                     2: {"Status": "Todo", "Decision": "Todo"}},
+                )
+                self.children[1] = [2]
+                self.fail_once = True
+
+            def set_field(self, issue, field_name, option_name):
+                if issue["number"] == 1 and field_name == "Decision" and self.fail_once:
+                    self.fail_once = False
+                    raise GitHubAPIError("simulated decision field failure")
+                return super().set_field(issue, field_name, option_name)
+
+        lifecycle = FailingOnceLifecycle()
+
+        with self.assertRaisesRegex(GitHubAPIError, "simulated decision field failure"):
+            lifecycle.reconcile_parent_child_integrity([1], "workflow_dispatch")
+        self.assertEqual(lifecycle.states[1], "closed")
+        self.assertEqual(lifecycle.fields[1], {"Status": "Done", "Decision": "Done"})
+        self.assertEqual(len(lifecycle.comments_by_issue[1]), 1)
+
+        lifecycle.reconcile_parent_child_integrity([1], "workflow_dispatch")
+
+        self.assertEqual(lifecycle.states[1], "open")
+        self.assertEqual(lifecycle.fields[1], {"Status": "Todo", "Decision": "Todo"})
+        self.assertEqual(len(lifecycle.comments_by_issue[1]), 1)
+        self.assertIn("state=complete", lifecycle.comments_by_issue[1][0]["body"])
 
     def test_reopen_resets_status_and_decision_but_keeps_sprint(self):
         lifecycle = FakeLifecycle({1: "open"}, {1: {"Status": "In Progress", "Decision": "Done", "sprint": "ITM-001"}})
@@ -843,6 +959,16 @@ class TransitionTests(unittest.TestCase):
         self.assertIn("github.event.action == 'closed'", workflow)
         self.assertIn("'close-cascade-and-project-poll'", workflow)
         self.assertIn("cancel-in-progress: false", workflow)
+
+    def test_parent_reconciliation_runs_after_issue_and_pr_events_on_shared_lock(self):
+        workflow = (Path(__file__).resolve().parents[1] / "workflows" / "board-lifecycle.yml").read_text()
+        self.assertIn("types: [opened, edited, closed, reopened]", workflow)
+        self.assertIn("parent-child-reconciliation:", workflow)
+        self.assertIn("github.event_name == 'issue_comment'", workflow)
+        self.assertIn("github.event_name == 'pull_request'", workflow)
+        self.assertIn("needs: [synchronize]", workflow)
+        self.assertIn("board-parent-child-reconciliation-global", workflow)
+        self.assertIn("--parent-child-reconciliation-only", workflow)
 
     def test_scheduled_poll_rechecks_parent_after_project_field_edit(self):
         lifecycle = FakeLifecycle(
@@ -1053,6 +1179,8 @@ class TransitionTests(unittest.TestCase):
                 if path.endswith("/issues/1") and method == "PATCH":
                     self.issue_state = body["state"]
                     return {}
+                if "/issues/1/sub_issues?" in path:
+                    return []
                 if "/issues/1/timeline?" in path:
                     return []
                 if "/issues/1/comments?" in path:
@@ -1179,6 +1307,26 @@ class EntryPointTests(unittest.TestCase):
     def test_no_pull_request_target_trigger_is_added(self):
         workflow = (Path(__file__).resolve().parents[1] / "workflows" / "board-lifecycle.yml").read_text()
         self.assertNotIn("pull_request_target:", workflow)
+
+    def test_parent_child_reconciliation_entry_point_uses_project_reconciliation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            event_path = Path(directory) / "event.json"
+            event_path.write_text(json.dumps({"action": "edited"}), encoding="utf-8")
+            environment = {
+                "GITHUB_REPOSITORY": "M0G3K0/image-to-3d-app",
+                "GITHUB_TOKEN": "repo-token",
+                "PROJECTS_PAT": "project-token",
+                "GITHUB_EVENT_NAME": "issues",
+                "GITHUB_EVENT_PATH": str(event_path),
+            }
+            automation = Mock()
+            with patch.dict(os.environ, environment, clear=True), \
+                    patch("board_lifecycle.BoardLifecycle", return_value=automation), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                result = main(["--parent-child-reconciliation-only"])
+
+        self.assertEqual(result, 0)
+        automation.reconcile_parent_child_project.assert_called_once_with("issuesイベント後の親子関係照合")
 
 
 class InventoryTriggerTests(unittest.TestCase):
