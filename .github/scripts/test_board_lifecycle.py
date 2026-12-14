@@ -5,7 +5,7 @@ import os
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 from board_lifecycle import (
@@ -17,9 +17,6 @@ from board_lifecycle import (
     completion_conditions,
     close_blockers,
     is_explicit_no_po_review,
-    is_countable_inventory_issue,
-    inventory_trigger_reason,
-    latest_completed_inventory_baseline,
     parse_github_datetime,
     parse_issue_references,
     parse_task_issue_references,
@@ -963,10 +960,10 @@ class TransitionTests(unittest.TestCase):
         self.assertEqual(len(lifecycle.comments_by_issue[1]), 1)
         self.assertIn("state=complete", lifecycle.comments_by_issue[1][0]["body"])
 
-    def test_reopen_resets_status_and_decision_but_keeps_sprint(self):
-        lifecycle = FakeLifecycle({1: "open"}, {1: {"Status": "In Progress", "Decision": "Done", "sprint": "ITM-001"}})
+    def test_reopen_resets_status_and_decision_but_keeps_existing_iteration(self):
+        lifecycle = FakeLifecycle({1: "open"}, {1: {"Status": "In Progress", "Decision": "Done", "Iteration": "ITM-001"}})
         lifecycle.handle_reopened(1)
-        self.assertEqual(lifecycle.fields[1], {"Status": "Todo", "Decision": "Todo", "sprint": "ITM-001"})
+        self.assertEqual(lifecycle.fields[1], {"Status": "Todo", "Decision": "Todo", "Iteration": "ITM-001"})
         self.assertEqual(lifecycle.field_updates, [(1, "Decision", "Todo"), (1, "Status", "Todo")])
 
     def test_project_completion_sync_requires_decision_and_every_child_done(self):
@@ -1384,294 +1381,28 @@ class EntryPointTests(unittest.TestCase):
         automation.reconcile_parent_child_project.assert_called_once_with("issuesイベント後の親子関係照合")
 
 
-class InventoryTriggerTests(unittest.TestCase):
-    BASELINE = datetime(2026, 12, 6, 9, 18, 19, tzinfo=timezone.utc)
-
-    def test_count_uses_strictly_later_created_at_and_excludes_trackers_and_prs(self):
-        issue_at_baseline = {"number": 1, "created_at": "2026-12-06T09:18:19Z"}
-        issue_after_baseline = {"number": 2, "created_at": "2026-12-06T09:18:20Z"}
-        tracker = {"number": 3, "created_at": "2026-12-06T09:18:20Z",
-                   "labels": [{"name": "inventory-check"}]}
-        pull_request = {"number": 4, "created_at": "2026-12-06T09:18:20Z",
-                        "pull_request": {"url": "https://api.github.com/repos/example/repo/pulls/4"}}
-
-        self.assertFalse(is_countable_inventory_issue(issue_at_baseline, self.BASELINE))
-        self.assertTrue(is_countable_inventory_issue(issue_after_baseline, self.BASELINE))
-        self.assertFalse(is_countable_inventory_issue(tracker, self.BASELINE))
-        self.assertFalse(is_countable_inventory_issue(pull_request, self.BASELINE))
-
-    def test_ten_issue_threshold_and_seven_day_fallback(self):
-        before_seven_days = self.BASELINE + timedelta(days=7) - timedelta(seconds=1)
-        at_seven_days = self.BASELINE + timedelta(days=7)
-
-        self.assertIsNotNone(inventory_trigger_reason(10, self.BASELINE, before_seven_days))
-        self.assertIsNone(inventory_trigger_reason(9, self.BASELINE, before_seven_days))
-        self.assertEqual(
-            inventory_trigger_reason(1, self.BASELINE, at_seven_days),
-            "基準点から7日以上が経過し、未点検の新規Issueが1件以上",
-        )
-        self.assertIsNone(inventory_trigger_reason(0, self.BASELINE, at_seven_days))
-
-    def test_opening_event_issue_is_counted_even_before_issue_list_includes_it(self):
-        trigger = {"number": 12, "created_at": "2026-12-13T09:18:19Z", "labels": []}
-
-        class CountAPI:
-            def rest(self, method, path, body=None):
-                if path.endswith("/issues/12"):
-                    return trigger
-                if "/issues?" in path:
-                    return [{"number": 11, "created_at": "2026-12-06T09:18:19Z", "labels": []}]
-                raise AssertionError(f"Unexpected request: {method} {path}")
-
-        lifecycle = BoardLifecycle(CountAPI(), "M0G3K0/image-to-3d-app", "project-node", "M0G3K0")
-
-        count = lifecycle.count_new_issues_since(self.BASELINE, trigger)
-
-        self.assertEqual(count, 1)
-        self.assertEqual(parse_github_datetime(trigger["created_at"]), self.BASELINE + timedelta(days=7))
-
-    def test_seven_day_fallback_creates_tracker_with_the_triggering_issue_as_its_one_count(self):
-        current = {"number": 30, "state": "open", "created_at": "2026-12-13T09:18:19Z", "labels": []}
-
-        class FallbackLifecycle(BoardLifecycle):
-            def __init__(self):
-                self.repo = "M0G3K0/image-to-3d-app"
-                self.created_reason = None
-
-            def get_issue(self, number):
-                return current
-
-            def inventory_tracking_issues(self):
-                return []
-
-            def count_new_issues_since(self, baseline, triggering_issue):
-                self.asserted_baseline = baseline
-                self.asserted_trigger = triggering_issue["number"]
-                return 1
-
-            def create_inventory_tracking_issue(self, baseline, now, count, reason):
-                self.created_reason = reason
-                return {"number": 99, "state": "open", "labels": [{"name": "inventory-check"}]}
-
-            def ensure_item(self, issue):
-                return "project-item-99"
-
-            def set_field(self, issue, name, value):
-                return True
-
-        lifecycle = FallbackLifecycle()
-
-        created = lifecycle.check_inventory_on_opened(
-            current, now=self.BASELINE + timedelta(days=7),
-        )
-
-        self.assertEqual(created["number"], 99)
-        self.assertEqual(lifecycle.asserted_baseline, self.BASELINE)
-        self.assertEqual(lifecycle.asserted_trigger, 30)
-        self.assertEqual(lifecycle.created_reason,
-                         "基準点から7日以上が経過し、未点検の新規Issueが1件以上")
-
-    def test_not_planned_tracker_does_not_advance_baseline(self):
-        issues = [
-            {"number": 20, "state": "closed", "state_reason": "not_planned",
-             "closed_at": "2026-12-13T09:00:00Z", "labels": [{"name": "inventory-check"}]},
-        ]
-
-        self.assertEqual(latest_completed_inventory_baseline(issues), self.BASELINE)
-
-    def test_latest_completed_tracker_is_the_next_baseline(self):
-        issues = [
-            {"number": 20, "state": "closed", "state_reason": "completed",
-             "closed_at": "2026-12-12T09:00:00Z", "labels": [{"name": "inventory-check"}]},
-            {"number": 21, "state": "closed", "state_reason": "not_planned",
-             "closed_at": "2026-12-13T09:00:00Z", "labels": [{"name": "inventory-check"}]},
-        ]
-
-        self.assertEqual(latest_completed_inventory_baseline(issues),
-                         parse_github_datetime("2026-12-12T09:00:00Z"))
-
-    def test_retry_repairs_tracker_after_project_registration_failure(self):
-        current = {"number": 30, "state": "open", "created_at": "2026-12-13T10:00:00Z", "labels": []}
-
-        class RetryingLifecycle(BoardLifecycle):
-            def __init__(self):
-                self.repo = "M0G3K0/image-to-3d-app"
-                self.tracker = None
-                self.create_count = 0
-                self.add_attempts = 0
-                self.fail_first_add = True
-                self.project_values = {}
-                self.field_sets = []
-
-            def get_issue(self, number):
-                if number == current["number"]:
-                    return current
-                return self.tracker
-
-            def inventory_tracking_issues(self):
-                return [self.tracker] if self.tracker else []
-
-            def count_new_issues_since(self, baseline, triggering_issue):
-                return 10
-
-            def create_inventory_tracking_issue(self, baseline, now, count, reason):
-                self.create_count += 1
-                self.tracker = {"number": 99, "node_id": "tracker-node", "state": "open",
-                                "labels": [{"name": "inventory-check"}]}
-                return self.tracker
-
-            def ensure_item(self, issue):
-                self.add_attempts += 1
-                if self.fail_first_add:
-                    self.fail_first_add = False
-                    raise GitHubAPIError("temporary Project add failure")
-                return "project-item-99"
-
-            def refresh_item_values(self, item_id):
-                self.asserted_item_id = item_id
-                return dict(self.project_values), {}
-
-            def set_field(self, issue, name, value):
-                self.field_sets.append((issue["number"], name, value))
-                self.project_values[name] = value
-                return True
-
-        lifecycle = RetryingLifecycle()
-
-        with self.assertRaisesRegex(GitHubAPIError, "temporary Project add failure"):
-            lifecycle.check_inventory_on_opened(current)
-
-        result = lifecycle.check_inventory_on_opened(current)
-
-        self.assertIsNone(result)
-        self.assertEqual(lifecycle.create_count, 1)
-        self.assertEqual(lifecycle.add_attempts, 2)
-        self.assertEqual(lifecycle.asserted_item_id, "project-item-99")
-        self.assertEqual(lifecycle.project_values, {"Status": "Todo", "Decision": "Todo"})
-        self.assertEqual(lifecycle.field_sets, [(99, "Status", "Todo"), (99, "Decision", "Todo")])
-
-    def test_retry_fills_only_unset_fields_on_tracker_already_in_use(self):
-        current = {"number": 30, "state": "open", "created_at": "2026-12-13T10:00:00Z", "labels": []}
-        tracker = {"number": 29, "node_id": "tracker-node", "state": "open",
-                   "labels": [{"name": "inventory-check"}]}
-
-        class ExistingTrackerLifecycle(BoardLifecycle):
-            def __init__(self):
-                self.repo = "M0G3K0/image-to-3d-app"
-                self.project_values = {"Status": "In Progress", "Decision": None}
-                self.field_sets = []
-                self.project_registration_checks = []
-                self.created = False
-
-            def get_issue(self, number):
-                return current if number == current["number"] else tracker
-
-            def inventory_tracking_issues(self):
-                return [tracker]
-
-            def ensure_item(self, issue):
-                self.project_registration_checks.append(issue["number"])
-                return "project-item-29"
-
-            def refresh_item_values(self, item_id):
-                self.asserted_item_id = item_id
-                return dict(self.project_values), {}
-
-            def set_field(self, issue, name, value):
-                self.field_sets.append((issue["number"], name, value))
-                self.project_values[name] = value
-                return True
-
-            def create_inventory_tracking_issue(self, *args):
-                self.created = True
-                raise AssertionError("An existing open tracker must prevent duplicate creation")
-
-        lifecycle = ExistingTrackerLifecycle()
-
-        result = lifecycle.check_inventory_on_opened(current)
-
-        self.assertIsNone(result)
-        self.assertEqual(lifecycle.project_registration_checks, [29])
-        self.assertEqual(lifecycle.asserted_item_id, "project-item-29")
-        self.assertEqual(lifecycle.project_values, {"Status": "In Progress", "Decision": "Todo"})
-        self.assertEqual(lifecycle.field_sets, [(29, "Decision", "Todo")])
-        self.assertFalse(lifecycle.created)
-
-    def test_new_tracker_is_explicitly_added_to_project_with_todo_fields(self):
-        current = {"number": 30, "state": "open", "created_at": "2026-12-13T10:00:00Z", "labels": []}
-
-        class CreatingLifecycle(BoardLifecycle):
-            def __init__(self):
-                self.repo = "M0G3K0/image-to-3d-app"
-                self.created_issue = None
-                self.project_adds = []
-                self.field_sets = []
-
-            def get_issue(self, number):
-                return current
-
-            def inventory_tracking_issues(self):
-                return []
-
-            def count_new_issues_since(self, baseline, triggering_issue):
-                return 10
-
-            def create_inventory_tracking_issue(self, baseline, now, count, reason):
-                return {"number": 99, "state": "open", "labels": [{"name": "inventory-check"}]}
-
-            def ensure_item(self, issue):
-                self.project_adds.append(issue["number"])
-                return "project-item-99"
-
-            def set_field(self, issue, name, value):
-                self.field_sets.append((issue["number"], name, value))
-                return True
-
-        lifecycle = CreatingLifecycle()
-
-        created = lifecycle.check_inventory_on_opened(current)
-
-        self.assertEqual(created["number"], 99)
-        self.assertEqual(lifecycle.project_adds, [99])
-        self.assertEqual(lifecycle.field_sets, [(99, "Status", "Todo"), (99, "Decision", "Todo")])
-
-    def test_tracker_creation_uses_dedicated_label_and_describes_inventory_scope(self):
-        class LabelAndIssueAPI:
-            def __init__(self):
-                self.calls = []
-
-            def rest(self, method, path, body=None):
-                self.calls.append((method, path, body))
-                if method == "GET" and path.endswith("/labels/inventory-check"):
-                    raise NotFound(path)
-                if method == "POST" and path.endswith("/labels"):
-                    return {"name": body["name"]}
-                if method == "POST" and path.endswith("/issues"):
-                    return {"number": 77, **body}
-                raise AssertionError(f"Unexpected request: {method} {path}")
-
-        api = LabelAndIssueAPI()
-        lifecycle = BoardLifecycle(api, "M0G3K0/image-to-3d-app", "project-node", "M0G3K0")
-
-        created = lifecycle.create_inventory_tracking_issue(
-            self.BASELINE, self.BASELINE + timedelta(days=7), 1,
-            "基準点から7日以上が経過し、未点検の新規Issueが1件以上",
-        )
-
-        self.assertEqual(created["number"], 77)
-        self.assertEqual(api.calls[1][2]["name"], "inventory-check")
-        issue_body = api.calls[-1][2]
-        self.assertEqual(issue_body["labels"], ["inventory-check"])
-        self.assertIn("既存Issueに紐づくルール・仕組み変更のPR", issue_body["body"])
-        self.assertIn("文書変更", issue_body["body"])
-        self.assertIn("POの判断後にこのIssueを閉じることを棚卸し完了とする", issue_body["body"])
-
-    def test_inventory_job_only_handles_open_events_and_has_its_own_lock(self):
+class RetiredAutomationTests(unittest.TestCase):
+    def test_retired_automations_are_removed_but_board_sync_remains(self):
         workflow = (Path(__file__).resolve().parents[1] / "workflows" / "board-lifecycle.yml").read_text()
-        self.assertIn("if: github.event_name == 'issues' && github.event.action == 'opened'", workflow)
-        self.assertIn("group: board-inventory-check", workflow)
-        self.assertIn("cancel-in-progress: false", workflow)
-        self.assertIn("--inventory-check-only", workflow)
+        script_dir = Path(__file__).resolve().parent
+        board_script = (script_dir / "board_lifecycle.py").read_text()
+
+        self.assertIn("  synchronize:", workflow)
+        self.assertIn("  parent-child-reconciliation:", workflow)
+        self.assertIn("  schedule:", workflow)
+        self.assertIn("  workflow_dispatch:", workflow)
+        self.assertNotIn("  sprint-rollover:", workflow)
+        self.assertNotIn("  inventory-check:", workflow)
+        self.assertNotIn("SPRINT_", workflow)
+        self.assertNotIn("apply_sprint_rollover", workflow)
+        self.assertNotIn("sprint_capacity_override", workflow)
+        self.assertNotIn("inventory-check", workflow)
+        self.assertNotIn("inventory-check", board_script)
+        self.assertNotIn("inventory_tracking_issues", board_script)
+        self.assertNotIn("check_inventory_on_opened", board_script)
+        self.assertNotIn("--inventory-check-only", board_script)
+        self.assertFalse((script_dir / "sprint_rollover.py").exists())
+        self.assertFalse((script_dir / "test_sprint_rollover.py").exists())
 
 
 if __name__ == "__main__":

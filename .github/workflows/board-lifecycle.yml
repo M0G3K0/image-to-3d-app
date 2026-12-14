@@ -10,16 +10,6 @@ on:
   schedule:
     - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
-    inputs:
-      apply_sprint_rollover:
-        description: "スプリントの繰り越しを実際に適用する（未選択ならプレビュー）"
-        type: boolean
-        required: false
-        default: false
-      sprint_capacity_override:
-        description: "繰り越し目安を一時的に上書きするSP値（空欄なら自動算出）"
-        type: string
-        required: false
 
 permissions:
   contents: read
@@ -78,65 +68,3 @@ jobs:
           BOARD_PO_LOGIN: M0G3K0
           BOARD_CLOSE_GUARD_PR_NUMBER: "274"
         run: python3 .github/scripts/board_lifecycle.py --parent-child-reconciliation-only
-
-  inventory-check:
-    if: github.event_name == 'issues' && github.event.action == 'opened'
-    concurrency:
-      group: board-inventory-check
-      cancel-in-progress: false
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Check whether an inventory Issue is due
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          PROJECTS_PAT: ${{ secrets.PROJECTS_PAT }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_EVENT_NAME: ${{ github.event_name }}
-          GITHUB_EVENT_PATH: ${{ github.event_path }}
-          BOARD_PROJECT_ID: PVT_kwHOCch3Ac4BuKcB
-          BOARD_PO_LOGIN: M0G3K0
-        # This job is serialized separately from per-Issue lifecycle updates.
-        # Each run recounts repository Issues and includes its event Issue, so a
-        # superseded pending open-event run cannot lose the threshold transition.
-        run: python3 .github/scripts/board_lifecycle.py --inventory-check-only
-
-  sprint-rollover:
-    if: >-
-      always() && github.ref == 'refs/heads/main' &&
-      needs.synchronize.result == 'success' &&
-      (github.event_name == 'issues' || github.event_name == 'issue_comment' ||
-       github.event_name == 'pull_request' || github.event_name == 'schedule' ||
-       github.event_name == 'workflow_dispatch')
-    needs: [synchronize]
-    concurrency:
-      group: board-sprint-rollover
-      cancel-in-progress: false
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Reconcile expired sprint and carry unfinished Issues
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          PROJECTS_PAT: ${{ secrets.PROJECTS_PAT }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_EVENT_NAME: ${{ github.event_name }}
-          GITHUB_EVENT_PATH: ${{ github.event_path }}
-          GITHUB_RUN_ID: ${{ github.run_id }}
-          GITHUB_SERVER_URL: ${{ github.server_url }}
-          BOARD_PROJECT_ID: PVT_kwHOCch3Ac4BuKcB
-          SPRINT_CUTOVER_RECORD_ISSUE: "52"
-          SPRINT_ROLLOVER_APPLY: ${{ github.event_name != 'workflow_dispatch' || inputs.apply_sprint_rollover }}
-          SPRINT_CAPACITY_OVERRIDE: ${{ inputs.sprint_capacity_override }}
-        run: |
-          if [ -z "$PROJECTS_PAT" ]; then
-            echo "::warning::PROJECTS_PAT が利用できないため、スプリント照合をスキップした。"
-            echo "## スプリント繰り越し: 未実行" >> "$GITHUB_STEP_SUMMARY"
-            echo "PROJECTS_PAT がないため Project を照合していない。権限のある起動で再試行する。" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          if [ "$SPRINT_ROLLOVER_APPLY" = "true" ]; then
-            python3 .github/scripts/sprint_rollover.py --apply
-          else
-            python3 .github/scripts/sprint_rollover.py
-          fi
