@@ -137,6 +137,7 @@ class SprintRollover:
     query($projectId: ID!, $after: String) {
       node(id: $projectId) {
         ... on ProjectV2 {
+          id
           items(first: 100, after: $after) {
             nodes {
               id isArchived
@@ -613,6 +614,7 @@ class SprintRollover:
         query($projectId: ID!, $after: String) {
           node(id: $projectId) {
             ... on ProjectV2 {
+              id
               items(first: 100, after: $after) {
                 nodes {
                   content { ... on Issue { number repository { nameWithOwner } } }

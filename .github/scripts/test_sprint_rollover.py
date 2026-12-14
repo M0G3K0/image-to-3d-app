@@ -1,5 +1,6 @@
 import copy
 import os
+import re
 import sys
 import unittest
 from datetime import date, datetime, timezone
@@ -79,17 +80,18 @@ class FakeAPI:
             if self.project_items_reads == self.change_state_on_project_read:
                 item = next(iter(self.items.values()))
                 item["content"]["state"] = "CLOSED"
+            selects_project_id = bool(re.search(r"\.\.\. on ProjectV2\s*\{\s*id\s+items\(", query))
             pages = self.project_pages
             if pages is not None:
                 cursor = variables.get("after")
                 index = 0 if cursor is None else int(cursor)
                 next_cursor = str(index + 1) if index + 1 < len(pages) else None
-                return {"node": {"id": "project-id", "items": {
+                return {"node": {**({"id": "project-id"} if selects_project_id else {}), "items": {
                     "nodes": copy.deepcopy(pages[index]),
                     "pageInfo": {"hasNextPage": next_cursor is not None, "endCursor": next_cursor},
                 }}}
             nodes = list(self.items.values())
-            return {"node": {"id": "project-id", "items": {
+            return {"node": {**({"id": "project-id"} if selects_project_id else {}), "items": {
                 "nodes": copy.deepcopy(nodes), "pageInfo": {"hasNextPage": False, "endCursor": None},
             }}}
         if query == SprintRollover.ITEM_QUERY:
@@ -192,6 +194,9 @@ class RolloverExecutionTests(unittest.TestCase):
         job.load_configuration()
         items = job.project_items()
         self.assertEqual([item["number"] for item in items], [1, 2])
+
+    def test_items_query_selects_project_id_before_validating_response(self):
+        self.assertRegex(SprintRollover.ITEMS_QUERY, r"\.\.\. on ProjectV2\s*\{\s*id\s+items\(")
 
     def test_comment_pagination_reads_all_pages(self):
         api = FakeAPI()
@@ -331,11 +336,12 @@ class RolloverExecutionTests(unittest.TestCase):
 
 
 class WorkflowWiringTests(unittest.TestCase):
-    def test_manual_rollover_defaults_to_preview_and_shares_board_mutation_lock(self):
+    def test_manual_rollover_defaults_to_preview_and_serializes_rollover_only(self):
         workflow = (Path(__file__).parent.parent / "workflows" / "board-lifecycle.yml").read_text(encoding="utf-8")
         self.assertIn("apply_sprint_rollover:", workflow)
         self.assertIn("default: false", workflow)
-        self.assertGreaterEqual(workflow.count("group: board-project-lifecycle-mutations"), 2)
+        self.assertIn("group: board-sprint-rollover", workflow)
+        self.assertNotIn("group: board-project-lifecycle-mutations", workflow)
         self.assertIn("github.event_name != 'workflow_dispatch' || inputs.apply_sprint_rollover", workflow)
         self.assertIn("github.event_name == 'schedule'", workflow)
         self.assertIn("github.event_name == 'issues'", workflow)
