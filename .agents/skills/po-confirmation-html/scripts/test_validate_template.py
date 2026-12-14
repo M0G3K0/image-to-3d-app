@@ -3,10 +3,15 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 from validate_template import (
+    count_issue_completion_conditions,
+    has_dod_evidence_pointer,
     is_primary_source_url,
     validate_structure,
 )
@@ -18,6 +23,40 @@ ISSUE = f"{ROOT}/issues/120"
 COMMENT = f"{ISSUE}#issuecomment-7345378076"
 COMMENT2 = f"{ISSUE}#issuecomment-7345378077"
 PR = f"{ROOT}/pull/257"
+ISSUE_BODY = """## 現在の確定事項
+
+- 確定した完了条件:
+  1. 条件一。
+  2. 条件二。
+
+- 対象外: 別の条件。
+"""
+
+
+def dod_table(
+    rows: str | None = None,
+    issue_number: str = "120",
+) -> str:
+    if rows is None:
+        rows = f'''<tr>
+  <td class="dod-condition">条件一。</td>
+  <td class="dod-status">満たした</td>
+  <td class="dod-evidence"><a href="{PR}">PR #257</a></td>
+</tr>
+<tr>
+  <td class="dod-condition">条件二。</td>
+  <td class="dod-status">未確認</td>
+  <td class="dod-evidence">scripts/test_validate_template.py</td>
+</tr>'''
+    return f'''<table class="dod-coverage" data-issue-number="{issue_number}">
+<thead><tr><th scope="col">完了条件</th><th scope="col">判定</th><th scope="col">根拠</th></tr></thead>
+<tbody>{rows}</tbody>
+</table>'''
+
+
+def check_structure(source: str, titles: dict[str, str] | None = None, **kwargs):
+    kwargs.setdefault("issue_dod_counts", {"120": 2})
+    return validate_structure(source, titles, **kwargs)
 
 
 def card(number: int, kind: str, source: str = COMMENT, result: str = "変更点を確認した。") -> str:
@@ -65,7 +104,7 @@ def make_report(
 <p id="po-done-decision">PO判断: このIssueをDoneにするか</p>
 <div id="pull-request-status"><h3>関係するPR</h3><ul><li><a href="{PR}">PR #257</a>は未マージ。</li></ul></div>
 <p id="out-of-scope">今回の対象外: <a href="{ROOT}/issues/156">Issue #156</a>の保存ルール。</p>
-<section id="requirement-coverage"><h3>対象Issueの要件と扱い</h3><ul><li><a href="{ISSUE}">Issue #120の要件</a>: 記録から作る。扱いと理由: 対応した。</li></ul></section>
+<section id="requirement-coverage"><h3>対象Issueの要件と扱い</h3>{dod_table()}<ul><li><a href="{ISSUE}">Issue #120の要件</a>: 記録から作る。扱いと理由: 対応した。</li></ul></section>
 <dl><dt>役割</dt><dd>依頼者と作成者が確認した。</dd></dl>
 <h3>初見チェックやレビューで出た指摘</h3>{feedback}
 <h3>実際に起きたこと</h3><ol>
@@ -83,12 +122,12 @@ def make_report(
 class ValidatorTests(unittest.TestCase):
     def inspect(self, html: str, title: str | None = TITLE) -> list[str]:
         titles = {"120": title} if title is not None else None
-        errors, _warnings = validate_structure(html, titles)
+        errors, _warnings = check_structure(html, titles)
         return errors
 
     def inspect_result(self, html: str, title: str | None = TITLE) -> tuple[list[str], list[str]]:
         titles = {"120": title} if title is not None else None
-        return validate_structure(html, titles)
+        return check_structure(html, titles)
 
     def assert_rejected(self, html: str, expected: str | None = None) -> None:
         errors = self.inspect(html)
@@ -99,11 +138,94 @@ class ValidatorTests(unittest.TestCase):
     def test_001_valid_fixed_form_passes(self) -> None:
         self.assertEqual([], self.inspect(make_report()))
 
+    def test_dod_rows_match_current_issue_completion_conditions(self) -> None:
+        body_with_old_conditions = """## 現在の確定事項
+
+- 確定した完了条件:
+  1. 現在の条件一。
+  2. 現在の条件二。
+
+## 当時の記載。現在は適用しない
+
+### 完了条件
+1. 古い条件一。
+2. 古い条件二。
+3. 古い条件三。
+"""
+        self.assertEqual(2, count_issue_completion_conditions(body_with_old_conditions))
+
+    def test_dod_table_missing_a_row_is_rejected(self) -> None:
+        one_row = '''<tr><td class="dod-condition">条件一。</td>
+<td class="dod-status">満たした</td><td class="dod-evidence">docs/project-workflow.md</td></tr>'''
+        html = make_report().replace(dod_table(), dod_table(rows=one_row))
+        self.assert_rejected(html, "完了条件数とDoD照合表の行数が一致しない")
+
+    def test_dod_table_is_required(self) -> None:
+        html = make_report().replace(dod_table(), "")
+        self.assert_rejected(html, "DoD照合表がない")
+
+    def test_dod_table_must_not_be_empty(self) -> None:
+        html = make_report().replace(dod_table(), dod_table(rows=""))
+        self.assert_rejected(html, "DoD照合表が空")
+
+    def test_dod_decision_must_be_present(self) -> None:
+        html = make_report().replace('<td class="dod-status">満たした</td>', '<td class="dod-status"></td>')
+        self.assert_rejected(html, "判定が空")
+
+    def test_dod_decision_must_use_an_allowed_value(self) -> None:
+        html = make_report().replace('<td class="dod-status">満たした</td>', '<td class="dod-status">Done</td>')
+        self.assert_rejected(html, "判定は満たした・未達・未確認")
+
+    def test_dod_evidence_pointer_must_be_present(self) -> None:
+        html = make_report().replace(
+            f'<td class="dod-evidence"><a href="{PR}">PR #257</a></td>',
+            '<td class="dod-evidence">確認した</td>',
+        )
+        self.assert_rejected(html, "根拠にURL・リポジトリ内パス・Issue/PR参照がない")
+
+    def test_dod_evidence_accepts_issue_reference_followed_by_japanese_text(self) -> None:
+        self.assertTrue(has_dod_evidence_pointer("Issue #288への記録", []))
+
+    def test_dod_table_accepts_unmet_and_unconfirmed_without_judging_truth(self) -> None:
+        rows = f'''<tr><td class="dod-condition">条件一。</td>
+<td class="dod-status">未達</td><td class="dod-evidence"><a href="{ISSUE}">Issue #120</a></td></tr>
+<tr><td class="dod-condition">条件二。</td>
+<td class="dod-status">未確認</td><td class="dod-evidence">docs/project-workflow.md</td></tr>'''
+        html = make_report().replace(dod_table(), dod_table(rows=rows))
+        self.assertEqual([], self.inspect(html))
+
+    def test_dod_validation_requires_local_issue_body_input(self) -> None:
+        errors, _ = validate_structure(make_report(), {"120": TITLE})
+        self.assertTrue(any("--issue-body" in error for error in errors), errors)
+
+    def test_cli_counts_conditions_from_local_issue_body(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            report_path = Path(directory) / "report.html"
+            issue_body_path = Path(directory) / "issue-120.md"
+            report_path.write_text(make_report(), encoding="utf-8")
+            issue_body_path.write_text(ISSUE_BODY, encoding="utf-8")
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(Path(__file__).with_name("validate_template.py")),
+                    str(report_path),
+                    "--official-title",
+                    f"120={TITLE}",
+                    "--issue-body",
+                    f"120={issue_body_path}",
+                ],
+                capture_output=True,
+                check=False,
+                text=True,
+            )
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("DoD照合表", result.stdout)
+
     def test_010_official_title_input_is_required(self) -> None:
         self.assertIn("--official-title", " ".join(self.inspect(make_report(), None)))
 
     def test_011_official_title_must_match(self) -> None:
-        errors, _ = validate_structure(make_report(), {"120": "別の正式タイトル"})
+        errors, _ = check_structure(make_report(), {"120": "別の正式タイトル"})
         self.assertTrue(any("正式タイトルと一致しない" in item for item in errors))
 
     def test_012_h1_must_be_present(self) -> None:
@@ -284,7 +406,7 @@ class ValidatorTests(unittest.TestCase):
         self.assertFalse(is_primary_source_url(f"{ROOT}/blob/{sha}"))
 
     def test_084_visual_requirement_needs_true_flag(self) -> None:
-        errors, _ = validate_structure(make_report(), {"120": TITLE}, require_visual_change=True)
+        errors, _ = check_structure(make_report(), {"120": TITLE}, require_visual_change=True)
         self.assertTrue(any("data-visual-changeをtrue" in error for error in errors), errors)
 
     def test_085_visual_requirement_passes_with_embedded_comparison(self) -> None:
@@ -294,11 +416,11 @@ class ValidatorTests(unittest.TestCase):
             completion_items='<li class="completion-item" data-proof-kind="visual-comparison">画面を比較した。 <a href="#evidence-1">[証跡1]</a></li><li class="completion-item" data-proof-kind="tests-ci">自動検査が通った。 <a href="#evidence-2">[証跡2]</a></li>',
             cards=card(1, "visual-comparison", result=comparison) + card(2, "tests-ci"),
         )
-        errors, _ = validate_structure(html, {"120": TITLE}, require_visual_change=True)
+        errors, _ = check_structure(html, {"120": TITLE}, require_visual_change=True)
         self.assertEqual([], errors)
 
     def test_086_visual_requirement_needs_embedded_image(self) -> None:
-        errors, _ = validate_structure(make_report(visual_change="true"), {"120": TITLE}, require_visual_change=True)
+        errors, _ = check_structure(make_report(visual_change="true"), {"120": TITLE}, require_visual_change=True)
         self.assertTrue(any("証拠画像" in error for error in errors), errors)
 
     def test_087_h1_title_is_not_a_link(self) -> None:
@@ -315,7 +437,7 @@ class ValidatorTests(unittest.TestCase):
             completion_items='<li class="completion-item" data-proof-kind="visual-screen">実画面を確認した。 <a href="#evidence-1">[証跡1]</a></li><li class="completion-item" data-proof-kind="tests-ci">自動検査が通った。 <a href="#evidence-2">[証跡2]</a></li>',
             cards=card(1, "visual-screen", result="実際の画面を確認した。" + screen) + card(2, "tests-ci"),
         )
-        errors, _ = validate_structure(html, {"120": TITLE}, require_visual_change=True)
+        errors, _ = check_structure(html, {"120": TITLE}, require_visual_change=True)
         self.assertEqual([], errors)
 
     def test_091_real_screen_evidence_requires_description(self) -> None:
@@ -324,7 +446,7 @@ class ValidatorTests(unittest.TestCase):
             visual_change="true",
             cards=card(1, "visual-screen", result="実際の画面を確認した。" + screen) + card(2, "tests-ci"),
         )
-        errors, _ = validate_structure(html, {"120": TITLE}, require_visual_change=True)
+        errors, _ = check_structure(html, {"120": TITLE}, require_visual_change=True)
         self.assertTrue(any("証拠画像" in error for error in errors), errors)
 
     def test_092_visual_evidence_is_not_inferred_from_unmarked_images(self) -> None:
@@ -333,7 +455,7 @@ class ValidatorTests(unittest.TestCase):
             visual_change="true",
             cards=card(1, "other", result="実際の画面を確認した。" + image) + card(2, "tests-ci"),
         )
-        errors, _ = validate_structure(html, {"120": TITLE}, require_visual_change=True)
+        errors, _ = check_structure(html, {"120": TITLE}, require_visual_change=True)
         self.assertTrue(any("証拠画像" in error for error in errors), errors)
 
     def test_095_visual_screen_card_needs_visual_screen_proof_kind(self) -> None:
@@ -342,12 +464,12 @@ class ValidatorTests(unittest.TestCase):
             visual_change="true",
             cards=card(1, "other", result=screen) + card(2, "tests-ci"),
         )
-        errors, _ = validate_structure(html, {"120": TITLE}, require_visual_change=True)
+        errors, _ = check_structure(html, {"120": TITLE}, require_visual_change=True)
         self.assertTrue(any("証拠画像" in error for error in errors), errors)
 
     def test_096_visual_screen_proof_kind_is_allowed(self) -> None:
         html = make_report(completion_items='<li class="completion-item" data-proof-kind="visual-screen">画面を確かめた。 <a href="#evidence-1">[証跡1]</a></li><li class="completion-item" data-proof-kind="tests-ci">自動検査が通った。 <a href="#evidence-2">[証跡2]</a></li>', cards=card(1, "visual-screen") + card(2, "tests-ci"))
-        errors, _ = validate_structure(html, {"120": TITLE})
+        errors, _ = check_structure(html, {"120": TITLE})
         self.assertEqual([], errors)
 
     def test_097_visual_comparison_card_needs_visual_comparison_proof_kind(self) -> None:
@@ -357,7 +479,7 @@ class ValidatorTests(unittest.TestCase):
             completion_items='<li class="completion-item" data-proof-kind="other">画面を比較した。 <a href="#evidence-1">[証跡1]</a></li><li class="completion-item" data-proof-kind="tests-ci">自動検査が通った。 <a href="#evidence-2">[証跡2]</a></li>',
             cards=card(1, "other", result=comparison) + card(2, "tests-ci"),
         )
-        errors, _ = validate_structure(html, {"120": TITLE}, require_visual_change=True)
+        errors, _ = check_structure(html, {"120": TITLE}, require_visual_change=True)
         self.assertTrue(any("証拠画像" in error for error in errors), errors)
 
     def test_051_wrong_github_owner_is_rejected(self) -> None:

@@ -35,6 +35,9 @@
     img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
     figure { margin: .5rem 0 0; }
     #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    #requirement-coverage .dod-coverage { width: 100%; margin: .75rem 0; border-collapse: collapse; table-layout: fixed; }
+    #requirement-coverage .dod-coverage th, #requirement-coverage .dod-coverage td { padding: .5rem; border: 1px solid #d0d7de; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    #requirement-coverage .dod-coverage th:nth-child(2) { width: 5.5rem; }
     figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
     time { font-variant-numeric: tabular-nums; color: #656d76; }
     @media (max-width: 640px) {
@@ -131,7 +134,19 @@
       <p id="out-of-scope">今回の対象外: {{specific_exclusions_or_no_exclusions}}</p>
       <section id="requirement-coverage">
         <h3>対象Issueの要件と扱い</h3>
-        <!-- Issue本文と関連コメントの要件を一件ずつ、変更・廃止・対象外・未完了を含めて記録する。要件の網羅と扱いの正しさは人が一次資料と照合する。 -->
+        <!-- 対象IssueごとにDoD照合表を一つ置き、完了条件を全件そのまま転記する。判定は「満たした」「未達」「未確認」のいずれかとし、未達・未確認も正直な記録として許容する。 -->
+        <table id="dod-coverage-{{issue_number_1}}" class="dod-coverage" data-issue-number="{{issue_number_1}}">
+          <thead><tr><th scope="col">完了条件</th><th scope="col">判定</th><th scope="col">根拠</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="dod-condition">{{one_completion_condition_transcribed_from_the_issue}}</td>
+              <td class="dod-status">{{満たした_or_未達_or_未確認}}</td>
+              <td class="dod-evidence"><a href="{{canonical_evidence_url}}">{{primary_source_pointer}}</a></td>
+            </tr>
+            <!-- 完了条件ごとに行を追加する。複数Issueを扱う場合は、Issue番号ごとに表を分ける。 -->
+          </tbody>
+        </table>
+        <!-- DoD以外の要件や、変更・廃止・対象外・未完了の扱いは、必要な場合だけ下の一覧に記録する。 -->
         <ul>
           <li><a class="issue-reference" href="{{canonical_issue_or_comment_url}}">Issue #{{issue_number_1}}の要件</a>: {{exact_requirement}}。扱いと理由: {{what_happened_and_why}}。</li>
         </ul>
