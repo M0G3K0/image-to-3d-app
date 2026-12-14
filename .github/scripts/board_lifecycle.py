@@ -43,6 +43,10 @@ PARENT_CASCADE_PENDING_MARKER = re.compile(
 PARENT_CASCADE_INVALIDATION_MARKER = re.compile(
     r"<!-- board-lifecycle:parent-cascade-invalidated:v1 issue=(\d+) event=(\S+) -->"
 )
+PARENT_REOPEN_MARKER = re.compile(
+    r"<!-- board-lifecycle:parent-reopen:v1 parent=(\d+) "
+    r"parent_closed_at=(\S+) state=(pending|complete) -->"
+)
 GITHUB_ACTIONS_BOT_LOGIN = "github-actions[bot]"
 TASK_LINE = re.compile(r"^\s*[-*+]\s+\[[ xX]\]\s+(.+)$")
 ISSUE_URL_REFERENCE = re.compile(r"https?://github\.com/([^/\s]+)/([^/\s]+)/issues/(\d+)")
@@ -370,6 +374,7 @@ class BoardLifecycle:
         self._item_values_by_id: dict[str, tuple[dict[str, str], dict[str, Any]]] = {}
         self._item_id_by_issue_number: dict[int, str] = {}
         self._parent_issues_by_child: dict[int, set[IssueReference]] = {}
+        self._child_issues_by_parent: dict[int, set[IssueReference]] = {}
         self._close_guard_merged_at: datetime | None = None
 
     def path(self, suffix: str) -> str:
@@ -619,6 +624,9 @@ class BoardLifecycle:
         return open_prs
 
     def child_issues(self, number: int) -> set[IssueReference]:
+        cached = self._child_issues_by_parent.get(number)
+        if cached is not None:
+            return set(cached)
         issue = self.get_issue(number)
         children = parse_task_issue_references(issue.get("body", ""), self.repo)
         page = 1
@@ -635,6 +643,7 @@ class BoardLifecycle:
                 break
             page += 1
         children.discard(IssueReference(self.repo, number))
+        self._child_issues_by_parent[number] = children
         return children
 
     def parent_issues(self, child_number: int) -> set[IssueReference]:
@@ -768,6 +777,197 @@ class BoardLifecycle:
         self.api.rest("POST", self.path(f"issues/{number}/comments"), {
             "body": f"{marker}\n再オープンにより、以前の親Issueによるクローズ承認を無効化した記録。"
         })
+
+    def find_parent_reopen_comment(self, parent_number: int,
+                                   parent_closed_at: str) -> tuple[dict[str, Any] | None, str | None]:
+        closed_at = parse_github_datetime(parent_closed_at)
+        for comment in self.get_all_comments(parent_number):
+            if comment.get("user", {}).get("login") != GITHUB_ACTIONS_BOT_LOGIN:
+                continue
+            match = PARENT_REOPEN_MARKER.search(comment.get("body", ""))
+            if (match and int(match.group(1)) == parent_number
+                    and parse_github_datetime(match.group(2)) == closed_at):
+                return comment, match.group(3)
+        return None, None
+
+    def parent_reopen_comment_body(self, parent_number: int, parent_closed_at: str,
+                                   reason: str, open_children: list[int], trigger: str,
+                                   state: str = "pending") -> str:
+        if state not in {"pending", "complete"}:
+            raise ValueError(f"Unknown parent reopen state: {state}")
+        timestamp = self.timestamp_text(parent_closed_at)
+        reopen_marker = (
+            f"<!-- board-lifecycle:parent-reopen:v1 parent={parent_number} "
+            f"parent_closed_at={timestamp} state={state} -->"
+        )
+        invalidation_marker = (
+            f"<!-- board-lifecycle:parent-cascade-invalidated:v1 issue={parent_number} "
+            f"event={timestamp} -->"
+        )
+        action = "完了した" if state == "complete" else "開始した"
+        children = ", ".join(f"#{number}" for number in sorted(set(open_children))) or "なし"
+        return (
+            f"{reopen_marker}\n{invalidation_marker}\n"
+            f"閉じた親に開いている子Issueが残っているため、親Issue #{parent_number} を再オープンし、"
+            f"Statusと判断状態をTodoへ戻す処理を{action}。\n"
+            f"理由: {reason}\n"
+            f"開いている子Issue: {children}\n"
+            f"契機: {trigger}"
+        )
+
+    def post_parent_reopen_comment(self, parent_number: int, body: str) -> dict[str, Any]:
+        return self.api.rest("POST", self.path(f"issues/{parent_number}/comments"), {"body": body})
+
+    def update_parent_reopen_comment(self, comment_id: int, body: str) -> None:
+        self.api.rest("PATCH", self.path(f"issues/comments/{comment_id}"), {"body": body})
+
+    def ensure_parent_reopen_comment(self, parent_number: int, parent_closed_at: str,
+                                     reason: str, open_children: list[int],
+                                     trigger: str) -> dict[str, Any]:
+        comment, state = self.find_parent_reopen_comment(parent_number, parent_closed_at)
+        if comment is not None:
+            if state == "complete":
+                pending_body = self.parent_reopen_comment_body(
+                    parent_number, parent_closed_at, reason, open_children, trigger, "pending"
+                )
+                self.update_parent_reopen_comment(int(comment["id"]), pending_body)
+                return {**comment, "body": pending_body}
+            return comment
+        body = self.parent_reopen_comment_body(
+            parent_number, parent_closed_at, reason, open_children, trigger
+        )
+        return self.post_parent_reopen_comment(parent_number, body)
+
+    def complete_parent_reopen(self, parent_number: int, parent_closed_at: str,
+                                comment: dict[str, Any]) -> None:
+        parent = self.get_issue(parent_number)
+        # Set fields while the parent is still closed. If either write fails,
+        # the next scan still sees the mismatch and retries the same comment.
+        self.set_field(parent, DECISION_FIELD, "Todo")
+        self.set_field(parent, STATUS_FIELD, "Todo")
+        if parent.get("state") == "closed":
+            self.set_issue_state(parent_number, "open")
+
+        match = PARENT_REOPEN_MARKER.search(comment.get("body", ""))
+        if match and match.group(3) != "complete":
+            reason_match = re.search(r"(?m)^理由: (.*)$", comment.get("body", ""))
+            children_match = re.search(r"(?m)^開いている子Issue: (.*)$", comment.get("body", ""))
+            trigger_match = re.search(r"(?m)^契機: (.*)$", comment.get("body", ""))
+            open_children = (
+                [int(number) for number in re.findall(r"#(\d+)", children_match.group(1))]
+                if children_match else []
+            )
+            completed_body = self.parent_reopen_comment_body(
+                parent_number,
+                parent_closed_at,
+                reason_match.group(1) if reason_match else "閉じた親に開いた子Issueが残っているため",
+                open_children,
+                trigger_match.group(1) if trigger_match else "親子関係の照合",
+                "complete",
+            )
+            self.update_parent_reopen_comment(int(comment["id"]), completed_body)
+        print(f"Parent Issue #{parent_number} reopened; Status / Decision をTodoへ戻した")
+
+    def open_descendants(self, parent_number: int) -> list[int]:
+        return [number for number in self.descendants(parent_number)
+                if self.get_issue(number).get("state") == "open"]
+
+    def recover_pending_parent_reopens(self, issue_numbers: list[int]) -> None:
+        for number in issue_numbers:
+            issue = self.get_issue(number)
+            if issue.get("state") != "open":
+                continue
+            pending: list[tuple[datetime, dict[str, Any]]] = []
+            for comment in self.get_all_comments(number):
+                if comment.get("user", {}).get("login") != GITHUB_ACTIONS_BOT_LOGIN:
+                    continue
+                match = PARENT_REOPEN_MARKER.search(comment.get("body", ""))
+                if match and int(match.group(1)) == number and match.group(3) == "pending":
+                    pending.append((parse_github_datetime(match.group(2)), comment))
+            if pending:
+                closed_at, comment = max(pending, key=lambda entry: entry[0])
+                self.complete_parent_reopen(number, self.timestamp_text(closed_at.isoformat()), comment)
+
+    def reconcile_parent_child_integrity(
+        self,
+        issue_numbers: list[int],
+        trigger: str,
+        reasons: dict[int, str] | None = None,
+    ) -> int:
+        """Reopen closed parents with open children, evaluating lower levels first."""
+        roots = set(issue_numbers)
+        children_by_parent: dict[int, set[int]] = {}
+        pending = list(roots)
+        scanned: set[int] = set()
+        # Include descendants even when they are not Project items. A relation
+        # added through GitHub's sub-issue UI is discovered by the next scan.
+        while pending:
+            parent_number = pending.pop()
+            if parent_number in scanned:
+                continue
+            scanned.add(parent_number)
+            local_children = {
+                child.number for child in self.child_issues(parent_number)
+                if child.repository.casefold() == self.repo.casefold()
+            }
+            children_by_parent[parent_number] = local_children
+            pending.extend(local_children - scanned)
+
+        numbers = set(scanned)
+        possible_parents = sorted(number for number, children in children_by_parent.items() if children)
+        self.recover_pending_parent_reopens(possible_parents)
+
+        depth_cache: dict[int, int] = {}
+
+        def depth(number: int, visiting: set[int]) -> int:
+            if number in depth_cache:
+                return depth_cache[number]
+            if number in visiting:
+                # A malformed cycle cannot have a valid bottom-up order. The
+                # fixed-point pass below still makes each closed node open.
+                return 0
+            descendants = children_by_parent.get(number, set()) & numbers
+            value = max((depth(child, visiting | {number}) + 1 for child in descendants), default=0)
+            depth_cache[number] = value
+            return value
+
+        # In an acyclic parent tree, each descendant has strictly fewer
+        # descendants than its ancestor, so ascending depth processes leaves
+        # before their parents regardless of Issue number.
+        order = sorted(numbers, key=lambda number: (depth(number, set()), number))
+        reopened_count = 0
+        for _ in range(len(order) + 1):
+            changed = False
+            for parent_number in order:
+                parent = self.get_issue(parent_number)
+                if parent.get("state") != "closed":
+                    continue
+                open_children = [
+                    child_number for child_number in sorted(children_by_parent.get(parent_number, set()))
+                    if self.get_issue(child_number).get("state") == "open"
+                ]
+                if not open_children:
+                    continue
+                parent_closed_at = parent.get("closed_at")
+                if not parent_closed_at:
+                    raise GitHubAPIError(f"親Issue #{parent_number} のclosed_atがない")
+                comment = self.ensure_parent_reopen_comment(
+                    parent_number,
+                    parent_closed_at,
+                    (reasons or {}).get(
+                        parent_number,
+                        "クローズ後の照合で、開いている子Issueが親Issueに紐づいていることを確認した",
+                    ),
+                    open_children,
+                    trigger,
+                )
+                self.complete_parent_reopen(parent_number, parent_closed_at, comment)
+                reopened_count += 1
+                changed = True
+            if not changed:
+                break
+        print(f"親子不整合の照合: {reopened_count}件の親Issueを再オープン")
+        return reopened_count
 
     def pending_parent_cascade_is_current(self, issue_number: int, parent_number: int,
                                            parent_closed_at: str, pending_comment: dict[str, Any]) -> bool:
@@ -948,7 +1148,9 @@ class BoardLifecycle:
             f"自動チェックで閉じる条件を満たさないため、Issue #{number} を開き直し、Statusと判断状態をTodoへ戻した。理由: {detail}。"
         )
 
-    def handle_closed(self, number: int, event_issue: dict[str, Any] | None = None) -> None:
+    def handle_closed(self, number: int, event_issue: dict[str, Any] | None = None,
+                      trigger: str | None = None) -> None:
+        trigger = trigger or f"Issue #{number} のクローズイベント"
         issue = self.get_issue(number)
         if not self.is_current_issue_event("closed", event_issue, issue):
             print(f"Issue #{number} is no longer closed; stale close event skipped")
@@ -960,14 +1162,22 @@ class BoardLifecycle:
         open_prs = self.open_linked_pull_requests(number)
         blockers = self.closed_issue_blockers(issue, decision, open_prs)
         if blockers:
-            self.reject_close(number, blockers)
+            if self.open_descendants(number):
+                reason = "親自身のクローズ条件が未達（" + "; ".join(blockers) + "）で、開いている子Issueも残っている"
+                self.reconcile_parent_child_integrity(
+                    [number], trigger, {number: reason}
+                )
+            else:
+                self.reject_close(number, blockers)
             print(f"Rejected invalid close for Issue #{number}: {'; '.join(blockers)}")
             return
 
         if self.has_completed_parent_cascade(issue):
             # A completed cascade is not replayed: a child may have been
-            # intentionally reopened after the parent was completed.
+            # reopened later. In that case parent/child reconciliation reopens
+            # the parent rather than closing the child again.
             self.sync_completion(number)
+            self.reconcile_parent_child_integrity([number], trigger)
             print(f"Issue #{number}: 親子一括クローズは完了済み。子を再クローズしない")
             return
 
@@ -984,13 +1194,16 @@ class BoardLifecycle:
             if child_blockers:
                 blocked_descendants.append((child_number, child_blockers))
         if blocked_descendants:
-            child_number, child_blockers = blocked_descendants[0]
-            self.reject_close(number, [f"子Issue #{child_number} を閉じられない: {'; '.join(child_blockers)}"],
-                              subject=child_number)
             for blocked_number, reasons in blocked_descendants:
                 child = self.get_issue(blocked_number)
                 if child.get("state") != "open":
                     self.apply_reopen_reset(blocked_number)
+            reason_by_parent = {
+                number: "子孫のクローズ条件を確認した後も、開いた子Issueが残った"
+            }
+            self.reconcile_parent_child_integrity(
+                [number, *descendants], trigger, reason_by_parent
+            )
             print(f"Rejected parent close for Issue #{number}; descendant blockers found")
             return
 
@@ -1029,6 +1242,7 @@ class BoardLifecycle:
         self.post_parent_cascade_phase_marker("complete", number, parent_closed_at)
         self.set_field(issue, STATUS_FIELD, "Done")
         print(f"Issue #{number} and {len(descendants)} child issues synchronized to Done")
+        self.reconcile_parent_child_integrity([number, *descendants], trigger)
         for parent in self.parent_issues(number):
             if parent.repository.casefold() == self.repo.casefold():
                 self.sync_completion(parent.number)
@@ -1061,7 +1275,7 @@ class BoardLifecycle:
         print(f"Issue #{number}: 子Issue Done・未マージPRなし・Decision Done を確認")
         return True
 
-    def handle_project_item(self, item_id: str) -> None:
+    def handle_project_item(self, item_id: str, trigger: str = "Project照合") -> None:
         _, content = self.item_values(item_id)
         if (content.get("__typename") == "PullRequest"
                 or content.get("repository", {}).get("nameWithOwner") != self.repo or not content.get("number")):
@@ -1075,20 +1289,37 @@ class BoardLifecycle:
                 return
             # Reuse the close handler so a scheduled poll can finish a parent
             # cascade if its original close event failed or was superseded.
-            self.handle_closed(number)
+            self.handle_closed(number, trigger=trigger)
         else:
             self.sync_completion(number)
         # The scheduled scan refreshes every item before processing any of them,
         # so parent checks see the same scan's child-field values.
 
-    def poll_project(self) -> None:
+    def poll_project(self, trigger: str = "Project照合") -> None:
         """Recheck Project field conditions that have no personal-Project event trigger."""
         items = self.project_issue_items()
         for item in items:
             self.refresh_item_values(item["id"])
         for item in items:
-            self.handle_project_item(item["id"])
-        print(f"Scheduled Project照合: {len(items)}件のIssueを確認")
+            self.handle_project_item(item["id"], trigger)
+        self.reconcile_parent_child_integrity(
+            [item["number"] for item in items], trigger
+        )
+        print(f"Project照合: {len(items)}件のIssueを確認")
+
+    def reconcile_parent_child_project(self, trigger: str) -> None:
+        """Run close validation/cascades, then repair remaining parent-child mismatches."""
+        items = self.project_issue_items()
+        for item in items:
+            self.refresh_item_values(item["id"])
+        for item in items:
+            issue = self.get_issue(item["number"])
+            if issue.get("state") == "closed" and not self.is_pre_cutover_closed_issue(issue):
+                self.handle_closed(item["number"], trigger=trigger)
+        self.reconcile_parent_child_integrity(
+            [item["number"] for item in items], trigger
+        )
+        print(f"親子関係照合: Project内{len(items)}件のIssueを確認")
 
     def handle_merged_pr(self, pr_number: int) -> None:
         linked = self.api.graphql(self.PR_LINKS_QUERY,
@@ -1306,7 +1537,7 @@ class BoardLifecycle:
             elif action == "reopened":
                 self.handle_reopened(number, issue)
             elif action == "closed":
-                self.handle_closed(number, issue)
+                self.handle_closed(number, issue, "Issueのクローズイベント")
             return
         if event_name == "issue_comment":
             issue = payload.get("issue") or {}
@@ -1321,7 +1552,7 @@ class BoardLifecycle:
                 self.handle_merged_pr(int(pr["number"]))
             return
         if event_name in {"schedule", "workflow_dispatch"}:
-            self.poll_project()
+            self.poll_project(event_name)
 
 
 def append_step_summary(message: str) -> None:
@@ -1341,6 +1572,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Synchronize Issue lifecycle fields with the repository Project.")
     parser.add_argument("--inventory-check-only", action="store_true",
                         help="Run only the serialized new-Issue inventory trigger")
+    parser.add_argument("--parent-child-reconciliation-only", action="store_true",
+                        help="Validate closed Issues and reconcile parent-child state only")
     args = parser.parse_args(argv)
     repo = os.environ.get("GITHUB_REPOSITORY", "")
     repo_token = os.environ.get("GITHUB_TOKEN", "")
@@ -1380,11 +1613,18 @@ def main(argv: list[str] | None = None) -> int:
         automation = BoardLifecycle(api, repo,
                                     os.environ.get("BOARD_PROJECT_ID", DEFAULT_PROJECT_ID),
                                     os.environ.get("BOARD_PO_LOGIN", DEFAULT_PO_LOGIN))
+        if args.inventory_check_only and args.parent_child_reconciliation_only:
+            print("inventory check and parent-child reconciliation modes cannot be combined", file=sys.stderr)
+            return 2
         if args.inventory_check_only:
             if event_name != "issues" or payload.get("action") != "opened":
                 print("--inventory-check-only requires an issues: opened event", file=sys.stderr)
                 return 2
             automation.check_inventory_on_opened(payload.get("issue") or {})
+        elif args.parent_child_reconciliation_only:
+            automation.reconcile_parent_child_project(
+                f"{event_name}イベント後の親子関係照合"
+            )
         else:
             automation.run(event_name, payload)
     except (GitHubAPIError, ValueError) as error:

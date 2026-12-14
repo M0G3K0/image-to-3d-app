@@ -2,7 +2,7 @@ name: Board lifecycle synchronization
 
 on:
   issues:
-    types: [opened, closed, reopened]
+    types: [opened, edited, closed, reopened]
   issue_comment:
     types: [created]
   pull_request:
@@ -23,14 +23,17 @@ permissions:
   pull-requests: read
 
 concurrency:
-  # A closed-Issue cascade and Project polling must not inspect the tree midway
-  # through child closure. The next poll also repairs a missed close event.
+  # Preserve the existing serialization for close cascades and full Project polls.
   group: board-lifecycle-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'issues' && github.event.action == 'closed')) && 'close-cascade-and-project-poll' || github.event.issue.node_id || github.event.pull_request.node_id || github.run_id }}
   cancel-in-progress: false
 
 jobs:
   synchronize:
     if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    concurrency:
+      # Coordinate parent reconciliation with close cascades and full polls.
+      group: board-parent-child-reconciliation-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'issues' && github.event.action == 'closed')) && 'global' || github.event.issue.node_id || github.event.pull_request.node_id || github.run_id }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -45,6 +48,32 @@ jobs:
           BOARD_PO_LOGIN: M0G3K0
           BOARD_CLOSE_GUARD_PR_NUMBER: "274"
         run: python3 .github/scripts/board_lifecycle.py
+
+  parent-child-reconciliation:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      needs.synchronize.result == 'success' &&
+      (github.event_name == 'issues' || github.event_name == 'issue_comment' ||
+       github.event_name == 'pull_request')
+    needs: [synchronize]
+    concurrency:
+      # Serialize relationship reconciliation with close cascades and full polls.
+      group: board-parent-child-reconciliation-global
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Reconcile closed parents and child Issues
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PROJECTS_PAT: ${{ secrets.PROJECTS_PAT }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          BOARD_PROJECT_ID: PVT_kwHOCch3Ac4BuKcB
+          BOARD_PO_LOGIN: M0G3K0
+          BOARD_CLOSE_GUARD_PR_NUMBER: "274"
+        run: python3 .github/scripts/board_lifecycle.py --parent-child-reconciliation-only
 
   inventory-check:
     if: github.event_name == 'issues' && github.event.action == 'opened'
