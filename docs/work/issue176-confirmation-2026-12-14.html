@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>POレビュー方式を記憶だよりでなく確立し、判断のハーネス化へ移していく</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+</style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title">
+      <span class="formal-title">POレビュー方式を記憶だよりでなく確立し、判断のハーネス化へ移していく</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/176">#176</a>）
+    </h1>
+  </header>
+
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>人がAIに作業を安心して任せ、POが根拠を見て判断できるよう、レビュー方式は担当者の記憶に頼らず再現できる必要がある。レビュー方式の部品は個別に整ってきた一方、対象の決定から提示、判断、後処理までのつながりと、負担を減らす方針は一体の記録になっていなかった。</p>
+    </section>
+
+    <section id="purpose">
+      <h2>目的</h2>
+      <p>三者で確認した既決の部品を一つのレビュー方式へ接続し、負担の大きい作業を何からどう仕組みへ移すか、POに残す判断とともに定める。</p>
+    </section>
+
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">対象決定からPO判断後の処理までを5段階で接続し、既存のスキルと運用規則へ案内する全体図を正本に記録 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">通常の提示順をPRマージ、最終HTMLのIssue本文への添付、In reviewへの更新と明記し、PO判断後のクローズと差し戻しの分岐を整理 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">判断のハーネス化で移す対象・方法・優先順位を示し、価値判断とDone・差し戻しはPOに残す境界を記録 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">移行対象を優先順に整理: DoD表と根拠URLの欠落検査、既存Projectビューを使うまとめ確認、判断待ち件数と作業コピーの処分候補の可視化。まとめ確認は既存ビューの不足が分かった場合に扱う <a href="#evidence-1">[証跡1]</a></li>
+      </ul>
+    </section>
+
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="other">5段階のレビュー方式を正本へ記録し、移行対象・方法・優先順位とPOに残す判断を定めた。実装項目は後続Issueへ切り出した <a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">文書検査と必須CIが成功し、自動レビューの指摘なし <a href="#evidence-2">[証跡2]</a></li>
+      </ul>
+    </section>
+
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/287">PR #287</a>はマージ済み（<a href="https://github.com/M0G3K0/image-to-3d-app/commit/bc34e2d46ef16b97d9a63b61ac7b668f31ba3099">bc34e2d</a>）。対象外: <a href="https://github.com/M0G3K0/image-to-3d-app/issues/288">Issue #288</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/289">Issue #289</a>の実装、POのDone判断とIssueクローズ。未実施: POによるDone判断とIssueクローズ。</p>
+
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="other">ライフサイクルと移行方針の記録</h3>
+        <dl>
+          <dt>やり方</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/287">PR #287</a>の差分とマージ後の project-workflow.md を確認し、5段階の流れ、既存手順への接続、後続Issueを照合した。</dd>
+          <dt>結果</dt><dd>既決の部品を結ぶ通常手順と例外、ハーネス化の優先順位、POに残す判断が正本に記録された。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/287">PR #287</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/commit/bc34e2d46ef16b97d9a63b61ac7b668f31ba3099">マージコミット</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="tests-ci">DoD照合表と検査・CI</h3>
+        <dl>
+          <dt>やり方</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/287">PR #287</a>の完了報告にあるDoD照合表と、文書検査、自動レビュー、Actionsの必須チェックを確認した。</dd>
+          <dt>結果</dt><dd>DoD 2条件はいずれも「満たした」。文書lintと確認HTML検査90件が成功し、必須CIは成功、自動レビューの指摘はなかった。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/287">PR #287</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49190887452">CI実行</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/287#issuecomment-7684430076">レビュー結果</a></dd>
+        </dl>
+      </article>
+    </section>
+
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> このHTMLを確認し、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/176">Issue #176</a>をDoneにするか</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul>
+          <li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/287">PR #287</a>はマージ済み（<a href="https://github.com/M0G3K0/image-to-3d-app/commit/bc34e2d46ef16b97d9a63b61ac7b668f31ba3099">bc34e2d</a>）。</li>
+        </ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: 後続の実装（<a href="https://github.com/M0G3K0/image-to-3d-app/issues/288">Issue #288</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/289">Issue #289</a>）とPOのDone判断。まとめ確認の専用Issueは、既存ビューの不足が確認できた場合に検討する。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <ul>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/176">Issue #176・条件1</a>: レビュー方式が、シグマの記憶に頼らず再現できる形で記録されていること。扱いと理由: 対象決定、DoD確認、マージ後の最終HTML添付とIn review、PO判断、判断後の処理を5段階でつないだため、正本から通常の進め方をたどれる。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/176">Issue #176・条件2</a>: レビュー負担の大きい部分が洗い出され、ハーネス化への移行の扱いが決まっていること。扱いと理由: 移す作業と優先順位を示し、POの価値判断・Done・差し戻しを残すと定めた。実装は<a href="https://github.com/M0G3K0/image-to-3d-app/issues/288">Issue #288</a>と<a href="https://github.com/M0G3K0/image-to-3d-app/issues/289">Issue #289</a>へ分けた。</li>
+        </ul>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>進行管理担当（シグマ）が依頼し、実装担当（Codex）が作成。PO（ひかこ）が最終判断を行う。</dd>
+        <dt>HTML作成者</dt><dd>Codex</dd>
+        <dt>役割</dt><dd>進行管理担当は一次資料を照合して提示し、POはDone判断を行う。</dd>
+        <dt>正本の版</dt><dd>main / bc34e2d46ef16b97d9a63b61ac7b668f31ba3099</dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/176">Issue #176</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/287">PR #287</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/commit/bc34e2d46ef16b97d9a63b61ac7b668f31ba3099">コミット</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49190887452">CI</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/288">Issue #288</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/289">Issue #289</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/176#issuecomment-7455793451">PO決定</a></dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none">
+        <li>指摘なし（POによる完成HTMLのレビューは初回提示前）。</li>
+      </ul>
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li><time datetime="2026-12-02T12:04:39Z">2026-12-02</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/issues/176">Issue #176</a>を起票。レビュー方式が記憶に依存し、再現性と判断の基盤を保てないことを課題にした。</li>
+        <li><time datetime="2026-12-06T10:21:11Z">2026-12-06</time> — POは代理判断に事後確認を求めず、期限が迫り作業が止まる場合に限り判断を上げると決めた。通常の完了HTMLレビューと代理判断を分ける根拠とした。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/176#issuecomment-7455793451">[記録]</a></li>
+        <li><time datetime="2026-12-14T01:31:24Z">2026-12-14</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/287">PR #287</a>が<a href="https://github.com/M0G3K0/image-to-3d-app/commit/bc34e2d46ef16b97d9a63b61ac7b668f31ba3099">bc34e2d</a>でマージ。POの確認により、提示順をPRマージ、最終HTML添付、In reviewに統一した。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/176">Issue #176</a>はOpenで、POのDone判断は未実施。完成HTMLの差し戻しは初回提示前のため0回。</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
