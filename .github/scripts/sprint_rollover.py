@@ -9,6 +9,7 @@ import re
 import sys
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation
 from typing import Any, Callable
 
 from board_lifecycle import GitHubAPI, GitHubAPIError
@@ -21,6 +22,12 @@ INITIAL_COMPLETED_TRANSITION = ("ITM-001", "ITM-002")
 MARKER_PREFIX = "<!-- sprint-rollover:v1 "
 MARKER_RE = re.compile(r"<!-- sprint-rollover:v1 (\{[^\n]*\}) -->")
 ITERATION_TITLE_RE = re.compile(r"^(.*?)(\d+)$")
+DEFAULT_CAPACITY_SP = Decimal("50")
+DECISION_VALUES = {"Todo", "In review", "Done"}
+SP_FIELD_NAMES = {"sp", "story points", "story point", "ストーリーポイント"}
+REVIEW_ORDER_FIELD_NAMES = {
+    "review order", "レビュー順", "レビュー順序", "着手順",
+}
 
 
 class RolloverBlocked(RuntimeError):
@@ -44,7 +51,7 @@ class Iteration:
 
     def mutation_value(self) -> dict[str, Any]:
         value = {"title": self.title, "startDate": self.start.isoformat(), "duration": self.duration}
-        if self.id != "pending":
+        if not self.id.startswith("pending"):
             value["id"] = self.id
         return value
 
@@ -108,6 +115,196 @@ def parse_record_marker(body: str) -> dict[str, Any] | None:
     return result if isinstance(result, dict) and result.get("version") == 1 else None
 
 
+def decimal_value(value: Any, *, default: Decimal | None = None) -> Decimal | None:
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return default
+    try:
+        result = Decimal(str(value))
+    except (InvalidOperation, ValueError, TypeError):
+        return default
+    if not result.is_finite():
+        return default
+    return result
+
+
+def display_decimal(value: Decimal) -> int | str:
+    normalized = value.normalize()
+    return int(normalized) if normalized == normalized.to_integral_value() else format(normalized, "f")
+
+
+def parse_capacity_override(raw: str | None) -> Decimal | None:
+    if raw is None or not raw.strip():
+        return None
+    value = decimal_value(raw)
+    if value is None or value < 0:
+        raise ValueError("目安の手動上書きは0以上の数値で指定してください")
+    return value
+
+
+def capacity_override_for_event(event_name: str, raw: str | None) -> Decimal | None:
+    value = parse_capacity_override(raw)
+    if value is not None and event_name != "workflow_dispatch":
+        raise ValueError("消化の目安の手動上書きはworkflow_dispatchでのみ指定できます")
+    return value
+
+
+def sort_review_order(item: dict[str, Any]) -> tuple[Any, ...]:
+    """Order set review-order values first; unset values are last, then issue number."""
+    number = int(item.get("number") or 0)
+    value = item.get("review_order")
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return (1, 0, Decimal(0), number)
+    numeric = decimal_value(value)
+    if numeric is not None:
+        return (0, 0, numeric, number)
+    return (0, 1, str(value).strip().casefold(), number)
+
+
+def summarize_items(items: list[dict[str, Any]]) -> dict[str, Any]:
+    points = [decimal_value(item.get("story_points")) for item in items]
+    return {
+        "count": len(items),
+        "sp": display_decimal(sum((point or Decimal(0) for point in points), Decimal(0))),
+        "unestimated": sum(point is None for point in points),
+        "issues": sorted(int(item["number"]) for item in items if item.get("number") is not None),
+    }
+
+
+def plan_input_snapshot(source_id: str, target: Iteration, provisional: Iteration,
+                        items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Capture the fields that affect allocation, excluding iteration moves themselves."""
+    window = {source_id, target.id, provisional.id}
+    snapshot = []
+    for item in items:
+        if item.get("iteration_id") not in window:
+            continue
+        points = decimal_value(item.get("story_points"))
+        order = item.get("review_order")
+        numeric_order = decimal_value(order)
+        snapshot.append({
+            "item_id": str(item.get("id")),
+            "number": item.get("number"),
+            "repository": str(item.get("repository") or ""),
+            "content_type": item.get("content_type"),
+            "state": item.get("state"),
+            "status": item.get("status"),
+            "decision": item.get("decision"),
+            "story_points": display_decimal(points) if points is not None else None,
+            "review_order": display_decimal(numeric_order) if numeric_order is not None
+            else (str(order) if order is not None else None),
+            "archived": bool(item.get("archived")),
+        })
+    return sorted(snapshot, key=lambda item: item["item_id"])
+
+
+def choose_capacity(history: list[dict[str, Any]], override: Decimal | None = None) -> tuple[Decimal, str, list[dict[str, Any]]]:
+    valid = [entry for entry in history if decimal_value(entry.get("consumed_sp")) is not None]
+    recent = valid[-3:]
+    average = (sum((decimal_value(entry["consumed_sp"]) or Decimal(0) for entry in recent), Decimal(0))
+               / Decimal(3)) if len(recent) == 3 else DEFAULT_CAPACITY_SP
+    if override is not None:
+        return override, "manual_override", recent
+    if len(recent) == 3:
+        return average, "moving_average_3", recent
+    return DEFAULT_CAPACITY_SP, "provisional_50", recent
+
+
+def plan_distribution(source_id: str, target: Iteration, provisional: Iteration,
+                      items: list[dict[str, Any]], capacity: Decimal,
+                      repo: str) -> dict[str, Any]:
+    """Plan the two-sprint allocation using a single Project snapshot."""
+    window = {source_id, target.id, provisional.id}
+    blockers: list[str] = []
+    source_completed: list[dict[str, Any]] = []
+    candidates: list[dict[str, Any]] = []
+    for item in items:
+        if item.get("iteration_id") not in window:
+            continue
+        label = f"#{item['number']}" if item.get("number") is not None else item.get("title", "Project項目")
+        if item.get("content_type") != "Issue":
+            if item.get("iteration_id") == source_id:
+                blockers.append(f"{label}: Issue以外のProject項目（{item.get('content_type') or '内容なし'}）が旧スプリントにある")
+            continue
+        if str(item.get("repository") or "").casefold() != repo.casefold():
+            classification = classify_item(item.get("state"), item.get("status"))
+            if item.get("iteration_id") == source_id or classification != "keep":
+                blockers.append(
+                    f"{label}: 対象リポジトリ外のIssueが再配分範囲にある"
+                    f"（{item.get('repository') or '不明'}）"
+                )
+            continue
+        classification = classify_item(item.get("state"), item.get("status"))
+        if classification == "conflict":
+            blockers.append(f"{label}: Issueの状態とStatusが矛盾（state={item.get('state')}, Status={item.get('status') or '未設定'}）")
+        elif classification == "keep":
+            if item.get("iteration_id") == source_id:
+                source_completed.append(item)
+        else:
+            candidates.append(item)
+
+    protected = [item for item in candidates
+                 if item.get("status") == "In Progress" or item.get("decision") == "In review"]
+    protected_ids = {str(item["id"]) for item in protected}
+    unestimated = [item for item in candidates if decimal_value(item.get("story_points")) is None]
+    unestimated_ids = {str(item["id"]) for item in unestimated}
+    next_items = {str(item["id"]): item for item in [*protected, *unestimated]}
+    next_points = sum((decimal_value(item.get("story_points")) or Decimal(0)
+                       for item in protected), Decimal(0))
+    remaining = sorted(
+        [item for item in candidates
+         if str(item["id"]) not in protected_ids and str(item["id"]) not in unestimated_ids],
+        key=sort_review_order,
+    )
+    provisional_items: dict[str, dict[str, Any]] = {}
+    if next_points > capacity:
+        provisional_items.update({str(item["id"]): item for item in remaining})
+    else:
+        overflow = False
+        for item in remaining:
+            points = decimal_value(item.get("story_points")) or Decimal(0)
+            if overflow or next_points + points > capacity:
+                overflow = True
+                provisional_items[str(item["id"])] = item
+            else:
+                next_items[str(item["id"])] = item
+                next_points += points
+
+    assignments: dict[str, str] = {}
+    operations: list[dict[str, Any]] = []
+    for item_id, item in next_items.items():
+        assignments[item_id] = target.title
+        if item.get("iteration_id") != target.id:
+            if item.get("archived"):
+                blockers.append(f"#{item.get('number')}: Project項目がアーカイブ済みで付け替えられない")
+            else:
+                operations.append({"item_id": item_id, "number": int(item["number"]),
+                                   "from_iteration_id": item.get("iteration_id"),
+                                   "target_title": target.title})
+    for item_id, item in provisional_items.items():
+        assignments[item_id] = provisional.title
+        if item.get("iteration_id") != provisional.id:
+            if item.get("archived"):
+                blockers.append(f"#{item.get('number')}: Project項目がアーカイブ済みで付け替えられない")
+            else:
+                operations.append({"item_id": item_id, "number": int(item["number"]),
+                                   "from_iteration_id": item.get("iteration_id"),
+                                   "target_title": provisional.title})
+    operations.sort(key=lambda item: (item["number"], item["item_id"]))
+    return {
+        "blockers": blockers,
+        "source_completed": source_completed,
+        "candidates": candidates,
+        "assignments": assignments,
+        "planned_items": operations,
+        "planned": sorted(item["number"] for item in operations),
+        "distribution": {
+            "completed_remain": summarize_items(source_completed),
+            "next": summarize_items(list(next_items.values())),
+            "provisional": summarize_items(list(provisional_items.values())),
+        },
+    }
+
+
 class SprintRollover:
     PROJECT_QUERY = """
     query($projectId: ID!) {
@@ -118,7 +315,7 @@ class SprintRollover:
             nodes {
               __typename
               ... on ProjectV2FieldCommon { id name dataType }
-              ... on ProjectV2SingleSelectField { id name options { id name } }
+              ... on ProjectV2SingleSelectField { id name dataType options { id name } }
               ... on ProjectV2IterationField {
                 id name
                 configuration {
@@ -152,6 +349,12 @@ class SprintRollover:
                   ... on ProjectV2ItemFieldSingleSelectValue {
                     name field { ... on ProjectV2SingleSelectField { id name } }
                   }
+                  ... on ProjectV2ItemFieldNumberValue {
+                    number field { ... on ProjectV2FieldCommon { id name } }
+                  }
+                  ... on ProjectV2ItemFieldTextValue {
+                    text field { ... on ProjectV2FieldCommon { id name } }
+                  }
                   ... on ProjectV2ItemFieldIterationValue {
                     iterationId title field { ... on ProjectV2IterationField { id name } }
                   }
@@ -179,6 +382,12 @@ class SprintRollover:
             nodes {
               ... on ProjectV2ItemFieldSingleSelectValue {
                 name field { ... on ProjectV2SingleSelectField { id name } }
+              }
+              ... on ProjectV2ItemFieldNumberValue {
+                number field { ... on ProjectV2FieldCommon { id name } }
+              }
+              ... on ProjectV2ItemFieldTextValue {
+                text field { ... on ProjectV2FieldCommon { id name } }
               }
               ... on ProjectV2ItemFieldIterationValue {
                 iterationId title field { ... on ProjectV2IterationField { id name } }
@@ -227,6 +436,9 @@ class SprintRollover:
         self.project: dict[str, Any] = {}
         self.sprint_field: dict[str, Any] = {}
         self.status_field: dict[str, Any] = {}
+        self.decision_field: dict[str, Any] = {}
+        self.points_field: dict[str, Any] | None = None
+        self.review_order_field: dict[str, Any] = {}
         self.default_duration = 0
 
     def load_configuration(self) -> list[Iteration]:
@@ -246,6 +458,46 @@ class SprintRollover:
             raise GitHubAPIError("Projectのsprint / Statusフィールドを一意に特定できない")
         self.sprint_field = sprint_fields[0]
         self.status_field = status_fields[0]
+        decision_fields = [field for field in fields
+                           if field.get("__typename") == "ProjectV2SingleSelectField"
+                           and field.get("id") != self.status_field.get("id")
+                           and DECISION_VALUES.issubset({option.get("name") for option in field.get("options", [])})]
+        if len(decision_fields) > 1:
+            named = [field for field in decision_fields
+                     if str(field.get("name", "")).strip().casefold()
+                     in {"decision", "judgment", "judgement", "判断", "判断状態"}]
+            if len(named) == 1:
+                decision_fields = named
+        if len(decision_fields) != 1:
+            raise GitHubAPIError("判断状態フィールドを一意に特定できない")
+        self.decision_field = decision_fields[0]
+
+        def normalized_field_name(field: dict[str, Any]) -> str:
+            return str(field.get("name", "")).strip().casefold().replace("_", " ").replace("-", " ")
+
+        point_fields = [field for field in fields
+                        if normalized_field_name(field) in SP_FIELD_NAMES
+                        and field.get("dataType") == "NUMBER"]
+        if len(point_fields) > 1:
+            exact = [field for field in point_fields if normalized_field_name(field) == "sp"]
+            if len(exact) == 1:
+                point_fields = exact
+        if len(point_fields) != 1:
+            raise GitHubAPIError("SPフィールドを一意に特定できない")
+        self.points_field = point_fields[0]
+
+        order_fields = [field for field in fields
+                        if normalized_field_name(field) in REVIEW_ORDER_FIELD_NAMES]
+        if len(order_fields) > 1:
+            exact = [field for field in order_fields
+                     if normalized_field_name(field) in {"review order", "レビュー順", "着手順"}]
+            if len(exact) == 1:
+                order_fields = exact
+        if len(order_fields) != 1:
+            raise GitHubAPIError("レビュー順フィールドを一意に特定できない")
+        if order_fields[0].get("dataType") not in {"NUMBER", "TEXT", "SINGLE_SELECT"}:
+            raise GitHubAPIError("レビュー順フィールドは数値、テキスト、または単一選択である必要がある")
+        self.review_order_field = order_fields[0]
         configuration = self.sprint_field.get("configuration") or {}
         try:
             self.default_duration = int(configuration["duration"])
@@ -288,12 +540,29 @@ class SprintRollover:
         content = raw.get("content") or {}
         iteration_id: str | None = None
         status: str | None = None
+        decision: str | None = None
+        story_points: Any = None
+        review_order: Any = None
         for value in raw.get("fieldValues", {}).get("nodes", []):
             field = value.get("field") or {}
             if field.get("id") == self.sprint_field.get("id"):
                 iteration_id = value.get("iterationId")
             elif field.get("id") == self.status_field.get("id"):
                 status = value.get("name")
+            elif field.get("id") == self.decision_field.get("id"):
+                decision = value.get("name")
+            elif self.points_field and field.get("id") == self.points_field.get("id"):
+                story_points = value.get("number")
+            elif field.get("id") == self.review_order_field.get("id"):
+                review_order = value.get("number", value.get("text", value.get("name")))
+                if (self.review_order_field.get("dataType") == "SINGLE_SELECT"
+                        and review_order is not None):
+                    options = self.review_order_field.get("options", [])
+                    review_order = next(
+                        (index for index, option in enumerate(options)
+                         if option.get("name") == review_order),
+                        None,
+                    )
         repository = (content.get("repository") or {}).get("nameWithOwner")
         return {
             "id": raw.get("id"),
@@ -307,6 +576,9 @@ class SprintRollover:
             "iteration_title": next((value.get("title") for value in raw.get("fieldValues", {}).get("nodes", [])
                                       if (value.get("field") or {}).get("id") == self.sprint_field.get("id")), None),
             "status": status,
+            "decision": decision,
+            "story_points": story_points,
+            "review_order": review_order,
         }
 
     def load_item(self, item_id: str) -> dict[str, Any]:
@@ -433,33 +705,7 @@ class SprintRollover:
             transitions.append((source, target))
         return transitions
 
-    def classify_transition(self, source: Iteration, items: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
-        to_keep: list[dict[str, Any]] = []
-        to_move: list[dict[str, Any]] = []
-        blockers: list[str] = []
-        for item in items:
-            if item.get("iteration_id") != source.id:
-                continue
-            label = f"#{item['number']}" if item.get("number") is not None else item.get("title", "Project項目")
-            if item.get("content_type") != "Issue":
-                blockers.append(f"{label}: Issue以外のProject項目（{item.get('content_type') or '内容なし'}）が旧スプリントにある")
-                continue
-            if str(item.get("repository") or "").casefold() != self.repo.casefold():
-                blockers.append(f"{label}: 対象リポジトリ外のIssueが旧スプリントにある（{item.get('repository') or '不明'}）")
-                continue
-            classification = classify_item(item.get("state"), item.get("status"))
-            if classification == "keep":
-                to_keep.append(item)
-            elif classification == "move":
-                if item.get("archived"):
-                    blockers.append(f"{label}: Open・Done以外だがProject項目がアーカイブ済みで付け替えられない")
-                else:
-                    to_move.append(item)
-            else:
-                blockers.append(f"{label}: Issueの状態とStatusが矛盾（state={item.get('state')}, Status={item.get('status') or '未設定'}）")
-        return to_keep, to_move, blockers
-
-    def move_issue(self, item: dict[str, Any], source: Iteration, target: Iteration,
+    def move_issue(self, item: dict[str, Any], allowed_iterations: set[str], target: Iteration,
                    before_update: Callable[[], None] | None = None) -> str:
         latest = self.load_item(str(item["id"]))
         label = f"#{item['number']}"
@@ -470,17 +716,24 @@ class SprintRollover:
         current_iteration = latest.get("iteration_id")
         if current_iteration == target.id:
             return "already_moved"
-        if current_iteration != source.id:
+        if current_iteration not in allowed_iterations:
             raise RolloverBlocked(
                 f"{label}: 実行直前に所属先が変わっている（{latest.get('iteration_title') or current_iteration}）"
             )
         classification = classify_item(latest.get("state"), latest.get("status"))
         if classification == "keep":
-            return "kept"
+            raise RolloverBlocked(f"{label}: 実行直前に完了状態へ変わったため、振り分けを再確認する")
         if classification == "conflict":
             raise RolloverBlocked(
                 f"{label}: 実行直前にIssueの状態とStatusが矛盾（state={latest.get('state')}, "
                 f"Status={latest.get('status') or '未設定'}）"
+            )
+        changed_fields = [field for field in ("status", "decision", "story_points", "review_order")
+                          if latest.get(field) != item.get(field)]
+        if changed_fields:
+            raise RolloverBlocked(
+                f"{label}: 実行直前に振り分けの根拠となる項目が変わった"
+                f"（{', '.join(changed_fields)}）。最新状態で再確認する"
             )
         if before_update:
             before_update()
@@ -501,6 +754,10 @@ class SprintRollover:
         return f"{MARKER_PREFIX}{compact} -->"
 
     def render_record(self, marker: dict[str, Any], lead: str | None = None) -> str:
+        capacity_history = ", ".join(
+            "{}={} SP".format(entry.get("sprint"), entry.get("consumed_sp"))
+            for entry in marker.get("capacity_history", [])
+        ) or "実績3回未満のため暫定値を使用"
         lines = [
             self.marker_body(marker),
             "## スプリント切り替え記録",
@@ -516,13 +773,36 @@ class SprintRollover:
             lines.append(f"- 遅延: 予定終了から{delay}日後に実行")
         lines.extend([
             f"- 旧スプリントに残した Closed・Done: {len(marker.get('kept', []))}件",
-            f"- 実際に所属を変更した Open・Done以外: {len(marker.get('moved', []))}件",
-            f"- 移動したIssue: {', '.join('#' + str(number) for number in marker.get('moved', [])) or 'なし'}",
-            f"- SP合計: {marker.get('moved_sp', '未集計')}",
-            f"- SP未設定: {marker.get('unestimated', '未集計')}件",
+            f"- 実際に所属を変更したIssueの件数: {len(marker.get('moved', []))}件",
+            f"- 実際に所属を変更したIssue: {', '.join('#' + str(number) for number in marker.get('moved', [])) or 'なし'}",
+            f"- 実移動SP合計: {marker.get('moved_sp', '未集計')}",
+            f"- 実移動IssueのSP未設定: {marker.get('unestimated', '未集計')}件",
             f"- 既存イテレーションID保持: {'確認済み' if marker.get('iteration_ids_preserved') else '未確認'}",
             f"- Project読み戻し: {'確認済み' if marker.get('readback') else '未完了'}",
         ])
+        lines.extend([
+            "",
+            "### 消化SPと配置目安",
+            "",
+            f"- 消化対象: {marker.get('source_title')}（{marker.get('source_start')}〜{marker.get('source_end_exclusive')}）",
+            f"- 消化SP: {marker.get('consumed_sp', '未集計')} SP（{marker.get('consumed_sp_count', '未集計')}件、SP未設定 {marker.get('consumed_sp_unestimated', '未集計')}件）",
+            f"- 消化対象Issue: {', '.join('#' + str(number) for number in marker.get('consumed_sp_issue_numbers', [])) or 'なし'}",
+            f"- 適用目安: {marker.get('capacity_sp', '未集計')} SP（{self.capacity_source_label(marker)}）",
+            f"- 次に使う履歴: {capacity_history}",
+        ])
+        if marker.get("capacity_override_sp") is not None:
+            lines.append(f"- 手動上書き: {marker['capacity_override_sp']} SP")
+        distribution = marker.get("distribution") or {}
+        lines.extend(["", "### 振り分け内訳", ""])
+        for key, title in (("completed_remain", "完了済みとして旧スプリントに残す"),
+                           ("next", f"次のスプリント（{marker.get('target_title')}）"),
+                           ("provisional", f"仮置き（{marker.get('provisional_title')}）")):
+            group = distribution.get(key) or {}
+            issues = ', '.join('#' + str(number) for number in group.get('issues', [])) or 'なし'
+            lines.append(
+                f"- {title}: {group.get('count', '未集計')}件・{group.get('sp', '未集計')} SP "
+                f"（SP未設定 {group.get('unestimated', '未集計')}件）; Issue: {issues}"
+            )
         if marker.get("blockers"):
             lines.extend(["", "### 停止した項目", ""])
             lines.extend(f"- {blocker}" for blocker in marker["blockers"])
@@ -537,6 +817,15 @@ class SprintRollover:
             "※ Status と判断状態は変更していない。Issueの状態を確認したうえで、スプリント所属だけを更新した。",
         ])
         return "\n".join(lines)
+
+    @staticmethod
+    def capacity_source_label(marker: dict[str, Any]) -> str:
+        source = marker.get("capacity_source")
+        if source == "manual_override":
+            return "workflow_dispatchの手動上書き"
+        if source == "moving_average_3":
+            return "直近3回の消化SPの算術平均"
+        return "消化SP実績が3回未満の暫定値"
 
     def create_record(self, marker: dict[str, Any]) -> dict[str, Any]:
         return self.api.rest("POST", f"/repos/{self.repo}/issues/{self.record_issue}/comments",
@@ -554,13 +843,50 @@ class SprintRollover:
                 output.write(message)
         print(message)
 
-    def plan_for_transition(self, source: Iteration, target: Iteration,
-                            items: list[dict[str, Any]], now: datetime,
-                            trigger: str, marker_state: dict[str, Any] | None = None) -> dict[str, Any]:
-        kept, to_move, blockers = self.classify_transition(source, items)
-        planned_numbers = sorted({int(item["number"]) for item in to_move})
-        planned_items = [{"item_id": str(item["id"]), "number": int(item["number"])}
-                         for item in to_move if item.get("number") is not None]
+    def plan_for_transition(self, source: Iteration, target: Iteration, provisional: Iteration,
+                            items: list[dict[str, Any]], now: datetime, trigger: str,
+                            records: dict[str, dict[str, Any]],
+                            capacity_override: Decimal | None = None,
+                            marker_state: dict[str, Any] | None = None) -> dict[str, Any]:
+        previous = marker_state or {}
+        consumed = self.consumption_summary(source, items)
+        if previous.get("source_title") == source.title and previous.get("consumed_sp") is not None:
+            consumed = {key: previous.get(key, value) for key, value in consumed.items()}
+        history = self.recent_capacity_history(records, source)
+        capacity, capacity_source, recent = choose_capacity(history, capacity_override)
+        base_capacity, _, _ = choose_capacity(history)
+        if (previous.get("source_title") == source.title
+                and previous.get("capacity_sp") is not None):
+            prior_capacity = decimal_value(previous.get("capacity_sp"))
+            capacity = prior_capacity if prior_capacity is not None else capacity
+            capacity_source = str(previous.get("capacity_source") or capacity_source)
+            recent = previous.get("capacity_history", recent)
+            prior_base = decimal_value(previous.get("capacity_base_sp"))
+            base_capacity = prior_base if prior_base is not None else base_capacity
+            capacity_override = decimal_value(previous.get("capacity_override_sp"))
+        input_snapshot = plan_input_snapshot(source.id, target, provisional, items)
+        distribution_plan = plan_distribution(source.id, target, provisional, items, capacity, self.repo)
+        prior_distribution = previous.get("distribution") or {}
+        saved_plan_is_current = (
+            previous.get("state") == "pending"
+            and previous.get("capacity_sp") is not None
+            and previous.get("provisional_title") is not None
+            and "provisional" in prior_distribution
+            and previous.get("plan_inputs") == input_snapshot
+            and isinstance(previous.get("planned_items"), list)
+            and all(isinstance(item, dict) and item.get("target_title")
+                    for item in previous["planned_items"])
+        )
+        # A current-format saved plan is the retry contract. A pending marker
+        # from the older single-destination implementation is recalculated.
+        if saved_plan_is_current:
+            saved_items = []
+            for prior_item in previous["planned_items"]:
+                saved = dict(prior_item)
+                saved_items.append(saved)
+            distribution_plan["planned_items"] = saved_items
+            distribution_plan["planned"] = previous.get("planned", [])
+            distribution_plan["distribution"] = previous.get("distribution", distribution_plan["distribution"])
         source_date = source.end
         marker = {
             "version": 1,
@@ -571,14 +897,27 @@ class SprintRollover:
             "source_end_exclusive": source.end.isoformat(),
             "target_title": target.title,
             "target_start": target.start.isoformat(),
-            "target_id": target.id if target.id != "pending" else None,
-            "planned": planned_numbers,
-            "planned_items": planned_items,
-            "moved": list((marker_state or {}).get("moved", [])),
-            "in_flight": list((marker_state or {}).get("in_flight", [])),
-            "kept": sorted(int(item["number"]) for item in kept if item.get("number") is not None),
+            "target_id": target.id if not target.id.startswith("pending") else None,
+            "provisional_title": provisional.title,
+            "provisional_start": provisional.start.isoformat(),
+            "provisional_id": provisional.id if not provisional.id.startswith("pending") else None,
+            "planned": distribution_plan["planned"],
+            "planned_items": distribution_plan["planned_items"],
+            "distribution": distribution_plan["distribution"],
+            "plan_inputs": input_snapshot,
+            "blockers": distribution_plan["blockers"],
+            "moved": list(previous.get("moved", [])),
+            "moved_assignments": list(previous.get("moved_assignments", [])),
+            "in_flight": [],
+            "kept": distribution_plan["distribution"]["completed_remain"]["issues"],
             "moved_sp": "未集計",
             "unestimated": "未集計",
+            "capacity_sp": display_decimal(capacity),
+            "capacity_base_sp": display_decimal(base_capacity),
+            "capacity_source": capacity_source,
+            "capacity_override_sp": display_decimal(capacity_override) if capacity_override is not None else None,
+            "capacity_history": recent,
+            **consumed,
             "iteration_ids_preserved": False,
             "readback": False,
             "trigger": trigger,
@@ -587,89 +926,54 @@ class SprintRollover:
             "run_label": os.environ.get("GITHUB_RUN_ID", "ローカル実行"),
             "run_url": self.run_url(),
         }
-        if marker_state:
-            marker["comment_id"] = marker_state.get("comment_id")
-            marker["moved"] = sorted(set(marker["moved"]) | set(marker_state.get("moved", [])))
-            marker["in_flight"] = sorted(set(marker["in_flight"]) | set(marker_state.get("in_flight", [])))
-            # Preserve the original point-in-time list through retries.
-            marker["planned"] = sorted(set(marker_state.get("planned", [])) | set(planned_numbers))
-            marker["kept"] = sorted(set(marker_state.get("kept", [])) | set(marker["kept"]))
-            prior_items = {str(item["item_id"]): item
-                           for item in marker_state.get("planned_items", [])
-                           if item.get("item_id") and item.get("number") is not None}
-            prior_items.update({item["item_id"]: item for item in planned_items})
-            marker["planned_items"] = sorted(prior_items.values(),
-                                              key=lambda item: (item["number"], item["item_id"]))
-        marker["moved_sp"], marker["unestimated"] = self.issue_points_summary(to_move)
+        if previous:
+            marker["comment_id"] = previous.get("comment_id")
+            marker["moved"] = sorted(set(int(number) for number in marker["moved"])
+                                     | set(int(number) for number in previous.get("moved", [])))
+            marker["moved_assignments"] = list(previous.get("moved_assignments", marker["moved_assignments"]))
+            if previous.get("target_id"):
+                marker["target_id"] = previous["target_id"]
+            if previous.get("provisional_id"):
+                marker["provisional_id"] = previous["provisional_id"]
+        prior_planned = {str(item.get("item_id")): item
+                         for item in previous.get("planned_items", [])
+                         if isinstance(item, dict) and item.get("item_id")}
+        current_by_id = {str(item.get("id")): item for item in items if item.get("id")}
+        unresolved_flights = {str(item_id) for item_id in previous.get("in_flight", [])}
+        known_assignments = {str(item.get("item_id")) for item in marker["moved_assignments"]}
+        for item_id in list(unresolved_flights):
+            prior_item = prior_planned.get(item_id)
+            current_item = current_by_id.get(item_id)
+            if not prior_item or not current_item:
+                continue
+            prior_target_title = prior_item.get("target_title") or target.title
+            if current_item.get("iteration_title") != prior_target_title:
+                continue
+            number = int(prior_item["number"])
+            marker["moved"] = sorted(set(marker["moved"]) | {number})
+            if item_id not in known_assignments:
+                marker["moved_assignments"].append({
+                    "item_id": item_id, "number": number,
+                    "target_title": prior_target_title,
+                })
+            unresolved_flights.discard(item_id)
+        marker["moved_assignments"].sort(key=lambda entry: int(entry["number"]))
+        marker["in_flight"] = sorted(unresolved_flights)
+        if previous.get("state") == "pending" and not saved_plan_is_current:
+            prior_moved = {int(number) for number in previous.get("moved", [])}
+            assigned_ids = {str(entry.get("item_id")) for entry in marker["moved_assignments"]}
+            for item in distribution_plan["candidates"]:
+                if (item.get("number") in prior_moved
+                        and item.get("iteration_id") in {target.id, provisional.id}
+                        and str(item.get("id")) not in assigned_ids):
+                    marker["moved_assignments"].append({
+                        "item_id": str(item["id"]),
+                        "number": int(item["number"]),
+                        "target_title": (target.title if item.get("iteration_id") == target.id
+                                         else provisional.title),
+                    })
+            marker["moved_assignments"].sort(key=lambda entry: entry["number"])
         return marker
-
-    def issue_points_summary(self, items: list[dict[str, Any]]) -> tuple[int, int]:
-        numbers = [item["number"] for item in items if item.get("number") is not None]
-        if not numbers:
-            return 0, 0
-        points_by_number = self.issue_points(numbers)
-        known = [value for value in points_by_number.values() if value is not None]
-        return sum(known), sum(1 for value in points_by_number.values() if value is None)
-
-    def issue_points(self, numbers: list[int]) -> dict[int, int | None]:
-        # SP is custom project data, so resolve the matching field by name and read
-        # it from the same Project item snapshot. Missing or non-numeric SP remains
-        # explicitly unestimated in the cutover record.
-        query = """
-        query($projectId: ID!, $after: String) {
-          node(id: $projectId) {
-            ... on ProjectV2 {
-              id
-              items(first: 100, after: $after) {
-                nodes {
-                  content { ... on Issue { number repository { nameWithOwner } } }
-                  fieldValues(first: 100) {
-                    nodes {
-                      ... on ProjectV2ItemFieldNumberValue {
-                        number field { ... on ProjectV2FieldCommon { id name } }
-                      }
-                    }
-                  }
-                }
-                pageInfo { hasNextPage endCursor }
-              }
-            }
-          }
-        }
-        """
-        values: dict[int, int | None] = {}
-        pending = set(numbers)
-        cursor: str | None = None
-        while pending:
-            result = self.api.graphql(query, {"projectId": self.project_id, "after": cursor}, project=True).get("node") or {}
-            page = result.get("items", {})
-            for raw in page.get("nodes", []):
-                content = raw.get("content") or {}
-                if (content.get("number") not in pending
-                        or str((content.get("repository") or {}).get("nameWithOwner", "")).casefold() != self.repo.casefold()):
-                    continue
-                point_value: int | None = None
-                for field_value in raw.get("fieldValues", {}).get("nodes", []):
-                    field = field_value.get("field") or {}
-                    if field.get("name", "").strip().casefold() in {"sp", "story points", "story point", "ストーリーポイント"}:
-                        raw_number = field_value.get("number")
-                        try:
-                            point_value = int(raw_number) if raw_number is not None and float(raw_number).is_integer() else None
-                        except (ValueError, TypeError):
-                            point_value = None
-                        break
-                number = int(content["number"])
-                values[number] = point_value
-                pending.discard(number)
-            info = page.get("pageInfo", {})
-            if not info.get("hasNextPage"):
-                break
-            cursor = info.get("endCursor")
-            if not cursor:
-                raise GitHubAPIError("SP取得のページングカーソルがない")
-        for number in pending:
-            values[number] = None
-        return values
 
     @staticmethod
     def run_url() -> str:
@@ -678,26 +982,77 @@ class SprintRollover:
         run_id = os.environ.get("GITHUB_RUN_ID", "")
         return f"{server}/{repo}/actions/runs/{run_id}" if repo and run_id else ""
 
-    def transition_target(self, iterations: list[Iteration], source: Iteration,
-                          target: Iteration | None) -> tuple[list[Iteration], Iteration]:
-        if target is not None:
-            validate_successor(source, target)
-            return iterations, target
-        latest = iterations[-1]
-        if source.id != latest.id:
-            raise RolloverBlocked(f"{source.title} の次イテレーションが設定にない")
-        target_title = next_iteration_title(source.title)
-        target_spec = Iteration("pending", target_title, source.end, self.default_duration)
-        return iterations, target_spec
+    def successor_window(self, iterations: list[Iteration], source: Iteration,
+                         *, apply: bool) -> tuple[list[Iteration], Iteration, Iteration]:
+        source_index = next((index for index, item in enumerate(iterations) if item.id == source.id), -1)
+        if source_index < 0:
+            raise RolloverBlocked(f"{source.title} のイテレーション設定が見つからない")
+        current = list(iterations)
+        predecessor = source
+        successors: list[Iteration] = []
+        for offset in (1, 2):
+            existing_index = source_index + offset
+            if existing_index < len(current):
+                successor = current[existing_index]
+                validate_successor(predecessor, successor)
+            elif apply:
+                current, successor = self.append_target(current, predecessor)
+            else:
+                successor = Iteration(
+                    f"pending-{offset}", next_iteration_title(predecessor.title),
+                    predecessor.end, self.default_duration,
+                )
+            successors.append(successor)
+            predecessor = successor
+        return current, successors[0], successors[1]
 
-    def apply_one(self, source: Iteration, target: Iteration, all_iterations: list[Iteration],
-                  marker: dict[str, Any], comment_id: str | None,
-                  apply: bool, now: datetime) -> tuple[list[Iteration], dict[str, Any]]:
+    @staticmethod
+    def recent_capacity_history(records: dict[str, dict[str, Any]], source: Iteration) -> list[dict[str, Any]]:
+        entries: list[tuple[str, str, dict[str, Any]]] = []
+        for key, record in records.items():
+            marker = record.get("marker") or {}
+            if marker.get("state") != "complete" or marker.get("consumed_sp") is None:
+                continue
+            if marker.get("source_title") == source.title:
+                continue
+            end = str(marker.get("source_end_exclusive", ""))
+            if not end or end >= source.end.isoformat():
+                continue
+            if decimal_value(marker.get("consumed_sp")) is None:
+                continue
+            entries.append((end, key, {
+                "sprint": str(marker.get("source_title", "")),
+                "consumed_sp": marker.get("consumed_sp"),
+                "source_end_exclusive": end,
+            }))
+        entries.sort(key=lambda entry: (entry[0], entry[1]))
+        return [entry[2] for entry in entries[-3:]]
+
+    @staticmethod
+    def consumption_summary(source: Iteration, items: list[dict[str, Any]]) -> dict[str, Any]:
+        consumed = [item for item in items
+                    if item.get("iteration_id") == source.id
+                    and item.get("decision") in {"In review", "Done"}
+                    and item.get("content_type") == "Issue"]
+        summary = summarize_items(consumed)
+        return {
+            "consumed_sp": summary["sp"],
+            "consumed_sp_issue_numbers": summary["issues"],
+            "consumed_sp_count": summary["count"],
+            "consumed_sp_unestimated": summary["unestimated"],
+        }
+
+    def apply_one(self, source: Iteration, target: Iteration, provisional: Iteration,
+                  all_iterations: list[Iteration], marker: dict[str, Any],
+                  comment_id: str | None, apply: bool, now: datetime) -> tuple[list[Iteration], dict[str, Any]]:
         items = self.project_items()
-        kept, to_move, blockers = self.classify_transition(source, items)
-        if blockers:
-            marker.update({"state": "blocked", "blockers": blockers,
-                           "kept": sorted(int(item["number"]) for item in kept if item.get("number") is not None),
+        capacity = decimal_value(marker.get("capacity_sp"))
+        fresh_plan = plan_distribution(
+            source.id, target, provisional, items,
+            capacity if capacity is not None else DEFAULT_CAPACITY_SP, self.repo,
+        )
+        if fresh_plan["blockers"]:
+            marker.update({"state": "blocked", "blockers": fresh_plan["blockers"],
                            "run_at": now.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")})
             if apply and comment_id:
                 self.update_record(comment_id, marker, "状態矛盾を検出したため、Project変更前に停止した。")
@@ -706,17 +1061,27 @@ class SprintRollover:
                 comment_id = str(created["id"])
                 marker["comment_id"] = comment_id
                 self.update_record(comment_id, marker, "状態矛盾を検出したため、Project変更前に停止した。")
-            self.summary("スプリント切り替えを停止", blockers)
-            raise RolloverBlocked("状態矛盾を検出したため切り替えを停止", blockers)
+            self.summary("スプリント切り替えを停止", fresh_plan["blockers"])
+            raise RolloverBlocked("状態矛盾を検出したため切り替えを停止", fresh_plan["blockers"])
+        if plan_input_snapshot(source.id, target, provisional, items) != marker.get("plan_inputs"):
+            reason = "繰り越し計画の作成後に、Projectの割り当て根拠が変わった。最新状態で再計画する"
+            if apply and comment_id:
+                marker.update({"state": "pending", "error": reason})
+                self.update_record(comment_id, marker, reason)
+            self.summary("スプリント切り替えを停止", [reason])
+            raise RolloverBlocked(reason)
         if not apply:
-            lines = [
+            distribution = marker.get("distribution") or fresh_plan["distribution"]
+            self.summary("スプリント切り替えプレビュー", [
                 f"- 繰り越し元: {source.title}（{source.start}〜{source.end}）",
-                f"- 次のイテレーション: {target.title}（{target.start}〜{target.end}）",
-                f"- Closed・Doneで残す: {len(kept)}件",
-                f"- Open・Done以外で移す予定: {', '.join('#' + str(item['number']) for item in to_move) or 'なし'}",
+                f"- 次のスプリント: {target.title}（{target.start}〜{target.end}）",
+                f"- 仮置き: {provisional.title}（{provisional.start}〜{provisional.end}）",
+                f"- 適用目安: {marker.get('capacity_sp')} SP",
+                f"- 完了済みとして残す: {distribution['completed_remain']['count']}件",
+                f"- 次へ: {distribution['next']['count']}件 / {distribution['next']['sp']} SP",
+                f"- 仮置きへ: {distribution['provisional']['count']}件 / {distribution['provisional']['sp']} SP",
                 "- プレビューのため、ProjectとIssue #52は変更していない。",
-            ]
-            self.summary("スプリント切り替えプレビュー", lines)
+            ])
             return all_iterations, marker
 
         existing_record_id = comment_id
@@ -727,41 +1092,27 @@ class SprintRollover:
         else:
             self.update_record(existing_record_id, marker, "処理を再開した。")
 
-        if target.id == "pending":
-            all_iterations, target = self.append_target(all_iterations, source)
-            marker["target_id"] = target.id
-            marker["iteration_ids_preserved"] = True
-            marker["readback"] = True
-            self.update_record(existing_record_id, marker, "次イテレーションを作成し、既存IDと追加結果を読み戻した。")
-        else:
-            # Confirm the configured target is still present before moving items.
-            latest_iterations = self.load_configuration()
-            if not any(item.id == target.id for item in latest_iterations):
-                raise GitHubAPIError(f"次イテレーション {target.title} が設定から消えている")
-            all_iterations = latest_iterations
-            marker["target_id"] = target.id
-            marker["iteration_ids_preserved"] = True
-            marker["readback"] = True
+        all_iterations, target, provisional = self.successor_window(all_iterations, source, apply=True)
+        marker.update({
+            "target_id": target.id,
+            "provisional_id": provisional.id,
+            "iteration_ids_preserved": True,
+            "readback": True,
+        })
+        window_ids = {source.id, target.id, provisional.id}
+        if marker.get("target_title") != target.title or marker.get("provisional_title") != provisional.title:
+            raise RolloverBlocked("保存済みの振り分け先と現在のイテレーション設定が一致しない")
+        self.update_record(existing_record_id, marker, "次のスプリントと仮置きを確認し、Issueの付け替えを開始した。")
 
-        planned_items = {str(item["item_id"]): item for item in marker.get("planned_items", [])}
-        planned_items.update({str(item["id"]): {"item_id": str(item["id"]), "number": int(item["number"])}
-                              for item in to_move if item.get("number") is not None})
-        planned_items = sorted(planned_items.values(), key=lambda item: (item["number"], item["item_id"]))
-        planned = sorted({int(item["number"]) for item in planned_items})
-        marker["planned"] = planned
-        marker["planned_items"] = planned_items
-        marker["kept"] = sorted(set(marker.get("kept", [])) | {int(item["number"]) for item in kept if item.get("number") is not None})
-        # Recompute from the complete planned set so retry records include all items.
-        point_values = self.issue_points(planned)
-        marker["moved_sp"] = sum(value for value in point_values.values() if value is not None)
-        marker["unestimated"] = sum(value is None for value in point_values.values())
-        self.update_record(existing_record_id, marker, "Issueの付け替えを開始した。")
-
-        moved: set[int] = set(int(n) for n in marker.get("moved", []))
-        in_flight: set[str] = {str(item_id) for item_id in marker.get("in_flight", [])}
+        moved_assignments = {str(item.get("item_id")): item
+                             for item in marker.get("moved_assignments", []) if item.get("item_id")}
+        moved_numbers = set(int(number) for number in marker.get("moved", []))
+        in_flight = {str(item_id) for item_id in marker.get("in_flight", [])}
+        planned_items = marker.get("planned_items", [])
         for planned_item in planned_items:
-            number = planned_item["number"]
+            number = int(planned_item["number"])
             item_id = str(planned_item["item_id"])
+            destination = target if planned_item.get("target_title") == target.title else provisional
             candidate = next((item for item in items if str(item.get("id")) == item_id), None)
             if candidate is None:
                 raise RolloverBlocked(f"#{number}: Project一覧のページング結果から見つからない")
@@ -771,39 +1122,106 @@ class SprintRollover:
                 marker["in_flight"] = sorted(in_flight)
                 self.update_record(existing_record_id, marker)
 
-            result = self.move_issue(candidate, source, target, before_update=record_move_attempt)
-            # Persist intent before the API mutation. If the response is lost and a
-            # retry sees the item at the target, in_flight distinguishes that
-            # partial success from an item that was already there before this run.
+            result = self.move_issue(candidate, window_ids, destination, before_update=record_move_attempt)
+            # The marker records intent before mutation so a retry can distinguish
+            # a lost API response from an item that was already in its destination.
             if result == "moved" or (result == "already_moved" and item_id in in_flight):
-                moved.add(number)
-                marker["moved"] = sorted(moved)
+                moved_numbers.add(number)
+                moved_assignments[item_id] = {
+                    "item_id": item_id, "number": number, "target_title": destination.title,
+                }
             if item_id in in_flight:
                 in_flight.discard(item_id)
                 marker["in_flight"] = sorted(in_flight)
-                marker["moved"] = sorted(moved)
+                marker["moved"] = sorted(moved_numbers)
+                marker["moved_assignments"] = sorted(moved_assignments.values(), key=lambda entry: entry["number"])
                 marker["state"] = "pending"
                 self.update_record(existing_record_id, marker)
-            elif result == "kept":
-                marker["kept"] = sorted(set(marker.get("kept", [])) | {number})
 
-        marker.update({"state": "complete", "moved": sorted(moved),
-                       "run_at": now.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
-                       "target_id": target.id, "iteration_ids_preserved": True, "readback": True})
-        marker["moved_sp"], marker["unestimated"] = self.issue_points_summary(
-            [{"number": number} for number in marker["moved"]]
+        final_items = self.project_items()
+        if plan_input_snapshot(source.id, target, provisional, final_items) != marker.get("plan_inputs"):
+            reason = "付け替え中に振り分けの根拠が変わったため、切り替え完了にしなかった。最新状態で再計画する"
+            marker.update({
+                "state": "blocked",
+                "blockers": [reason],
+                "run_at": now.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+            })
+            self.update_record(existing_record_id, marker, reason)
+            self.summary("スプリント切り替えを停止", [reason])
+            raise RolloverBlocked(reason, [reason])
+        final_plan = plan_distribution(
+            source.id, target, provisional, final_items,
+            capacity if capacity is not None else DEFAULT_CAPACITY_SP, self.repo,
         )
+        if final_plan["blockers"] or final_plan["planned_items"]:
+            blockers = list(final_plan["blockers"])
+            if final_plan["planned_items"]:
+                numbers = sorted({int(item["number"]) for item in final_plan["planned_items"]})
+                blockers.append(
+                    "最終照合で計画先と実際の所属が一致しないIssueがある: "
+                    + ", ".join(f"#{number}" for number in numbers)
+                )
+            marker.update({
+                "state": "blocked",
+                "blockers": blockers,
+                "run_at": now.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+            })
+            self.update_record(existing_record_id, marker, "最終照合で不一致を検出したため、切り替え完了にしなかった。")
+            self.summary("スプリント切り替えを停止", blockers)
+            raise RolloverBlocked("最終照合で切り替え計画との不一致を検出した", blockers)
+        source_completed = [item for item in final_items
+                            if item.get("iteration_id") == source.id
+                            and item.get("content_type") == "Issue"
+                            and item.get("repository", "").casefold() == self.repo.casefold()
+                            and classify_item(item.get("state"), item.get("status")) == "keep"]
+        next_items = [item for item in final_items
+                      if item.get("iteration_id") == target.id
+                      and item.get("content_type") == "Issue"
+                      and item.get("repository", "").casefold() == self.repo.casefold()
+                      and classify_item(item.get("state"), item.get("status")) == "move"]
+        provisional_items = [item for item in final_items
+                             if item.get("iteration_id") == provisional.id
+                             and item.get("content_type") == "Issue"
+                             and item.get("repository", "").casefold() == self.repo.casefold()
+                             and classify_item(item.get("state"), item.get("status")) == "move"]
+        source_left = [item for item in final_items if item.get("iteration_id") == source.id
+                       and item.get("content_type") == "Issue"
+                       and item.get("repository", "").casefold() == self.repo.casefold()
+                       and classify_item(item.get("state"), item.get("status")) == "move"]
+        if source_left:
+            numbers = sorted(int(item["number"]) for item in source_left)
+            raise GitHubAPIError("付け替え後も旧スプリントに未完了Issueが残っている: "
+                                 + ", ".join(f"#{number}" for number in numbers))
+        marker.update({
+            "state": "complete",
+            "moved": sorted(moved_numbers),
+            "moved_assignments": sorted(moved_assignments.values(), key=lambda entry: entry["number"]),
+            "kept": sorted(int(item["number"]) for item in source_completed if item.get("number") is not None),
+            "distribution": final_plan["distribution"],
+            "run_at": now.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+            "target_id": target.id,
+            "provisional_id": provisional.id,
+            "iteration_ids_preserved": True,
+            "readback": True,
+        })
+        moved_items = [item for item in final_items if str(item.get("id")) in moved_assignments]
+        moved_summary = summarize_items(moved_items)
+        marker["moved_sp"] = moved_summary["sp"]
+        marker["unestimated"] = moved_summary["unestimated"]
+        marker["in_flight"] = []
         self.update_record(existing_record_id, marker, "切り替えを完了した。")
         self.summary("スプリント切り替え完了", [
-            f"- {source.title} → {target.title}",
-            f"- Closed・Doneで旧スプリントに残した: {len(marker['kept'])}件",
+            f"- {source.title} → {target.title}（仮置き {provisional.title}）",
+            f"- 適用目安: {marker['capacity_sp']} SP / 消化実績: {marker['consumed_sp']} SP",
+            f"- 次へ: {marker['distribution']['next']['count']}件 / {marker['distribution']['next']['sp']} SP",
+            f"- 仮置きへ: {marker['distribution']['provisional']['count']}件 / {marker['distribution']['provisional']['sp']} SP",
             f"- 実際に所属を変更したIssue: {', '.join('#' + str(number) for number in marker['moved']) or 'なし'}",
-            f"- SP合計: {marker['moved_sp']}、未設定: {marker['unestimated']}件",
             f"- 記録: Issue #{self.record_issue} のコメント",
         ])
         return all_iterations, marker
 
-    def run(self, *, apply: bool, now: datetime | None = None, trigger: str = "") -> None:
+    def run(self, *, apply: bool, now: datetime | None = None, trigger: str = "",
+            capacity_override: Decimal | None = None) -> None:
         now = now or datetime.now(timezone.utc)
         if now.tzinfo is None:
             raise ValueError("now must be timezone-aware")
@@ -821,13 +1239,8 @@ class SprintRollover:
                 if not processed_any:
                     self.summary("スプリント切り替えなし", ["- 終了日を過ぎた未処理のイテレーションはない。"])
                 return
-            source, existing_target = transitions[0]
-            if existing_target is None:
-                target_title = next_iteration_title(source.title)
-                target = Iteration("pending", target_title, source.end, self.default_duration)
-            else:
-                target = existing_target
-            validate_successor(source, target)
+            source, _existing_target = transitions[0]
+            iterations, target, provisional = self.successor_window(iterations, source, apply=False)
             key = self.transition_key(source.title, target.title)
             previous = records.get(key)
             previous_marker = previous.get("marker") if previous else None
@@ -836,9 +1249,13 @@ class SprintRollover:
                 completed.add(key)
                 continue
             current_items = self.project_items()
-            _, move_items, blockers = self.classify_transition(source, current_items)
+            marker = self.plan_for_transition(source, target, provisional, current_items, now, trigger,
+                                              records, capacity_override, previous_marker)
+            capacity = decimal_value(marker.get("capacity_sp"))
+            blockers = plan_distribution(source.id, target, provisional, current_items,
+                                         capacity if capacity is not None else DEFAULT_CAPACITY_SP,
+                                         self.repo)["blockers"]
             if blockers:
-                marker = self.plan_for_transition(source, target, current_items, now, trigger, previous_marker)
                 marker.update({"state": "blocked", "blockers": blockers})
                 if apply:
                     if previous_comment_id:
@@ -850,11 +1267,10 @@ class SprintRollover:
                         self.update_record(previous_comment_id, marker, "状態矛盾を検出したため、Project変更前に停止した。")
                 self.summary("スプリント切り替えを停止", blockers)
                 raise RolloverBlocked("状態矛盾を検出したため切り替えを停止", blockers)
-            marker = self.plan_for_transition(source, target, current_items, now, trigger, previous_marker)
             if not apply:
-                self.apply_one(source, target, iterations, marker, previous_comment_id, False, now)
+                self.apply_one(source, target, provisional, iterations, marker, previous_comment_id, False, now)
                 return
-            iterations, marker = self.apply_one(source, target, iterations, marker,
+            iterations, marker = self.apply_one(source, target, provisional, iterations, marker,
                                                 previous_comment_id, True, now)
             key = self.transition_key(source.title, target.title)
             completed.add(key)
@@ -884,6 +1300,9 @@ def main(argv: list[str] | None = None) -> int:
         automation = SprintRollover(api, repo, project_id,
                                     int(os.environ.get("SPRINT_CUTOVER_RECORD_ISSUE", CUTOVER_RECORD_ISSUE)))
         event_name = os.environ.get("GITHUB_EVENT_NAME", "unknown")
+        capacity_override = capacity_override_for_event(
+            event_name, os.environ.get("SPRINT_CAPACITY_OVERRIDE")
+        )
         payload_path = os.environ.get("GITHUB_EVENT_PATH", "")
         action = ""
         if payload_path:
@@ -891,7 +1310,7 @@ def main(argv: list[str] | None = None) -> int:
                 payload = json.load(source)
             action = str(payload.get("action", ""))
         trigger = f"{event_name}{':' + action if action else ''}"
-        automation.run(apply=args.apply, trigger=trigger)
+        automation.run(apply=args.apply, trigger=trigger, capacity_override=capacity_override)
         return 0
     except RolloverBlocked as error:
         if error.blockers:

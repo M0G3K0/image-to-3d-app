@@ -16,6 +16,10 @@ on:
         type: boolean
         required: false
         default: false
+      sprint_capacity_override:
+        description: "繰り越し目安を一時的に上書きするSP値（空欄なら自動算出）"
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -123,6 +127,7 @@ jobs:
           BOARD_PROJECT_ID: PVT_kwHOCch3Ac4BuKcB
           SPRINT_CUTOVER_RECORD_ISSUE: "52"
           SPRINT_ROLLOVER_APPLY: ${{ github.event_name != 'workflow_dispatch' || inputs.apply_sprint_rollover }}
+          SPRINT_CAPACITY_OVERRIDE: ${{ inputs.sprint_capacity_override }}
         run: |
           if [ -z "$PROJECTS_PAT" ]; then
             echo "::warning::PROJECTS_PAT が利用できないため、スプリント照合をスキップした。"
