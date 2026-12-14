@@ -893,8 +893,13 @@ class BoardLifecycle:
         issue_numbers: list[int],
         trigger: str,
         reasons: dict[int, str] | None = None,
+        validate_closed_parents_before_reopen: bool = False,
     ) -> int:
-        """Reopen closed parents with open children, evaluating lower levels first."""
+        """Reopen closed parents with open children, evaluating lower levels first.
+
+        Full Project scans enable close validation here as well: an issue can be
+        closed after the scan's first close-validation pass has already visited it.
+        """
         roots = set(issue_numbers)
         children_by_parent: dict[int, set[int]] = {}
         pending = list(roots)
@@ -948,6 +953,23 @@ class BoardLifecycle:
                 ]
                 if not open_children:
                     continue
+                if validate_closed_parents_before_reopen:
+                    # A close may arrive while the Project scan is in progress,
+                    # after this parent passed the first close-validation phase.
+                    # Re-read and route the latest close through its normal guard
+                    # and cascade before repairing any remaining mismatch.
+                    self.handle_closed(parent_number, trigger=trigger)
+                    parent = self.get_issue(parent_number)
+                    if parent.get("state") != "closed":
+                        continue
+                    open_children = [
+                        child_number for child_number in sorted(
+                            children_by_parent.get(parent_number, set())
+                        )
+                        if self.get_issue(child_number).get("state") == "open"
+                    ]
+                    if not open_children:
+                        continue
                 parent_closed_at = parent.get("closed_at")
                 if not parent_closed_at:
                     raise GitHubAPIError(f"親Issue #{parent_number} のclosed_atがない")
@@ -1303,7 +1325,8 @@ class BoardLifecycle:
         for item in items:
             self.handle_project_item(item["id"], trigger)
         self.reconcile_parent_child_integrity(
-            [item["number"] for item in items], trigger
+            [item["number"] for item in items], trigger,
+            validate_closed_parents_before_reopen=True,
         )
         print(f"Project照合: {len(items)}件のIssueを確認")
 
@@ -1317,7 +1340,8 @@ class BoardLifecycle:
             if issue.get("state") == "closed" and not self.is_pre_cutover_closed_issue(issue):
                 self.handle_closed(item["number"], trigger=trigger)
         self.reconcile_parent_child_integrity(
-            [item["number"] for item in items], trigger
+            [item["number"] for item in items], trigger,
+            validate_closed_parents_before_reopen=True,
         )
         print(f"親子関係照合: Project内{len(items)}件のIssueを確認")
 
