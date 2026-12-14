@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{formal_report_title}}</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+</style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title"><span class="formal-title">スプリント切り替え記録の「移動」件数の数え方を、実際の所属変更に合わせる</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/285">#285</a>）</h1>
+  </header>
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>切り替え記録は、ボードで実際に起きた変更を正確に伝える必要がある。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/170">Issue #170</a>の実地確認で、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/52">Issue #52</a>の記録が示す59件と、前後スナップショットで確認された54件の所属変更に差が出た。</p>
+    </section>
+    <section id="purpose">
+      <h2>目的</h2>
+      <p>切り替え処理が変えたスプリント所属だけを移動件数・Issue一覧・SP合計へ反映し、対象集合を実移動として誤記しないようにする。API応答の消失後に再試行しても、実際の移動を記録から落とさない。</p>
+    </section>
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">実際に所属先を変更したIssueだけを件数・一覧・SP合計に含め、切り替え記録の見出しも実変更を示す表現にした <a href="#evidence-2">[証跡2]</a></li>
+        <li class="work-item">更新直前の処理中記録を使い、応答消失後の再試行では実移動を復元して数えるようにした <a href="#evidence-2">[証跡2]</a></li>
+      </ul>
+    </section>
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="cause-analysis">59件と54件の差は、開始前から次スプリントにいた5件を「移動」と数えたことによる。実移動は54件 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">移動先に事前所属する項目を除外するテストを追加し、再試行の回帰も含む自動テスト144件とPR CIが成功 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="other">実際の切り替えとの照合は未確認。次回のITM-003からITM-004への切り替え（2026-12-21の週）で確認予定 <a href="#evidence-3">[証跡3]</a></li>
+      </ul>
+    </section>
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/291">PR #291</a>はマージ済み。対象外: 切り替え処理そのものの変更、過去の<a href="https://github.com/M0G3K0/image-to-3d-app/issues/52">Issue #52</a>記録の書き換え。未実施: 実際の切り替え記録とボード差分の照合（2026-12-21の週に確認予定）。</p>
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="cause-analysis">59件と54件の差が生じた理由</h3>
+        <dl>
+          <dt>やり方</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/52#issuecomment-7683287273">Issue #52</a>の切り替え記録と、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/170#issuecomment-7683631444">Issue #170</a>の前後差分照合を確認。</dd>
+          <dt>結果</dt><dd>記録の59件には、開始前から移動先ITM-003にいた5件が含まれていた。実際の所属変更は54件。5件は<a href="https://github.com/M0G3K0/image-to-3d-app/issues/20">Issue #20</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/21">Issue #21</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/22">Issue #22</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/23">Issue #23</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/24">Issue #24</a>。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/170#issuecomment-7683631444">差分の照合結果</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="tests-ci">記録ロジックのテストとPR CI</h3>
+        <dl>
+          <dt>やり方</dt><dd>スプリント切り替えの自動テストを実行し、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/291">PR #291</a>のCIと自動レビューを確認。</dd>
+          <dt>結果</dt><dd>自動テスト144件とPR CIの全ジョブが成功。事前に移動先にいた項目は除外され、応答消失後の再試行は実移動を記録。自動レビューの指摘なし。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/291">PR #291</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49200018734">PR CI</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/commit/5a8bdb597a6e73d5ea0123c8dc72beb9eb0e5df6">マージコミット</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-3" data-proof-kind="other">実際の切り替えとの照合状況</h3>
+        <dl>
+          <dt>やり方</dt><dd>次回の実切り替え後に、切り替え記録とボードの前後スナップショットを比較する。</dd>
+          <dt>結果</dt><dd>現時点では未確認。2026-12-21の週に行うITM-003からITM-004への切り替えで、シグマが照合して結果を記録する予定。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/285#issuecomment-7685833195">確認予定の記録</a></dd>
+        </dl>
+      </article>
+    </section>
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul><li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/291">PR #291</a>はマージ済み（squashコミット <a href="https://github.com/M0G3K0/image-to-3d-app/commit/5a8bdb597a6e73d5ea0123c8dc72beb9eb0e5df6">5a8bdb59</a>）。</li></ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: 切り替え時にProject項目を移す処理の変更、過去の<a href="https://github.com/M0G3K0/image-to-3d-app/issues/52">Issue #52</a>記録の修正。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <ul>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/285">Issue #285の条件1</a>: 切り替え記録の件数を実際の所属変更件数に合わせ、テストで確かめる。判定: 満たした。理由: 事前に移動先にいる項目を除外するテストと、再試行で実移動を復元するテストを含む自動テスト144件が成功した。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/285#issuecomment-7685833195">Issue #285の条件2</a>: 実際の切り替え1件で記録件数とボード差分の一致を確認する。判定: 未確認。理由: マージ後の実際の切り替えはまだなく、次回ITM-003からITM-004への切り替え（2026-12-21の週）でシグマが差分を照合し、結果を記録する予定。</li>
+        </ul>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>依頼者: シグマ（進行管理担当）／受注者: Codex（実装担当）</dd>
+        <dt>HTML作成者</dt><dd>Codex（実装担当）</dd>
+        <dt>役割</dt><dd>シグマが一次資料を照合してIssue本文へ添付し、POへ提示する。POはDone判断を行う。</dd>
+        <dt>正本の版</dt><dd>mainのsquashコミット 5a8bdb597a6e73d5ea0123c8dc72beb9eb0e5df6</dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/285">Issue #285</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/170#issuecomment-7683631444">Issue #170の差分照合</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/52#issuecomment-7683287273">Issue #52の記録</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/291">PR #291</a>。</dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none"><li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/291">PR #291</a>の自動レビューに指摘なし。HTMLの初見確認は未実施。</li></ul>
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li><time datetime="2026-12-14T00:22:51Z">2026-12-14 00:22 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/issues/170#issuecomment-7683494300">Issue #170</a>に実地確認を記録。ITM-002からITM-003へ実際に移ったのは54件で、旧スプリントにはClosed・Doneが1件残った。</li>
+        <li><time datetime="2026-12-14T00:30:58Z">2026-12-14 00:30 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/issues/170#issuecomment-7683631444">差の照合結果</a>を記録。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/52">Issue #52</a>の59件には、事前に移動先へ所属していた5件が含まれていた。</li>
+        <li><time datetime="2026-12-14T00:30:59Z">2026-12-14 00:30 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/issues/285">Issue #285</a>を起票。履歴上、POからの差し戻し記録はない。</li>
+        <li><time datetime="2026-12-14T02:40:23Z">2026-12-14 02:40 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/291">PR #291</a>を作成し、テストとCIを通過させた。</li>
+        <li><time datetime="2026-12-14T02:43:57Z">2026-12-14 02:43 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/291">PR #291</a>をsquashマージ。条件2を次回の実切り替えで確認することを<a href="https://github.com/M0G3K0/image-to-3d-app/issues/285">Issue #285</a>に記録。</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
