@@ -12,7 +12,7 @@
 - 設計・実装・コードレビューでは `docs/rulebook.md` と `docs/coding-guidelines.md` を読む。
 - 構造と責務は `docs/architecture.md`、テスト範囲は `docs/testing.md` を読む。
 - 実サービスへの手動デプロイは `docs/deployment.md` を読む。
-- 起票・トリアージ・見積もり・分割・スプリント配置・ボード更新・判断の記録を始めるときは `docs/project-workflow.md` の該当節を読む。
+- 起票・トリアージ・見積もり・分割・着手順・ボード更新・判断の記録を始めるときは `docs/project-workflow.md` の該当節を読む。
 - 進行管理担当として依頼・確認・照合・報告を行うときは、[進行管理担当の作法](docs/progress-manager.md)を参照する。
 - Issue の起票・編集・準備・選定、または特定 Issue の実装・検証・完了確認を始めるときは、着手前に `.agents/skills/entrance/SKILL.md` を読んで経路を判定する。
 
