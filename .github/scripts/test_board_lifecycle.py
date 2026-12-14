@@ -835,6 +835,61 @@ class TransitionTests(unittest.TestCase):
         self.assertEqual(len(comments), 1)
         self.assertIn("開いている子Issue: #2", comments[0]["body"])
 
+    def test_project_reconciliation_validates_close_that_occurs_during_scan(self):
+        class ParentClosesDuringScan(FakeLifecycle):
+            parent_reads = 0
+
+            def get_issue(self, number):
+                if number == 1:
+                    self.parent_reads += 1
+                    # The first read sees an open parent. Close it during the
+                    # same Project scan, before the parent/child mismatch pass.
+                    if self.parent_reads == 2:
+                        self.states[1] = "closed"
+                        issue = self.issues.get(1)
+                        if issue is not None:
+                            issue["state"] = "closed"
+                            issue["closed_at"] = "2026-12-13T14:00:00Z"
+                return super().get_issue(number)
+
+        for scan_method in ("poll_project", "reconcile_parent_child_project"):
+            with self.subTest(scan_method=scan_method):
+                lifecycle = ParentClosesDuringScan(
+                    {1: "open", 2: "open"},
+                    {1: {"Status": "In Progress", "Decision": "Done"},
+                     2: {"Status": "Todo", "Decision": "Todo"}},
+                    descendants={1: [2]},
+                )
+                lifecycle.children[1] = [2]
+                lifecycle.items["parent-item"] = (
+                    {"Status": "In Progress", "Decision": "Done"},
+                    {"number": 1, "repository": {"nameWithOwner": lifecycle.repo}},
+                )
+                lifecycle.items["child-item"] = (
+                    {"Status": "Todo", "Decision": "Todo"},
+                    {"number": 2, "repository": {"nameWithOwner": lifecycle.repo}},
+                )
+                lifecycle.project_items = [
+                    {"id": "parent-item", "number": 1,
+                     "values": lifecycle.items["parent-item"][0]},
+                    {"id": "child-item", "number": 2,
+                     "values": lifecycle.items["child-item"][0]},
+                ]
+
+                getattr(lifecycle, scan_method)("workflow_dispatch")
+
+                self.assertEqual(lifecycle.states, {1: "closed", 2: "closed"})
+                self.assertEqual(lifecycle.fields[1]["Status"], "Done")
+                self.assertEqual(lifecycle.fields[2]["Status"], "Done")
+                self.assertTrue(lifecycle.has_parent_cascade_phase_marker(
+                    "started", 1, "2026-12-13T14:00:00Z"))
+                self.assertTrue(lifecycle.has_parent_cascade_phase_marker(
+                    "complete", 1, "2026-12-13T14:00:00Z"))
+                self.assertFalse(any(
+                    "board-lifecycle:parent-reopen:v1" in comment.get("body", "")
+                    for comment in lifecycle.get_all_comments(1)
+                ))
+
     def test_reconciliation_evaluates_nested_parents_from_children_upward(self):
         lifecycle = FakeLifecycle(
             {1: "closed", 2: "closed", 3: "open"},
