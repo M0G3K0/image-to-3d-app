@@ -73,7 +73,7 @@
       <h2>完了の根拠</h2>
       <ul>
         <li class="completion-item" data-proof-kind="other">親の12項目それぞれをTSの該当節へ対応づけた。 <a href="#evidence-1">[証跡1]</a></li>
-        <li class="completion-item" data-proof-kind="tests-ci">TSのPRはsquashコミット f238a43c でマージ済み。PR記載の文書lint、検査テスト106件、差分検査は成功。 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">PR本文に、文書lint・確認HTML検査テスト106件・差分検査の成功が記録されている。 <a href="#evidence-2">[証跡2]</a></li>
         <li class="completion-item" data-proof-kind="other">実装試験やWindows実機確認を実施済みとは扱わず、未確定事項と後続確認に分けた。 <a href="#evidence-3">[証跡3]</a></li>
         <li class="completion-item" data-proof-kind="other">確認HTMLのIssue本文への添付と判断状態のIn review更新は未実施。 <a href="#evidence-4">[証跡4]</a></li>
       </ul>
@@ -92,8 +92,8 @@
       <article class="evidence-card">
         <h3 id="evidence-2" data-proof-kind="tests-ci">TSのマージとPR検査</h3>
         <dl>
-          <dt>やり方</dt><dd>PRの差分・説明・マージ記録と、最終コミットに対する成功チェックを確認した。</dd>
-          <dt>結果</dt><dd>文書lint、確認HTML検査テスト106件、差分検査が成功し、squashコミット f238a43c でmainへ入った。</dd>
+          <dt>やり方</dt><dd>PRの説明・マージ記録と、最終コミットに紐づくPRタイトル検査・Testsの実行結果を確認した。</dd>
+          <dt>結果</dt><dd>PR本文に文書lint、確認HTML検査テスト106件、差分検査の成功が記録され、PRタイトル検査とTestsも成功した。squashコミット f238a43c でmainへ入った。</dd>
           <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/311">PR #311</a> · <a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49490238026">テスト実行</a> · <a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49490238117">PRタイトル検査</a></dd>
         </dl>
       </article>
