@@ -2,7 +2,7 @@
 
 担当名の確認: [プロジェクト運用ルールの担当表](../project-workflow.md#役割と着手手順)。
 
-この仕様は、生成用画像からメッシュを生成し、整列・整形するまでを扱う。画像と確定マスクから生成用画像を作る契約は[画像入力・前処理](image-input-preprocessing.md)に従う。実行と結果は[ジョブと処理の実行](job-execution.md)、保存と履歴は[保存・履歴・復旧](storage-history-recovery.md)、通信は[ワーカー境界と起動](worker-startup.md)に従う。
+この仕様は、生成用画像からメッシュを生成し、整列・整形することと、品質が不足した場合の調査や改善候補の比較を扱う。画像と確定マスクから生成用画像を作る契約は[画像入力・前処理](image-input-preprocessing.md)に従う。実行と結果は[ジョブと処理の実行](job-execution.md)、保存と履歴は[保存・履歴・復旧](storage-history-recovery.md)、通信は[ワーカー境界と起動](worker-startup.md)に従う。
 
 ## 生成
 
