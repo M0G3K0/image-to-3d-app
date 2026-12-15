@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>設計・TS作成</title>
+  <style>
+:root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    #requirement-coverage .dod-coverage { width: 100%; margin: .75rem 0; border-collapse: collapse; table-layout: fixed; }
+    #requirement-coverage .dod-coverage th, #requirement-coverage .dod-coverage td { padding: .5rem; border: 1px solid #d0d7de; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    #requirement-coverage .dod-coverage th:nth-child(2) { width: 5.5rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+  </style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title"><span class="formal-title">設計・TS作成</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/214">#214</a>）</h1>
+  </header>
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>利用者が処理状況と使える結果を誤解なく扱うには、ジョブ全体の状態だけでは足りなかった。親Issueの確定記録にはジョブ状態と処理APIの契約があった一方、レビューできる技術仕様としては整理されていなかった。</p>
+    </section>
+    <section id="purpose">
+      <h2>目的</h2>
+      <p>親Issueの決定を確定した構成のTSへ整理し、未確定事項を推測で埋めずに分けてPOがレビューできる形にする。</p>
+    </section>
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">親の確定記録にある12項目を、利用者とバックエンドから見える契約として整理した。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">責務と範囲、設計決定と根拠、仕様詳細、未確定事項、受け入れ検証条件の5部構成でTSを作成した。 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="work-item">試作の採否、キャンセルの確認待ち、実機確認の未決点を未確定事項へ分けた。 <a href="#evidence-3">[証跡3]</a></li>
+      </ul>
+    </section>
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="other">親の12項目それぞれをTSの該当節へ対応づけた。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">TSのPRはsquashコミット f238a43c でマージ済み。PR記載の文書lint、検査テスト106件、差分検査は成功。 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="other">実装試験やWindows実機確認を実施済みとは扱わず、未確定事項と後続確認に分けた。 <a href="#evidence-3">[証跡3]</a></li>
+        <li class="completion-item" data-proof-kind="other">確認HTMLのIssue本文への添付と判断状態のIn review更新は未実施。 <a href="#evidence-4">[証跡4]</a></li>
+      </ul>
+    </section>
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/311">PR #311</a>はマージ済み。対象外: 親Issueの決定変更、他主題のTS作成。未実施: 確認HTMLのIssue本文への添付、判断状態のIn review更新、POのDone判断。</p>
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="other">親の決定とTSの対応</h3>
+        <dl>
+          <dt>やり方</dt><dd>親Issueの確定記録12項目と、TSの決定・仕様詳細・未確定事項を一項目ずつ照合した。</dd>
+          <dt>結果</dt><dd>各決定の対応先を補足情報に列挙し、後続の主題へ委ねた境界も記載した。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/30#issuecomment-7337660104">親Issueの確定記録</a> · <a href="https://github.com/M0G3K0/image-to-3d-app/blob/f238a43cfea05d0b0551202ae8dd0d6c3befe9cf/docs/specs/job-execution.md">TSの本文</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="tests-ci">TSのマージとPR検査</h3>
+        <dl>
+          <dt>やり方</dt><dd>PRの差分・説明・マージ記録と、最終コミットに対する成功チェックを確認した。</dd>
+          <dt>結果</dt><dd>文書lint、確認HTML検査テスト106件、差分検査が成功し、squashコミット f238a43c でmainへ入った。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/311">PR #311</a> · <a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49490238026">テスト実行</a> · <a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49490238117">PRタイトル検査</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-3" data-proof-kind="other">未確定事項と確認範囲</h3>
+        <dl>
+          <dt>やり方</dt><dd>TSの未確定事項と、親および関連する仕様決定を照合した。</dd>
+          <dt>結果</dt><dd>試作の採否、キャンセルのPO確認、処理停止の実測、APIの具体形式、Windows通し確認を未確定または後続確認として残した。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/30#issuecomment-7337660104">親Issueの決定</a> · <a href="https://github.com/M0G3K0/image-to-3d-app/issues/26#issuecomment-7336114415">試作の条件</a> · <a href="https://github.com/M0G3K0/image-to-3d-app/issues/36#issuecomment-7339011270">ワーカーの境界</a> · <a href="https://github.com/M0G3K0/image-to-3d-app/issues/94#issuecomment-7345460030">実機確認の決定</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-4" data-proof-kind="other">確認HTMLとレビュー状態</h3>
+        <dl>
+          <dt>やり方</dt><dd>対象Issueの現在の確定事項とPRの状態変更範囲を確認した。</dd>
+          <dt>結果</dt><dd>PRはマージ済みだが、確認HTMLは一時ブランチへの提出段階であり、Issue本文への添付とIn review更新は未確認。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/214">Issue #214</a> · <a href="https://github.com/M0G3K0/image-to-3d-app/pull/311">PR #311</a></dd>
+        </dl>
+      </article>
+    </section>
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul><li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/311">PR #311</a>はマージ済み（squash f238a43c）。</li></ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: 親Issueの決定変更、他主題のTS作成。実装と実機動作の検証はこのTS作成作業の対象外。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <table id="dod-coverage-214" class="dod-coverage" data-issue-number="214">
+          <thead><tr><th scope="col">完了条件</th><th scope="col">判定</th><th scope="col">根拠</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="dod-condition">TS が確定した構成と粒度で書かれ、親 <a href="https://github.com/M0G3K0/image-to-3d-app/issues/30#issuecomment-7337660104">Issue #30</a> の決定が漏れなく入り、未確定事項が推測で埋められずに分けられている。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/issues/30#issuecomment-7337660104">親Issueの12項目</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/blob/f238a43cfea05d0b0551202ae8dd0d6c3befe9cf/docs/specs/job-execution.md">TS本文</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/311">PR #311</a></td>
+            </tr>
+            <tr>
+              <td class="dod-condition">TS の PR がマージされている。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/311">PR #311</a>、squashコミット f238a43c</td>
+            </tr>
+            <tr>
+              <td class="dod-condition">確認HTMLが提示され、判断状態が In review になっている。</td>
+              <td class="dod-status">未確認</td>
+              <td class="dod-evidence">このHTMLを対象Issue本文へ添付し、判断状態を更新する手順は未実施。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/214">Issue #214</a></td>
+            </tr>
+          </tbody>
+        </table>
+        <h4>親Issueの決定とTSの対応</h4>
+        <p><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/30#issuecomment-7337660104">親Issue #30の確定記録</a>の12項目を、主題別TSの該当箇所へ対応づけた。後から決まった関連仕様は、各項目の境界として反映した。</p>
+        <ol>
+          <li>ジョブ・実行・利用可能な結果を分け、一回の実行を成功・失敗・中止の一つで終える: 「責務とスコープ」「設計決定」「仕様詳細 3.2・3.4」。</li>
+          <li>成功結果から整形・書き出しを繰り返す: 「設計決定」「仕様詳細 3.2・3.5」。結果の版は<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/31#issuecomment-7337884023">Issue #31</a>へ接続。</li>
+          <li>試作を提供する場合だけ試作と通常を区別し、採否と識別方法は固定しない: 「設計決定」「仕様詳細 3.2」「未確定事項」。採否の条件は<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/26#issuecomment-7336114415">Issue #26</a>。</li>
+          <li>生成・整列・整形・マスク候補再推定の重い処理を直列化する: 「設計決定」「仕様詳細 3.5・3.6」。内部契約は<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/36#issuecomment-7339011270">Issue #36</a>。</li>
+          <li>処理中も以前の成功結果を表示・書き出しでき、確定した書き出し対象を変えない: 「設計決定」「仕様詳細 3.5」。履歴と画面は<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/31#issuecomment-7337884023">Issue #31</a>・<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/34#issuecomment-7338509165">Issue #34</a>に接続。</li>
+          <li>実行開始時のマスクを固定し、処理中の編集は次の準備とする。再推定は重い処理中に受け付けず自動待ちにしない: 「設計決定」「仕様詳細 3.2・3.5」。入力契約は<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/24#issuecomment-7334583269">Issue #24</a>・<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/25#issuecomment-7335949682">Issue #25</a>。</li>
+          <li>利用者キャンセルを第一版に含める代理判断（PO確認待ち）を記し、要求と停止確認を分け、部分出力を成功にせず確定済み入力・成功結果を保つ: 「設計決定」「仕様詳細 3.4・3.8」「未確定事項」。停止・復旧の詳細は<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/32#issuecomment-7338051372">Issue #32</a>・<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/36#issuecomment-7339011270">Issue #36</a>。</li>
+          <li>問題・警告・失敗・未確認・中止を区別し、確認内容と結果の利用可否を示す: 「設計決定」「仕様詳細 3.8」。表示契約は<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/34#issuecomment-7338509165">Issue #34</a>。</li>
+          <li>進捗は確認できた段階で示し、裏付けのない割合を作らない: 「設計決定」「仕様詳細 3.5・3.6」。</li>
+          <li>再起動やワーカー終了後に実行中のまま残さず、確認できない状態を正直に扱う: 「設計決定」「仕様詳細 3.8」「未確定事項」。復旧は<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/32#issuecomment-7338051372">Issue #32</a>、ワーカー動作は<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/36#issuecomment-7339011270">Issue #36</a>。</li>
+          <li>ジョブ表示を実行と結果から導出し、現在の処理・成功結果の有無・直近の失敗や中止を別軸にする: 「仕様詳細 3.2・3.4」。画面詳細は<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/34#issuecomment-7338509165">Issue #34</a>。</li>
+          <li>利用者・バックエンドから見える契約と、ワーカー、保存・履歴、復旧、画面の詳細を分ける: 「責務とスコープ」「仕様詳細 3.1・3.3・3.7・3.9」。参照先は<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/31#issuecomment-7337884023">Issue #31</a>、<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/32#issuecomment-7338051372">Issue #32</a>、<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/34#issuecomment-7338509165">Issue #34</a>、<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/36#issuecomment-7339011270">Issue #36</a>。</li>
+        </ol>
+        <h4>未確定事項</h4>
+        <ul>
+          <li>第一版の試作操作を採用するか、試作と通常の速度・形状差をどう比べるか、段階名と識別方法。</li>
+          <li>キャンセルの第一版採否はPO確認待ち。処理ごとの停止可能性、Windowsでの子孫プロセス停止、資源と一時出力の安全な後片付けは未検証。</li>
+          <li>APIの経路・要求応答の具体形式、保存形式、ポーリング間隔と時間切れの数値は未確定。ワーカー・復旧の詳細は関係する主題の仕様に委ねた。</li>
+          <li>Windows実機での一連の確認は未実施。全V1実装のマージ後に<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/179">Issue #179</a>で行う決めに従う。</li>
+        </ul>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>進行管理担当（シグマ）から実装担当（Codex）へ依頼。</dd>
+        <dt>HTML作成者</dt><dd>Codex</dd>
+        <dt>役割</dt><dd>進行管理担当=シグマ、コンサル担当=Gemini、実装担当=Codex、PO=ひかこ。<a href="https://github.com/M0G3K0/image-to-3d-app/blob/main/docs/project-workflow.md#役割と着手手順">担当表</a></dd>
+        <dt>正本の版</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/commit/f238a43cfea05d0b0551202ae8dd0d6c3befe9cf">main f238a43c</a></dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/214">対象Issue</a> · <a href="https://github.com/M0G3K0/image-to-3d-app/issues/30#issuecomment-7337660104">親の確定記録</a> · <a href="https://github.com/M0G3K0/image-to-3d-app/issues/206">TS書式の決定</a> · <a href="https://github.com/M0G3K0/image-to-3d-app/pull/311">マージ済みPR</a></dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none"><li>指摘なし（POやコンサル担当のレビュー依頼はこの作業に含まれていない）。</li></ul>
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li><time datetime="2026-12-02">2026-12-02</time> — 親Issueで、ジョブ・実行・結果の分離を含む12項目の設計検討を開始。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/30#issuecomment-7336872425">開始記録</a></li>
+        <li><time datetime="2026-12-02">2026-12-02</time> — 親Issueで12項目を確定し、仕様の境界と未確認点を記録。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/30#issuecomment-7337660104">確定記録</a></li>
+        <li><time datetime="2026-12-05">2026-12-05</time> — 設計だけで親を完了扱いにしないためTS作成を子Issueへ分け、TS作成前はIn reviewにしない扱いを記録。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/30#issuecomment-7430237706">扱いの変更</a></li>
+        <li><time datetime="2026-12-15">2026-12-15</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/311">PR #311</a>をsquashマージ。対象Issueは開いたままで、確認HTML添付とIn review更新は未実施。<a href="https://github.com/M0G3K0/image-to-3d-app/pull/311">PR #311</a> · <a href="https://github.com/M0G3K0/image-to-3d-app/issues/214">Issue #214</a></li>
+        <li><time datetime="2026-12-15">2026-12-15</time> — 対象IssueのGitHubコメントは0件で、POの差し戻し記録はない。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/214">Issue #214</a></li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
