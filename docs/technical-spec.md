@@ -21,6 +21,7 @@
 
 | 仕様書 | 主題 |
 | --- | --- |
+| [第一版の範囲と動作環境](specs/first-edition-scope.md) | 第一版のMust範囲とWindows・ローカル動作環境の扱い |
 | [画像入力・前処理](specs/image-input-preprocessing.md) | 画像の読み込み、マスク、生成用画像の準備 |
 | [ジョブと処理の実行](specs/job-execution.md) | ジョブ、処理の実行、結果の振る舞い |
 | [保存・履歴・復旧](specs/storage-history-recovery.md) | データの保存、履歴、削除、復旧 |
