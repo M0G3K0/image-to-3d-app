@@ -26,7 +26,7 @@
 | [ジョブと処理の実行](specs/job-execution.md) | ジョブ、処理の実行、結果の振る舞い |
 | [保存・履歴・復旧](specs/storage-history-recovery.md) | データの保存、履歴、削除、復旧 |
 | [生成と整形・整列](specs/generation-mesh.md) | 生成、メッシュ整列・整形、品質不足時の改善 |
-| [品質と実機確認の追跡](specs/quality-validation.md) | 品質判断とWindows実機確認の追跡 |
+| [品質とWindows実機確認](specs/quality-validation.md) | 品質判断とWindows実機確認の追跡 |
 | [3D表示と画面操作](specs/display-controls.md) | 画面構成、3D表示、利用者の操作 |
 | [ワーカー境界と起動](specs/worker-startup.md) | 起動・終了、バックエンドとワーカーの境界 |
 
