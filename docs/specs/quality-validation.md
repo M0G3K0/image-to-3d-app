@@ -6,9 +6,9 @@
 
 ## 品質と完成
 
-第一版全体の完了には、POがWindows実機でマストの流れを確認することを含む。操作が動くことと、生成物の品質が要求を満たすことは別に扱う。
+V1全体のWindows実機通し確認はV1の完了条件に含めない。V1の全実装がマージされた後、独立した結合テスト[#179](https://github.com/M0G3K0/image-to-3d-app/issues/179)で行い、未完了でもV2着手を止めない。POの決定は[#94](https://github.com/M0G3K0/image-to-3d-app/issues/94#issuecomment-7345460030)に記録されている。操作が動くことと、生成物の品質が要求を満たすことは別に扱う。
 
-品質は[#20](https://github.com/M0G3K0/image-to-3d-app/issues/20)で扱う題材・合格ラインとPOの確認に基づき判断する。題材と合格ラインは未決であり、この文書では仮の基準を確定しない。サンプル1件の成功を、他の題材での成功や品質合格に一般化しない。
+品質は[#20](https://github.com/M0G3K0/image-to-3d-app/issues/20)で扱う題材・合格ラインとPOの確認に基づき判断する。題材と合格ラインは未決であり、この文書では仮の基準を確定しない。サンプル一件の成功を、他の題材での成功や品質合格に一般化しない。原因別の改善方針は[生成と整形・整列](generation-mesh.md)に従い、V1全体の動作確認とは分ける。
 
 ## 実装と実機確認
 
@@ -39,4 +39,4 @@
 
 記録には対象の版、PC環境、入力と設定、結果、失敗・未確認事項を残す。測定値はその条件での値として扱う。TripoSRの既存の参照枠は最大2時間・空き20GB・専用フォルダとvenvであり、数値は未実測である。全テストには自動適用せず、手順・負荷・時刻を実施時に具体化する。先行試行が判断を変える具体的な理由があれば、その項目の先行実施を検討する。
 
-出典: [#20](https://github.com/M0G3K0/image-to-3d-app/issues/20)、[#21](https://github.com/M0G3K0/image-to-3d-app/issues/21)、[#23](https://github.com/M0G3K0/image-to-3d-app/issues/23)、[#37](https://github.com/M0G3K0/image-to-3d-app/issues/37)、[#94](https://github.com/M0G3K0/image-to-3d-app/issues/94)
+出典: [#20](https://github.com/M0G3K0/image-to-3d-app/issues/20)、[#21](https://github.com/M0G3K0/image-to-3d-app/issues/21)、[#23](https://github.com/M0G3K0/image-to-3d-app/issues/23)、[#37](https://github.com/M0G3K0/image-to-3d-app/issues/37)、[#94](https://github.com/M0G3K0/image-to-3d-app/issues/94)、[#179](https://github.com/M0G3K0/image-to-3d-app/issues/179)

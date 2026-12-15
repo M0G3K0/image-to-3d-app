@@ -41,7 +41,7 @@
 
 マスク編集中はマスク履歴、メッシュ側では版履歴にundo/redoを作用させる。文字入力中は欄の文字編集を優先する。視点操作はナビゲーションでありundoの対象にしない。現在の操作対象を視覚的に示し、取り消しの作用先を予測できるようにする。
 
-実際の割り当てと利用条件が分かる読み取り専用のショートカット一覧を第一版に設ける。リマップは第一版では提供しない。いずれも進行管理担当の代理判断でPO確認待ちである。個別機能の編集キーは、その機能に合わせて扱う。
+第一版では、実際の割り当てと利用条件が分かる読み取り専用のショートカット一覧を設ける。リマップは提供しない。これらは進行管理担当の代理判断でPO確認待ちである。個別機能の編集キーは各機能に合わせて扱う。
 
 ## 履歴と状態
 
@@ -55,6 +55,6 @@
 
 ## 実機確認
 
-キー・マウスの操作感と競合、密なワイヤーの見え方、注視点の中心は初期方式を実装してから確認し、必要なら直す。画面・OBJ・Blenderの軸と法線は、Blenderの版と取り込み設定を記録して照合する。これらは対応する実装の後に追跡し、個別の実装チケットの完了条件には入れない。コード側の確認範囲と実機で未確認の範囲を残す。第一版全体の実機確認は維持する（[#37](https://github.com/M0G3K0/image-to-3d-app/issues/37)）。
+キー・マウスの操作感と競合、密なワイヤーの見え方、注視点の中心は初期方式を実装してから確認し、必要なら直す。画面・OBJ・Blenderの軸と法線は、Blenderの版と取り込み設定を記録して照合する。これらは対応する実装の後に追跡し、個別の実装チケットの完了条件には入れない。コード側の確認範囲と実機で未確認の範囲を残す。V1全体の実機通し確認は全実装のマージ後に独立した結合テスト[#179](https://github.com/M0G3K0/image-to-3d-app/issues/179)で行い、V1の完了条件には含めず、V2着手も止めない（[#94](https://github.com/M0G3K0/image-to-3d-app/issues/94#issuecomment-7345460030)）。
 
-出典: [#24](https://github.com/M0G3K0/image-to-3d-app/issues/24)、[#29](https://github.com/M0G3K0/image-to-3d-app/issues/29)、[#30](https://github.com/M0G3K0/image-to-3d-app/issues/30)、[#31](https://github.com/M0G3K0/image-to-3d-app/issues/31)、[#32](https://github.com/M0G3K0/image-to-3d-app/issues/32)、[#33](https://github.com/M0G3K0/image-to-3d-app/issues/33)、[#34](https://github.com/M0G3K0/image-to-3d-app/issues/34)、[#37](https://github.com/M0G3K0/image-to-3d-app/issues/37)、[#94](https://github.com/M0G3K0/image-to-3d-app/issues/94)
+出典: [#24](https://github.com/M0G3K0/image-to-3d-app/issues/24)、[#29](https://github.com/M0G3K0/image-to-3d-app/issues/29)、[#30](https://github.com/M0G3K0/image-to-3d-app/issues/30)、[#31](https://github.com/M0G3K0/image-to-3d-app/issues/31)、[#32](https://github.com/M0G3K0/image-to-3d-app/issues/32)、[#33](https://github.com/M0G3K0/image-to-3d-app/issues/33)、[#34](https://github.com/M0G3K0/image-to-3d-app/issues/34)、[#37](https://github.com/M0G3K0/image-to-3d-app/issues/37)、[#94](https://github.com/M0G3K0/image-to-3d-app/issues/94)、[#179](https://github.com/M0G3K0/image-to-3d-app/issues/179)
