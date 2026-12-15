@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>設計・TS作成</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    #requirement-coverage .dod-coverage { width: 100%; margin: .75rem 0; border-collapse: collapse; table-layout: fixed; }
+    #requirement-coverage .dod-coverage th, #requirement-coverage .dod-coverage td { padding: .5rem; border: 1px solid #d0d7de; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    #requirement-coverage .dod-coverage th:nth-child(2) { width: 5.5rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+</style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title">
+      <span class="formal-title">設計・TS作成</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/224">#224</a>）
+    </h1>
+  </header>
+
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>人が作業結果を判断できるよう、現在有効な決定と手順は正本で追える必要がある。しかし親<a href="https://github.com/M0G3K0/image-to-3d-app/issues/39">Issue #39</a>で決まった人間向け証跡HTMLの扱いと、後から置き換えたPOの決定が正本上で混在していた。</p>
+    </section>
+
+    <section id="purpose">
+      <h2>目的</h2>
+      <p><a href="https://github.com/M0G3K0/image-to-3d-app/issues/39">Issue #39</a>の現行決定を正本へ反映し、確定した範囲と別Issueで扱う残件を分けて、POが確認できる状態にする。</p>
+    </section>
+
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">親Issueから引き継ぐ役割を判断材料を人が読める形にまとめることと定め、PO確認HTMLスキルの冒頭に明記した。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">置き換え決定を正本に記し、独立した証跡HTMLの旧運用節と関連する現行ルールを削除した。 <a href="#evidence-2">[証跡2]</a></li>
+      </ul>
+    </section>
+
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="other">親Issueの初期案とPOによる置き換え後の決定を区別し、現行正本との対応を確認した。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="other">変更PRがmainへマージされ、正本に反映された。 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">関連CIチェックは成功し、自動レビューの指摘はなかった。 <a href="#evidence-3">[証跡3]</a></li>
+      </ul>
+    </section>
+
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/320">PR #320</a>はマージ済み。対象外: 親<a href="https://github.com/M0G3K0/image-to-3d-app/issues/39">Issue #39</a>の決定変更、確認HTMLの様式変更、他の主題のTS作成。未実施: このHTMLのIssue本文への添付と判断状態のIn review更新。</p>
+
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="other">親Issueの決定と現行範囲</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/39">Issue #39</a>の初期確定記録と置き換えコメントを、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/120">Issue #120</a>の現行方針と照合した。</dd>
+          <dt>結果</dt>
+          <dd>独立した恒久保存方式は不採用となり、判断材料を読みやすくまとめる役割だけを現行確認HTMLへ引き継いだ。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/39#issuecomment-7329630966">Issue #39初期記録</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/39#issuecomment-7341541100">Issue #39置換決定</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/120">Issue #120</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="other">正本への反映</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/320">PR #320</a>の差分とmain上のproject-workflow.md、po-confirmation-htmlスキルを確認した。</dd>
+          <dt>結果</dt>
+          <dd>置き換え決定と<a href="https://github.com/M0G3K0/image-to-3d-app/issues/120">Issue #120</a>への引き継ぎを明記し、旧「証跡HTML」運用節を削除した。固定サンプルとCSSは変更していない。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/320">PR #320</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/commit/2d8253e0c5fde93ddf6a4da5a26d474018655bac">マージコミット</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-3" data-proof-kind="tests-ci"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/320">PR #320</a>のマージとCI</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>PRのマージ記録、チェック一覧、自動レビュー欄を確認した。</dd>
+          <dt>結果</dt>
+          <dd>2026-12-15にsquashコミット2d8253e0でマージ。ci-gate、documentation、paths、validate-titleは成功し、自動レビュー指摘はなかった。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/320">PR #320</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49558107078">PRチェック</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/commit/2d8253e0c5fde93ddf6a4da5a26d474018655bac">マージコミット</a></dd>
+        </dl>
+      </article>
+    </section>
+
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul>
+          <li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/320">PR #320</a>はマージ済み。</li>
+        </ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: <a href="https://github.com/M0G3K0/image-to-3d-app/issues/39">Issue #39</a>で不採用となった仕組みの再導入、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/120">Issue #120</a>で確定した様式の変更、他のTSの作成。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <h4>親の決定と正本の対応</h4>
+        <dl>
+          <dt>引き継ぐ役割</dt><dd>人が判断材料を読める形にまとめる役割は、現行の完了確認HTMLへ引き継いだ。<a href="https://github.com/M0G3K0/image-to-3d-app/blob/main/.agents/skills/po-confirmation-html/SKILL.md">スキル冒頭</a>と<a href="https://github.com/M0G3K0/image-to-3d-app/issues/120">Issue #120</a>に対応する。</dd>
+          <dt>独立保存案</dt><dd><code>docs/evidence/</code>へ恒久保存する独立方式はPOが不採用とした。<a href="https://github.com/M0G3K0/image-to-3d-app/blob/main/docs/project-workflow.md#issueの完了確認">正本</a>から旧運用節を削除した。残存物の棚卸しは<a href="https://github.com/M0G3K0/image-to-3d-app/issues/119">Issue #119</a>の範囲である。</dd>
+          <dt>提示方法</dt><dd>チャットへ描画して直接届ける案は、対象Issue本文へHTMLを添付する現行手順に置き換わった。添付HTMLはダウンロードして開く。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/267">Issue #267</a>と<a href="https://github.com/M0G3K0/image-to-3d-app/blob/main/docs/project-workflow.md#issueの完了確認">正本</a>に記録されている。</dd>
+          <dt>様式と作り方</dt><dd>確認HTMLの様式は親<a href="https://github.com/M0G3K0/image-to-3d-app/issues/39">Issue #39</a>では再設計せず、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/120">Issue #120</a>と<a href="https://github.com/M0G3K0/image-to-3d-app/blob/main/.agents/skills/po-confirmation-html/SKILL.md">現行スキル</a>を正本とする。</dd>
+        </dl>
+        <table id="dod-coverage-224" class="dod-coverage" data-issue-number="224">
+          <thead><tr><th scope="col">完了条件</th><th scope="col">判定</th><th scope="col">根拠</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="dod-condition"><a href="https://github.com/M0G3K0/image-to-3d-app/issues/39">Issue #39</a> の決定が正本に漏れなく入り、未確定事項が推測で埋められずに分けられている。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/320">PR #320の差分</a>と<a href="https://github.com/M0G3K0/image-to-3d-app/blob/main/docs/project-workflow.md#issueの完了確認">現行正本</a>で、置き換え決定と旧案の不採用を確認した。</td>
+            </tr>
+            <tr>
+              <td class="dod-condition">変更の PR がマージされている。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/320">PR #320</a>は2026-12-15にsquashコミット2d8253e0でマージされた。</td>
+            </tr>
+            <tr>
+              <td class="dod-condition">確認HTMLが提示され、判断状態が In review になっている。</td>
+              <td class="dod-status">未達</td>
+              <td class="dod-evidence">このHTMLは一時ブランチに置く段階で、対象Issue本文への添付と提示はまだ行っていない。提示後の状態更新は<a href="https://github.com/M0G3K0/image-to-3d-app/issues/224">Issue #224</a>で行う。</td>
+            </tr>
+          </tbody>
+        </table>
+        <h4>未確定事項と後続</h4>
+        <ul>
+          <li>現行の確認HTML方式に関する未確定の設計判断はない。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/39">Issue #39</a>で不採用とされた旧方式の残存物（証跡HTMLラベルと既存ファイル）の整理は、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/119">Issue #119</a>で扱う。</li>
+        </ul>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>進行管理担当から実装担当への依頼</dd>
+        <dt>HTML作成者</dt><dd>実装担当（Codex）</dd>
+        <dt>役割</dt><dd>進行管理担当が依頼と一次資料を整理し、実装担当がHTMLを作成した。POがDone判断を行う。</dd>
+        <dt>正本の版</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/commit/2d8253e0c5fde93ddf6a4da5a26d474018655bac">2d8253e0</a></dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/224">Issue #224</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/39">Issue #39</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/39#issuecomment-7341541100">PO決定</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/320">PR #320</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/120">Issue #120</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/267">Issue #267</a></dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none">
+        <li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/320">PR #320</a>の自動レビュー指摘なし。</li>
+      </ul>
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li><time datetime="2026-12-02">2026-12-02</time> — POが独立した証跡HTML方式を不採用とし、判断材料をまとめる役割を現行のPO確認HTMLへ渡した。</li>
+        <li><time datetime="2026-12-15T14:13:42Z">2026-12-15 14:13 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/320">PR #320</a>がsquashコミット2d8253e0でマージされた。</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
