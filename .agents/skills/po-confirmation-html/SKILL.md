@@ -9,6 +9,8 @@ description: POへ作業結果をHTMLで伝える。一次資料を確かめ、�
 
 完了確認HTMLの基本様式は、[固定理想サンプル](../yomiyasu/references/po-confirmation-html-format.md)と固定ひな形で定める。完了確認の責務は[project-workflow.md](../../../docs/project-workflow.md#issueの完了確認)に従う。
 
+このスキルは、[#39の置き換え決定](https://github.com/M0G3K0/image-to-3d-app/issues/39#issuecomment-7341541100)と[Issue #120](https://github.com/M0G3K0/image-to-3d-app/issues/120)で定めた現行の完了確認HTMLを扱う。#39から引き継いだのは、人が判断材料を読める形にまとめる役割である。
+
 ## 一次資料を集める
 
 一次資料は、着手前からある記録と、作業中にできる記録の二種類。
