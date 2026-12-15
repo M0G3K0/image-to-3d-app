@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>設計・TS作成（#215）</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    #requirement-coverage .dod-coverage { width: 100%; margin: .75rem 0; border-collapse: collapse; table-layout: fixed; }
+    #requirement-coverage .dod-coverage th, #requirement-coverage .dod-coverage td { padding: .5rem; border: 1px solid #d0d7de; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    #requirement-coverage .dod-coverage th:nth-child(2) { width: 5.5rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+  </style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title"><span class="formal-title">設計・TS作成</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/215">#215</a>）</h1>
+  </header>
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>POが親Issueの設計をレビューできるよう、技術仕様を決定と根拠に沿って読めることが必要だった。親Issue <a href="https://github.com/M0G3K0/image-to-3d-app/issues/31">Issue #31</a>でメッシュ履歴と取り消しの判断は確定していたが、仕様文書として整理されておらず、決定と未確定事項を一つのTSで照合できなかった。</p>
+    </section>
+    <section id="purpose">
+      <h2>目的</h2>
+      <p>親<a href="https://github.com/M0G3K0/image-to-3d-app/issues/31">Issue #31</a>の決定と後から置き換えられた関連判断を、確定した5部構成のTSへ整理し、未確定事項と根拠を分けてPOがレビューできる状態にする。</p>
+    </section>
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">既存の storage-history-recovery.md に、メッシュ履歴と取り消しのTSを5部構成で整理した。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">親の確定記録13項目と、後から決まった関連内容を対応づけ、未確定事項を分けた。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">PRをsquash mergeし、TSをmainへ反映した。 <a href="#evidence-3">[証跡3]</a></li>
+      </ul>
+    </section>
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="other">対応表で親の決定13項目とTS内の反映先を照合でき、マージ後のTSにも対応する節がある。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">文書検査と確認HTML検査テスト106件が成功し、CIの必須ジョブが成功した。 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="other">対象PRがマージ済みで、mainにsquash commitがある。 <a href="#evidence-3">[証跡3]</a></li>
+      </ul>
+    </section>
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/312">PR #312</a>はマージ済み。対象外: 親Issueの決定変更、他主題のTS作成。未実施: このHTMLのIssue本文への添付と判断状態のIn review更新。</p>
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="other">親の決定とTSの対応</h3>
+        <dl>
+          <dt>やり方</dt><dd>PR本文の対応表、確定記録、マージ後のTSの該当節を照合した。</dd>
+          <dt>結果</dt><dd>親<a href="https://github.com/M0G3K0/image-to-3d-app/issues/31">Issue #31</a>の決定13項目すべてに反映先が示され、関連する後続決定もTS内で参照されている。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/312">PR #312の対応表</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/31#issuecomment-7337884023">Issue #31確定記録</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="tests-ci">文書検査とCI</h3>
+        <dl>
+          <dt>やり方</dt><dd>関連PRのCI記録と実行ログを確認した。</dd>
+          <dt>結果</dt><dd>文書lintと確認HTML検査テスト106件が成功。必須の文書ジョブ、ci-gate、PR題名、変更パスの各チェックが成功した。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49497523764">文書CI実行</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49497523764">CI全体</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-3" data-proof-kind="other">PRのマージ状態</h3>
+        <dl>
+          <dt>やり方</dt><dd>PRのマージ記録とmainのコミットを確認した。</dd>
+          <dt>結果</dt><dd>2026-12-15にsquash mergeされ、TSはmainにある。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/312">PR #312</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/commit/756aa423f1f4981d9a83ccdc9c10c1ea1d2d3d11">squash commit</a></dd>
+        </dl>
+      </article>
+    </section>
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul><li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/312">PR #312</a>はマージ済み。</li></ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: 親Issueで確定した設計そのものの変更と、他の主題のTS作成。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <table id="dod-coverage-215" class="dod-coverage" data-issue-number="215">
+          <thead><tr><th scope="col">完了条件</th><th scope="col">判定</th><th scope="col">根拠</th></tr></thead>
+          <tbody>
+            <tr><td class="dod-condition">TS が確定した構成と粒度で書かれ、親 <a href="https://github.com/M0G3K0/image-to-3d-app/issues/31">Issue #31</a> の決定が漏れなく入り、未確定事項が推測で埋められずに分けられている。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/312">PR #312の対応表</a>と<a href="https://github.com/M0G3K0/image-to-3d-app/blob/756aa423f1f4981d9a83ccdc9c10c1ea1d2d3d11/docs/specs/storage-history-recovery.md#メッシュ履歴と取り消し">マージ後のTS</a>に、13項目の反映先と未確定事項がある。</td></tr>
+            <tr><td class="dod-condition">TS の PR がマージされている。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/commit/756aa423f1f4981d9a83ccdc9c10c1ea1d2d3d11">commit 756aa42</a>がmainに反映済み。</td></tr>
+            <tr><td class="dod-condition">確認HTMLが提示され、判断状態が In review になっている。</td><td class="dod-status">未達</td><td class="dod-evidence">この作業ではHTMLを一時ブランチへ作成・pushする。本文への添付と判断状態の更新はまだ行っていない。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/215">Issue #215</a></td></tr>
+          </tbody>
+        </table>
+        <h3>親Issueの決定とTSの対応</h3>
+        <p>親の確定記録で定めた13項目を、TSの該当箇所へ対応づけた。版の不変性が確定済みの前提ではなく、このIssueで決める事項だとする訂正も反映した。</p>
+        <ol>
+          <li>成功した結果を不変の版として記録し、入力版・操作・条件を追跡する。生成直後の未加工結果も残す。TS: 設計決定「成功結果を不変の版として残す」、仕様詳細2・4・7。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/31#issuecomment-7337884023">Issue #31確定記録</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/31#issuecomment-7337773351">Issue #31前提訂正</a>。</li>
+          <li>過去版からの編集を新しい枝として残し、履歴から選び直せる。TS: 設計決定「成功結果を不変の版として残す」、仕様詳細2・4。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/31#issuecomment-7337884023">Issue #31確定記録</a></li>
+          <li>整列前後の結果は版の選択で戻り、直前の手動編集はundoする。TS: 設計決定「履歴の選択と編集操作の取り消しを分ける」、仕様詳細4・5。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/31#issuecomment-7337884023">Issue #31確定記録</a></li>
+          <li>履歴選択はundo/redoと別の移動操作とし、非同期完了で表示版や書き出し対象を無条件に切り替えない。TS: 設計決定「履歴の選択と編集操作の取り消しを分ける」「実行と版を分ける」、仕様詳細4・5。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/34#issuecomment-7338509165">Issue #34表示決定</a></li>
+          <li>undo/redo候補の積み方、適用条件、破棄条件を明確にする。TS: 設計決定「redo候補を利用者の操作でだけ更新する」、仕様詳細4・5。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/31#issuecomment-7337884023">Issue #31確定記録</a></li>
+          <li>処理結果への自動選択は、利用者が同じジョブの入力版を表示している場合に限る。TS: 設計決定「実行と版を分ける」、仕様詳細4。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/34#issuecomment-7338509165">Issue #34表示決定</a></li>
+          <li>試作を提供する場合だけ、試作と通常を区別する。TS: 設計決定「試作の区別は試作を提供する場合に限る」、仕様詳細2・4、未確定事項。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/26#issuecomment-7336114415">Issue #26試作条件</a></li>
+          <li>生成実行はundo対象にせず、失敗・中止は実行記録に残して版にはしない。TS: 設計決定「実行と版を分ける」、仕様詳細4・5・8。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/30#issuecomment-7337660104">Issue #30実行決定</a></li>
+          <li>マスク履歴をメッシュ履歴から分け、確定済みマスクはundoで変えない。TS: 設計決定「マスク履歴をメッシュ履歴から分ける」、仕様詳細2・4・5、既存のマスク復元節。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/24#issuecomment-7334583269">Issue #24マスク決定</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/25#issuecomment-7335949682">Issue #25マスク決定</a></li>
+          <li>削除はジョブ単位とし、利用者の元入力と書き出し済みファイルを保護する。TS: 設計決定「削除はジョブ単位とし、利用者の元ファイルを保護する」、仕様詳細5。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/32#issuecomment-7338051372">Issue #32保存方針</a></li>
+          <li>固定上限は置かず、保存失敗で既存データを壊さない。TS: 設計決定「保存失敗・再起動・再計算で既存結果を失わない」、仕様詳細6・7・8、未確定事項。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/37#issuecomment-7339173933">Issue #37実測計画</a></li>
+          <li>再起動後に版と親子関係を残し、最後の選択版の復元とundo/redo状態の範囲を定める。TS: 同設計決定、仕様詳細5・8、未確定事項。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/32#issuecomment-7338051372">Issue #32復旧方針</a></li>
+          <li>undoで再計算せず、条件を変えた処理は新しい実行とする。TS: 同設計決定、仕様詳細5、受け入れ検証条件4。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/31#issuecomment-7337884023">Issue #31確定記録</a></li>
+        </ol>
+        <h3>未確定事項</h3>
+        <ul>
+          <li>第一版に試作専用操作を置くか、速度差と形状判断に使える粗さ、段階名、機械可読な識別方法は未確定。</li>
+          <li>版数・容量の上限、警告しきい値、圧縮の要否は、色付きメッシュを含む実測後に判断する。</li>
+          <li>版単位削除を第一版で提供しない扱いは進行管理担当の代理判断でPO確認待ち。変更する場合は子孫と参照の保護条件を決める。</li>
+          <li>最後に選んだ版の保存方法と、保存失敗時の表示・復旧は実装時に確認する。undo/redoの直前操作は再起動を越えて引き継がない。</li>
+          <li>Windowsでのファイル置換、異常終了、停止後の後片付け、バックアップからの復旧は未検証。V1全体のWindows通し確認は全V1のマージ後に行う（<a href="https://github.com/M0G3K0/image-to-3d-app/issues/94#issuecomment-7345460030">Issue #94の決定</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/179">Issue #179</a>）。</li>
+          <li>手動バックアップから実際に復旧できるかは未確認。</li>
+        </ul>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>シグマ（進行管理担当）／Codex（実装担当）</dd>
+        <dt>HTML作成者</dt><dd>Codex</dd>
+        <dt>役割</dt><dd>進行管理担当が一次資料を整理し、実装担当がTSと確認HTMLを作成。POが内容を確認して判断する。</dd>
+        <dt>正本の版</dt><dd>main commit 756aa423f1f4981d9a83ccdc9c10c1ea1d2d3d11</dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/215">Issue #215</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/31#issuecomment-7337884023">Issue #31確定記録</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/31#issuecomment-7337773351">Issue #31前提訂正</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/312">PR #312</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/commit/756aa423f1f4981d9a83ccdc9c10c1ea1d2d3d11">マージコミット</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/32#issuecomment-7338051372">Issue #32</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/34#issuecomment-7338509165">Issue #34</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/37#issuecomment-7339173933">Issue #37</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/94#issuecomment-7345460030">Issue #94</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/blob/756aa423f1f4981d9a83ccdc9c10c1ea1d2d3d11/docs/specs/storage-history-recovery.md#メッシュ履歴と取り消し">TS節</a></dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none"><li>自動レビューは指摘なし。対象コメントは初回TSコミットのレビュー結果を示す。 <a href="https://github.com/M0G3K0/image-to-3d-app/pull/312#issuecomment-7728488717">[PRレビュー記録]</a></li></ul>
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li>2026-12-02、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/31">Issue #31</a>で版の扱いを含む13項目を確定し、「版は不変」が既定事項だったとの誤った前提を訂正した。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/31#issuecomment-7337773351">[前提訂正]</a> <a href="https://github.com/M0G3K0/image-to-3d-app/issues/31#issuecomment-7337884023">[確定記録]</a></li>
+        <li>2026-12-05、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/215">Issue #215</a>を起票し、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/206">Issue #206</a>で定めたTSの形式を使って親の決定と未確定事項を文書化する方針を記録した。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/215">[Issue #215]</a></li>
+        <li>2026-12-15、TSを含む<a href="https://github.com/M0G3K0/image-to-3d-app/pull/312">PR #312</a>をsquash mergeした。対象IssueのコメントにはPOの差し戻し記録はない。現在、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/215">Issue #215</a>はOpenで、このHTMLは未添付である。<a href="https://github.com/M0G3K0/image-to-3d-app/pull/312">[PR #312]</a></li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
