@@ -44,6 +44,6 @@
 
 `worker/` を `frontend/`・`backend/` と並べる構成を第一候補とし、依存定義とテストを置く。仮想環境とモデルのダウンロード先はソース管理から分ける。ワーカー導入時には単体・契約テストと代役を使ったバックエンドとの境界テストをCIとci-gateに組み込む。実モデルやGPUの確認はCIでは行わない。
 
-実機確認は対応する実装の後に追跡する。個別の実装チケットを閉じる条件にはせず、コード側で確認した範囲とWindows実機での未確認を記録する。第一版全体の実機確認は維持する（[#37](https://github.com/M0G3K0/image-to-3d-app/issues/37)）。
+実機確認は対応する実装の後に追跡する。個別の実装チケットを閉じる条件にはせず、コード側で確認した範囲とWindows実機での未確認を記録する。V1全体の実機通し確認は全実装のマージ後に独立した結合テスト[#179](https://github.com/M0G3K0/image-to-3d-app/issues/179)で行い、V1の完了条件には含めず、V2着手も止めない（[#94](https://github.com/M0G3K0/image-to-3d-app/issues/94#issuecomment-7345460030)）。
 
-出典: [#30](https://github.com/M0G3K0/image-to-3d-app/issues/30)、[#32](https://github.com/M0G3K0/image-to-3d-app/issues/32)、[#34](https://github.com/M0G3K0/image-to-3d-app/issues/34)、[#35](https://github.com/M0G3K0/image-to-3d-app/issues/35)、[#36](https://github.com/M0G3K0/image-to-3d-app/issues/36)、[#37](https://github.com/M0G3K0/image-to-3d-app/issues/37)
+出典: [#30](https://github.com/M0G3K0/image-to-3d-app/issues/30)、[#32](https://github.com/M0G3K0/image-to-3d-app/issues/32)、[#34](https://github.com/M0G3K0/image-to-3d-app/issues/34)、[#35](https://github.com/M0G3K0/image-to-3d-app/issues/35)、[#36](https://github.com/M0G3K0/image-to-3d-app/issues/36)、[#37](https://github.com/M0G3K0/image-to-3d-app/issues/37)、[#94](https://github.com/M0G3K0/image-to-3d-app/issues/94)、[#179](https://github.com/M0G3K0/image-to-3d-app/issues/179)
