@@ -11,6 +11,7 @@
 ../progress-manager.md
 ../requirements.md
 ../technical-spec.md
+../specs/first-edition-scope.md
 ../specs/image-input-preprocessing.md
 ../specs/job-execution.md
 ../specs/storage-history-recovery.md
