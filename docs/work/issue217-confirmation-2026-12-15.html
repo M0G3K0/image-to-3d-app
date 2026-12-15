@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>設計・TS作成（Issue #217）完了確認</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    #requirement-coverage .dod-coverage { width: 100%; margin: .75rem 0; border-collapse: collapse; table-layout: fixed; }
+    #requirement-coverage .dod-coverage th, #requirement-coverage .dod-coverage td { padding: .5rem; border: 1px solid #d0d7de; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    #requirement-coverage .dod-coverage th:nth-child(2) { width: 5.5rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+</style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title"><span class="formal-title">設計・TS作成</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/217">#217</a>）</h1>
+  </header>
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>親 <a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/33">Issue #33</a> では、視点操作とショートカット（回転・ズーム・パン、定点視点、キー操作、回転中心）の方針が決まっていました。しかし、後からの訂正と関連Issueで決まった境界を含め、技術仕様（TS）として一つに整理されていませんでした。</p>
+    </section>
+    <section id="purpose">
+      <h2>目的</h2>
+      <p><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/33">Issue #33</a>の決定と後から置き換えた判断を出典までたどれる形で、<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/206">Issue #206</a>で確定した構成のTSとして既存の表示仕様へ整理し、POがレビューできる状態にします。</p>
+    </section>
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">既存の視点・投影・キー操作の記述を、display-controls.mdの「視点操作とショートカット」へ5部構成で整理しました。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">結論・前提・根拠・見直し条件、仕様詳細1〜9、受け入れ検証条件を分けて記載しました。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">後からのキー割当・初期投影の訂正と、実機確認を後続に回す判断を反映し、未確定事項を独立させました。 <a href="#evidence-1">[証跡1]</a></li>
+      </ul>
+    </section>
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="other">親の決定と後続訂正がTSの記載へ反映され、未確定事項が分けられていることを照合しました。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">TSのPRはsquashコミット e4db169 でマージ済みで、文書lint・検査テスト・必要なCI項目が成功しました。 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="other">HTMLのIssue本文への添付と判断状態In reviewへの更新は、この受け渡し段階では未実施です。 <a href="#evidence-3">[証跡3]</a></li>
+      </ul>
+    </section>
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/314">PR #314</a>はマージ済み。対象外: 親 <a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/33">Issue #33</a> の判断変更と他主題のTS作成。未実施: Issue本文へのHTML添付と判断状態In reviewへの更新。</p>
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="other">親 <a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/33">Issue #33</a> の決定とTSの対応</h3>
+        <dl>
+          <dt>やり方</dt><dd>親の9項目とキー・投影の訂正を読み、関連Issueの決定をTSの節ごとに照合しました。</dd>
+          <dt>結果</dt><dd>決定を設計根拠・仕様詳細・検証条件へ対応づけ、PO確認待ちと実装後に検証する内容は未確定事項に分けました。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/33#issuecomment-7338329040">Issue #33の確定記録</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/33#issuecomment-7338953673">Issue #33のキー訂正</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/33#issuecomment-7339537837">Issue #33の投影訂正</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/29#issuecomment-7336871287">Issue #29</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/31#issuecomment-7337884023">Issue #31</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/34#issuecomment-7338509165">Issue #34</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/37#issuecomment-7339173933">Issue #37の中心検証</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/37#issuecomment-7339415378">Issue #37の確認順</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/94#issuecomment-7339551254">Issue #94の実装判断</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/94#issuecomment-7345460030">Issue #94の通し確認</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="tests-ci">TSの構成、マージと検査</h3>
+        <dl>
+          <dt>やり方</dt><dd><a class="pr-reference" href="https://github.com/M0G3K0/image-to-3d-app/pull/314">PR #314</a>の差分・マージ記録・CI結果と、TSの構成規則を確認しました。</dd>
+          <dt>結果</dt><dd>5部構成で仕様詳細を1〜9に整理し、2026-12-15にe4db169でマージされました。文書lintと検査テスト106件、documentation・ci-gate・paths・validate-titleが成功し、自動レビュー指摘はありません。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/206#issuecomment-7719914590">Issue #206の構成決定</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/206#issuecomment-7720077165">Issue #206の番号決定</a>、<a class="pr-reference" href="https://github.com/M0G3K0/image-to-3d-app/pull/314">PR #314</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/commit/e4db1692e8ca44312bb07d048cf9a81812d42288">マージコミット</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49512075197">CI実行</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-3" data-proof-kind="other">Issueの提示状態</h3>
+        <dl>
+          <dt>やり方</dt><dd>Issueの本文・現在の状態と、今回依頼された一時ブランチでの引き渡し範囲を確認しました。</dd>
+          <dt>結果</dt><dd>対象IssueはOpenです。この作業では本文へのHTML添付と判断状態In reviewへの更新をしていません。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/217">Issue #217</a></dd>
+        </dl>
+      </article>
+    </section>
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul><li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/314">PR #314</a>はマージ済み。</li></ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: 親 <a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/33">Issue #33</a> の設計判断自体の変更と他主題のTS作成。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <table id="dod-coverage-217" class="dod-coverage" data-issue-number="217">
+          <thead><tr><th scope="col">完了条件</th><th scope="col">判定</th><th scope="col">根拠</th></tr></thead>
+          <tbody>
+            <tr><td class="dod-condition">TS が確定した構成と粒度で書かれ、親 <a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/33">Issue #33</a> の決定が漏れなく入り、未確定事項が推測で埋められずに分けられている。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a class="pr-reference" href="https://github.com/M0G3K0/image-to-3d-app/pull/314">PR #314</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/blob/e4db1692e8ca44312bb07d048cf9a81812d42288/docs/specs/display-controls.md">TS本文</a></td></tr>
+            <tr><td class="dod-condition">TS の PR がマージされている。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/commit/e4db1692e8ca44312bb07d048cf9a81812d42288">squashコミット</a></td></tr>
+            <tr><td class="dod-condition">確認HTMLが提示され、判断状態が In review になっている。</td><td class="dod-status">未確認</td><td class="dod-evidence"><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/217">Issue #217</a>への本文添付と状態更新は、この作業では未実施です。</td></tr>
+          </tbody>
+        </table>
+        <ul>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/217">Issue #217</a>: 親 <a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/33">Issue #33</a> の決定がTSに漏れなく入り、未確定事項が分けられている。扱いと理由: 下の対応表に9項目の決定とTSの節を対応づけ、後続訂正と関連Issueの判断も根拠リンクで示しています。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/217">Issue #217</a>: TSのPRがマージされている。扱いと理由: <a class="pr-reference" href="https://github.com/M0G3K0/image-to-3d-app/pull/314">PR #314</a>は指定コミットでmainへマージ済みです。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/217">Issue #217</a>: 確認HTMLが提示され、判断状態がIn reviewになっている。扱いと理由: 今回は一時ブランチへの受け渡しまでのため、Issue本文への添付と状態更新は未実施です。</li>
+        </ul>
+      </section>
+      <section id="parent-decision-map">
+        <h3>親 <a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/33">Issue #33</a> の決定とTSの対応</h3>
+        <p>出典は<a href="https://github.com/M0G3K0/image-to-3d-app/issues/33#issuecomment-7338329040">親Issue #33の確定記録</a>です。キー割当と初期投影は後続コメントで訂正されています。TSの構成と番号付けは<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/206">Issue #206</a>の確定記録に従いました。</p>
+        <ol>
+          <li>回転・ズーム・パンは定番3D操作を候補にし、ブラウザとの競合と操作感を実機で確認する: 設計決定「マウス操作」、仕様詳細5、受け入れ条件4。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/33#issuecomment-7338329040">Issue #33</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/37#issuecomment-7339415378">Issue #37</a></li>
+          <li>6方向・フィット・ホーム・投影切替、視点操作後の投影維持: 設計決定「定点・フィット・ホーム」、仕様詳細4、受け入れ条件1・2。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/33#issuecomment-7338329040">Issue #33</a></li>
+          <li>定点・フィット・ホームは画面ボタンでも操作する: 責務とスコープ、仕様詳細4、受け入れ条件1。テンキーなしでも定点視点へ移る。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/33#issuecomment-7338329040">Issue #33</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/33#issuecomment-7338953673">Issue #33のキー訂正</a></li>
+          <li>回転は注視点中心、パンで注視点を移動し、フィットとホームでモデル中心へ戻す: 設計決定「視点回転」、仕様詳細4、受け入れ条件3。外接箱中心は未検証候補として分離。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/29#issuecomment-7336871287">Issue #29</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/37#issuecomment-7339173933">Issue #37</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/94#issuecomment-7339551254">Issue #94</a></li>
+          <li>具体的なキーは既知の競合を調べて実装段階で初期割当を決め、テンキーなしの経路を設け、Ctrl+数字は使わない: 設計決定「キー割当」、仕様詳細5、受け入れ条件5。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/33#issuecomment-7338953673">Issue #33のキー訂正</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/94#issuecomment-7339551254">Issue #94</a></li>
+          <li>初期投影は透視に置き換え、投影切替を維持する: 設計決定「定点・フィット・ホーム」、仕様詳細4、受け入れ条件2。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/33#issuecomment-7339537837">Issue #33の投影訂正</a></li>
+          <li>undo/redoはマスク履歴またはメッシュ版履歴へ送り、文字編集を優先し、視点移動を対象外にする: 設計決定「undo/redo」、仕様詳細4・5、受け入れ条件6。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/31#issuecomment-7337884023">Issue #31</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/34#issuecomment-7338509165">Issue #34</a></li>
+          <li>読み取り専用一覧とリマップなしはPO確認待ちの代理判断: 設計決定「ショートカット一覧」、未確定事項、受け入れ条件7。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/33#issuecomment-7338329040">Issue #33</a></li>
+          <li>ブラシサイズを含む個別機能の編集キーはこのTSから外し、各機能の仕様で扱う: 責務とスコープ、設計決定「ショートカット一覧」。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/33#issuecomment-7338329040">Issue #33</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/34#issuecomment-7338509165">Issue #34</a></li>
+        </ol>
+        <p>全V1の通し確認は個別TSの完了条件ではなく、全V1のマージ後に<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/179">Issue #179</a>で行う方針です（<a href="https://github.com/M0G3K0/image-to-3d-app/issues/94#issuecomment-7345460030">Issue #94の訂正</a>）。</p>
+        <p><a href="https://github.com/M0G3K0/image-to-3d-app/blob/e4db1692e8ca44312bb07d048cf9a81812d42288/docs/specs/display-controls.md">TS本文</a>（docs/specs/display-controls.md、「視点操作とショートカット」節）</p>
+      </section>
+      <section id="unresolved-items">
+        <h3>未確定事項</h3>
+        <ul>
+          <li>undo/redoと定点視点に割り当てる具体的なキー。既知の競合を調べた初期割当は実装段階で選び、使い勝手と競合は実機で確かめます。</li>
+          <li>対象ブラウザ・OS・キーボードとNum Lockによる入力差、マウス操作のブラウザ競合を抑えられる範囲と操作感。</li>
+          <li>外接箱中心が離れた小片や突起を含むメッシュでも使いやすいか。中心の最終算出方式は未確定です。</li>
+          <li>初期斜め視点の角度、回転刻み、ズーム速度、フィット時の余白。</li>
+          <li>視点状態とキーマップを再起動後に保存・復元するか、そのデータ形式。</li>
+          <li>読み取り専用ショートカット一覧とリマップなしの第一版方針は、進行管理担当の代理判断でありPO確認待ちです。</li>
+          <li>実機操作の確認は初期方式の実装後に行います。V1全体の通し確認は、全V1マージ後の<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/179">Issue #179</a>で行います。</li>
+        </ul>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>依頼者: シグマ（Muse）。作成者: 実装担当（Codex）。</dd>
+        <dt>HTML作成者</dt><dd>Codex</dd>
+        <dt>役割</dt><dd>進行管理担当が一次資料を照合し、POが完了判断を行います。</dd>
+        <dt>正本の版</dt><dd><a class="pr-reference" href="https://github.com/M0G3K0/image-to-3d-app/pull/314">PR #314</a> squash e4db1692e8ca44312bb07d048cf9a81812d42288</dd>
+        <dt>一次資料</dt><dd><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/217">Issue #217</a>、<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/33">Issue #33</a>、<a class="pr-reference" href="https://github.com/M0G3K0/image-to-3d-app/pull/314">PR #314</a>、<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/206">Issue #206</a>、<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/29">Issue #29</a>、<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/31">Issue #31</a>、<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/34">Issue #34</a>、<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/37">Issue #37</a>、<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/94">Issue #94</a>、<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/179">Issue #179</a></dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none"><li>指摘なし</li></ul>
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li><time datetime="2026-12-02T07:33:34Z">2026-12-02</time> — 親 <a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/33">Issue #33</a>で視点操作とキー操作の判断が確定し、同日にキー割当と初期投影の決め方が後続コメントで訂正されました。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/33#issuecomment-7338329040">決定記録</a></li>
+        <li><time datetime="2026-12-05T02:25:53Z">2026-12-05</time> — <a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/217">Issue #217</a>をTS作成の子Issueとして起票しました。未作成のTSを完了扱いせず、PO確認HTMLを作るまで判断状態をIn reviewにしない方針も本文に記録されています。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/217">Issue #217</a></li>
+        <li><time datetime="2026-12-15T09:53:51Z">2026-12-15</time> — <a class="pr-reference" href="https://github.com/M0G3K0/image-to-3d-app/pull/314">PR #314</a>がsquashコミットe4db169でマージされ、TSがmainに入りました。対象IssueはOpenで、HTML添付とIn review更新はこの受け渡し作業の時点で未実施です。このIssueへのPO修正依頼コメントは記録されていません（0件）。<a href="https://github.com/M0G3K0/image-to-3d-app/pull/314">PR #314</a></li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
