@@ -2,7 +2,7 @@
 
 担当名の確認: [プロジェクト運用ルールの担当表](../project-workflow.md#役割と着手手順)。
 
-この仕様は、テンプレートとの差異、利用者向けの起動・終了、バックエンドとPythonワーカーの境界を定める。ジョブの実行状態は[ジョブと処理の実行](job-execution.md)、保存と復旧は[保存・履歴・復旧](storage-history-recovery.md)、画面構成は[3D表示と画面操作](display-controls.md)に従う。親Issueは決定の経緯を示し、本仕様がレビュー後に採用された後は本仕様を現在の契約とする。
+この仕様は、テンプレートとの差異、利用者向けの起動・終了、バックエンドとPythonワーカーの境界を定める。ジョブの実行状態は[ジョブと処理の実行](job-execution.md)、保存と復旧は[保存・履歴・復旧](storage-history-recovery.md)、画面構成は[3D表示と画面操作](display-controls.md)、Windows実機確認の計画と追跡は[品質とWindows実機確認](quality-validation.md)に従う。親Issueは決定の経緯を示し、本仕様がレビュー後に採用された後は本仕様を現在の契約とする。
 
 ## 責務とスコープ
 
