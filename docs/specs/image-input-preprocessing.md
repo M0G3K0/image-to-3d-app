@@ -31,7 +31,7 @@
 #### マスク内の透明度は生成用画像の見え方に反映する
 
 - **結論**: 確定マスクの外は生成対象に含めない。マスクの内側では元画像の透明度を合成に反映し、完全透明部分は合成先の背景色に、半透明部分は色が混ざる。
-- **前提条件**: 透明度を持つ画像が入力され、確定マスクに透明部分または半透明部分が含まれることがある。
+- **前提条件**: 透明度を持つ画像を入力し、確定マスクに透明部分または半透明部分を含む場合がある。
 - **根拠**: マスクが決める範囲と、透明度が決める範囲内の見え方を分けるためである。
 - **見直し条件**: 親Issue #25には明示されていない。ここで合成方式や色を新たに固定しない。
 - **出典**: [親Issue #25の確定記録](https://github.com/M0G3K0/image-to-3d-app/issues/25#issuecomment-7335949682)。
@@ -74,11 +74,11 @@
 
 #### 3. API・IPCの契約
 
-この親Issueは新しいAPI・IPCの入出力形式を定めていないため、ここでは追加しない。生成用画像からモデル入力への受け渡しは既存の[ワーカー境界と起動](worker-startup.md)および[ジョブと処理の実行](job-execution.md)の契約に接続する。具体的なフィールドや呼び出し方式は未確定事項に残す。
+この親Issueは新しいAPI・IPCの入出力形式を定めていないため、ここでは追加しない。モデル入力の受け渡しは[ワーカー境界と起動](worker-startup.md)を参照する。開始時に固定する入力は[ジョブと処理の実行](job-execution.md)に従う。具体的なフィールドや呼び出し方式は未確定事項に残す。
 
 #### 4. 状態の定義と遷移
 
-処理の順序は、入力を読み込めるか確認する、向き情報を反映する、利用者がマスクを確定する、生成用画像を作る、モデル固有入力へ変換する、生成モデルへ渡す、の順とする。空のマスクでは生成へ進まない。
+処理段階の並びは「処理の順序」に従う。空のマスクでは生成へ進まない。
 
 生成開始時に使う入力は開始時点で固定し、編集中の状態と分ける（[共通契約](../technical-spec.md)、[ジョブと処理の実行](job-execution.md)）。この節はジョブ状態やマスク編集状態の新しい状態名を定めない。
 
@@ -133,7 +133,13 @@ PNG・JPEG・WebPは入力形式の候補であり、最終的な許可形式一
 6. モデルごとの入力変換で、サイズ・RGB・背景色・正規化の適用内容と変換結果を後から追える。生成用画像プレビューは生成前に単独で開け、試作生成に依存せず、毎回の必須手順ではない（この任意化はPO確認待ち）。
 7. アップロード容量と展開後の縦横・総画素数が別々に制限され、初期値を測定後に見直せる。V1全体のWindows実機通し確認は[#179](https://github.com/M0G3K0/image-to-3d-app/issues/179)で行い、個別の実装完了を止めない。
 
-出典: [親Issue #25の確定記録](https://github.com/M0G3K0/image-to-3d-app/issues/25#issuecomment-7335949682)、[#23の確定記録](https://github.com/M0G3K0/image-to-3d-app/issues/23#issuecomment-7334504677)、[#24の確定記録](https://github.com/M0G3K0/image-to-3d-app/issues/24#issuecomment-7334583269)、[#26の確定記録](https://github.com/M0G3K0/image-to-3d-app/issues/26#issuecomment-7336114415)、[#94の確定記録](https://github.com/M0G3K0/image-to-3d-app/issues/94#issuecomment-7339551254)、[#94のPO決定](https://github.com/M0G3K0/image-to-3d-app/issues/94#issuecomment-7345460030)、[#179](https://github.com/M0G3K0/image-to-3d-app/issues/179)、[共通契約](../technical-spec.md)、[ジョブと処理の実行](job-execution.md)、[ワーカー境界と起動](worker-startup.md)、[保存・履歴・復旧](storage-history-recovery.md)
+出典:
+
+- [親Issue #25の確定記録](https://github.com/M0G3K0/image-to-3d-app/issues/25#issuecomment-7335949682)
+- [#23の確定記録](https://github.com/M0G3K0/image-to-3d-app/issues/23#issuecomment-7334504677)、[#24の確定記録](https://github.com/M0G3K0/image-to-3d-app/issues/24#issuecomment-7334583269)
+- [#26の確定記録](https://github.com/M0G3K0/image-to-3d-app/issues/26#issuecomment-7336114415)、[#94の確定記録](https://github.com/M0G3K0/image-to-3d-app/issues/94#issuecomment-7339551254)
+- [#94のPO決定](https://github.com/M0G3K0/image-to-3d-app/issues/94#issuecomment-7345460030)、[#179](https://github.com/M0G3K0/image-to-3d-app/issues/179)
+- [共通契約](../technical-spec.md)、[ジョブと処理の実行](job-execution.md)、[ワーカー境界と起動](worker-startup.md)、[保存・履歴・復旧](storage-history-recovery.md)
 
 ## マスクの指定・修正・確定
 
