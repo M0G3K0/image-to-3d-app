@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TS横断項目の共通契約への反映と8ファイルの照合・修正</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    #requirement-coverage .dod-coverage { width: 100%; margin: .75rem 0; border-collapse: collapse; table-layout: fixed; }
+    #requirement-coverage .dod-coverage th, #requirement-coverage .dod-coverage td { padding: .5rem; border: 1px solid #d0d7de; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    #requirement-coverage .dod-coverage th:nth-child(2) { width: 5.5rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+  </style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title">
+      <span class="formal-title">TS横断項目の共通契約への反映と8ファイルの照合・修正</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/321">#321</a>）
+    </h1>
+  </header>
+
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>完成した技術仕様8ファイルを実装の再現性という観点で見直したところ、状態用語、重い処理の受付、キャンセル、保存保護に不足や混在があった。参照先に未確定の判断を委ねる記述もあり、共通契約と各仕様の責任範囲を揃える必要があった。</p>
+    </section>
+
+    <section id="purpose">
+      <h2>目的</h2>
+      <p>三者で合意した横断契約を共通仕様へ反映し、8ファイルを所有・利用の関係で照合して、不足や矛盾がある箇所だけを直す。</p>
+    </section>
+
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">用語、重い処理、当該実行の終端状態、入力と版、異常時の保護、未確定事項の委任、PO確認待ちの代理判断を docs/technical-spec.md に反映した。<a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">8ファイルを所有・利用の関係で照合し、契約の現状、親Issueの決定記録、対応内容をIssueコメントに記録した。<a href="#evidence-2">[証跡2]</a></li>
+        <li class="work-item">不足・矛盾があった7ファイルだけを修正し、storage-history-recovery.md の受け入れ条件6・7からPO確認待ちの判断を分けた。<a href="#evidence-2">[証跡2]</a></li>
+        <li class="work-item">quality-validation.md は変更せず、Windows実機確認の計画・記録と、個別実装から分離したV1全体通し確認の役割を保った。<a href="#evidence-2">[証跡2]</a></li>
+      </ul>
+    </section>
+
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="other">共通契約に終端判定の対象を当該実行と明記し、合意した横断項目を記録した。<a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="other">対応表に8ファイルすべての現状と根拠を記録し、変更しないファイルの理由も残した。<a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">実装PRはマージ済み。文書検査・テスト106件とPR検査が成功し、自動レビューは指摘なしだった。<a href="#evidence-3">[証跡3]</a></li>
+        <li class="completion-item" data-proof-kind="other">quality-validation.md を変更しない理由は、既存の実機確認と共通契約の役割分担に基づいて対応表へ記録した。<a href="#evidence-4">[証跡4]</a></li>
+      </ul>
+    </section>
+
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/322">PR #322</a>はマージ済み。対象外: TS全体の書き直し、個別機能の未確定事項の決定。未実施: このHTMLのIssue本文への添付と判断状態のIn review更新。</p>
+
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="other">共通契約の反映</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>PR差分で共通契約と主題別仕様一覧を確認した。</dd>
+          <dt>結果</dt>
+          <dd>用語、同時実行、当該実行の終端、入力と版、保存保護、委任の記述、代理判断の分離を反映した。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/commit/4ad4b58a2bc3b4e58bef08f77b010b7e33bc929d">マージコミット</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/322">PR #322</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="other">8ファイルの照合表</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>共通契約ごとに所有仕様と利用仕様を区別し、親Issueの確定記録と現行仕様の箇所を比べた。</dd>
+          <dt>結果</dt>
+          <dd>8ファイルすべての不足・矛盾・整合、出典、対応を記録した。変更不要の理由も明記した。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/321#issuecomment-7781803519">対応表コメント</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-3" data-proof-kind="tests-ci">文書検査・CI・自動レビュー</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>PRの文書テスト、CIゲート、タイトル検査、Codexのレビュー記録を確認した。</dd>
+          <dt>結果</dt>
+          <dd>文書検査とテスト106件、PR検査とマージ後照合ジョブは成功。文書変更によりbackend・frontend・worker各テストは対象外でスキップ。自動レビューは完了し指摘なし。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49875544384">PR検査実行</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/322#issuecomment-7781829954">レビュー記録</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49877253674">マージ後実行</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-4" data-proof-kind="other">品質仕様を変更しない判断</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>対応表と quality-validation.md、置き換え決定 <a href="https://github.com/M0G3K0/image-to-3d-app/issues/94#issuecomment-7345460030">Issue #94</a> を照合した。</dd>
+          <dt>結果</dt>
+          <dd>品質合格条件やWindows実機確認計画はこの横断契約の所有範囲ではない。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/94#issuecomment-7345460030">Issue #94</a>後の全体通し確認を含め既存の役割と整合するため変更しなかった。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/321#issuecomment-7781803519">対応表コメント</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/94#issuecomment-7345460030">置き換え決定</a></dd>
+        </dl>
+      </article>
+    </section>
+
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul>
+          <li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/322">PR #322</a>はマージ済み。squashコミットは <code>4ad4b58a2bc3b4e58bef08f77b010b7e33bc929d</code>。</li>
+        </ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: TS全体の書き直し、個別機能に残る未確定事項の決定、新たなPO判断の決定。</p>
+
+      <h3>合意した横断契約</h3>
+      <ul>
+        <li><strong>用語:</strong> 実行状態とワーカー状態を分ける。「確認不能」は事実が未確定の状態、「追跡不能」は再照会や同一性の確認後も追跡できない状態とする。画面表示語を内部状態コードとして固定しない。</li>
+        <li><strong>重い処理:</strong> 生成・整列・整形・マスク候補再推定は同時に一件だけとする。新規要求はバックエンドで理由を返して拒否し、ワーカー内の待ち行列に入れない。次回用の入力準備と確定結果の閲覧・書き出しは妨げない。</li>
+        <li><strong>キャンセルと終端:</strong> 要求時点では停止済みにしない。当該実行の出力が保存契約に従って確定・登録されたら成功、処理失敗を確認したら失敗、出力未確定で要求に応じた停止を確認したら中止とする。事実が確認できない間は終端化しない。</li>
+        <li><strong>入力と版:</strong> 実行開始時の入力と条件を固定する。確定結果を上書きせず、後続処理は親版を参照する新しい版にする。</li>
+        <li><strong>保存保護:</strong> 出力を作業領域へ書いてから確定する。失敗時は既存結果・元データ・確定メタデータを保護し、実行記録・ログ・使用した入力を保持する。停止確認後に削除できるのは当該実行所有の未確定一時物に限る。</li>
+        <li><strong>未確定の委任:</strong> 確定済み契約のない参照先へ判断を委ねない。最低限の制約と、未確定事項を決める場所・時期・担当を併記する。</li>
+        <li><strong>PO確認待ち:</strong> 代理判断を確定仕様や受け入れ条件に混ぜず、暫定として分ける。判断が確定するまで、データ削除を含む不可逆な処理を行わない。</li>
+      </ul>
+
+      <h3>8ファイルの照合結果</h3>
+      <ul>
+        <li><code>docs/specs/display-controls.md</code>: 変更。利用者向けの状態表示を未確認と追跡継続不可に分け、PO確認待ちの判断を確定条件から分離した。</li>
+        <li><code>docs/specs/first-edition-scope.md</code>: 変更。保存・履歴の現行契約を所有仕様へ参照し、仕様の重複を避けた。</li>
+        <li><code>docs/specs/generation-mesh.md</code>: 変更。ジョブ・版・履歴の参照を現行契約へ揃え、未確定の詳細を別扱いにした。</li>
+        <li><code>docs/specs/image-input-preprocessing.md</code>: 変更。入力と処理条件を横断契約へ接続し、代理判断を確定条件と分けた。</li>
+        <li><code>docs/specs/job-execution.md</code>: 変更。重い要求をバックエンドで拒否する責任と、当該実行ごとの状態・終端判定を明確にした。</li>
+        <li><code>docs/specs/storage-history-recovery.md</code>: 変更。異常時に保持する情報と削除できる一時物を明確にし、受け入れ条件6・7から使用量表示・自動期限切れ・版単位削除のPO確認待ち判断を分離した。</li>
+        <li><code>docs/specs/worker-startup.md</code>: 変更。一時的な生存未確認と追跡継続不可を区別し、停止確認前の後始末を避ける契約に揃えた。</li>
+        <li><code>docs/specs/quality-validation.md</code>: 変更なし。Windows実機確認の計画・記録を所有し、状態遷移や保存契約は定義しない。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/94#issuecomment-7345460030">Issue #94</a>で全体通し確認は個別実装の完了条件から分離済みであり、既存の責務と共通契約が整合するため。</li>
+      </ul>
+      <p>照合では、新たなPO判断が必要な事項は見つからなかった。既存の代理判断はPO確認待ちとして分離し、今回のPRで確定していない。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/321#issuecomment-7781803519">対応表コメント</a>。</p>
+
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <table id="dod-coverage-321" class="dod-coverage" data-issue-number="321">
+          <thead><tr><th scope="col">完了条件</th><th scope="col">判定</th><th scope="col">根拠</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="dod-condition">横断項目の確定版が docs/technical-spec.md に反映されている。終端状態の判定は「当該実行」を対象とすることを明記する（当該実行の出力が保存契約に従って確定・登録された場合に、その実行を成功とする）。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/commit/4ad4b58a2bc3b4e58bef08f77b010b7e33bc929d">共通契約の差分</a>に当該実行単位の成功条件を記載。</td>
+            </tr>
+            <tr>
+              <td class="dod-condition">横断契約と所有TSの対応表がこのIssueのコメントに置かれ、8ファイルすべてについて現状（整合・不足・矛盾）と根拠（親Issueの確定記録と現行TSの該当箇所）が記録されている。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/issues/321#issuecomment-7781803519">対応表コメント</a>に8ファイルの所有・利用関係、現状、根拠、対応を記録。</td>
+            </tr>
+            <tr>
+              <td class="dod-condition">食い違い・不足がある箇所だけが修正され、PRがマージされている。変更しないファイルは、対応表に変更不要の理由が記録されている。storage-history-recovery.md の受け入れ条件6・7とPO確認待ち項目の分離もこの範囲に含む。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/322">PR #322</a>はsquashマージ済み。7ファイルを更新し、<code>quality-validation.md</code>を変えない理由と条件6・7の分離を対応表に記録。</td>
+            </tr>
+            <tr>
+              <td class="dod-condition">確認HTMLがこのIssueの本文に添付され、判断状態が In review になっている。</td>
+              <td class="dod-status">未達</td>
+              <td class="dod-evidence">このHTMLは作業用一時ブランチに置かれており、Issue本文への添付とIn review更新はこの依頼範囲でまだ行っていない。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/321">Issue #321の本文</a>。</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <dl>
+        <dt>依頼者と受注者</dt><dd>依頼者: シグマ（Muse） / 受注者: Codex</dd>
+        <dt>HTML作成者</dt><dd>Codex</dd>
+        <dt>役割</dt><dd>進行管理担当が提示を行い、POがDoneまたは差し戻しを判断する。</dd>
+        <dt>正本の版</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/commit/4ad4b58a2bc3b4e58bef08f77b010b7e33bc929d">確定版</a> <code>4ad4b58a2bc3b4e58bef08f77b010b7e33bc929d</code></dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/321">Issue #321</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/321#issuecomment-7781803519">照合表</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/322">PR #322</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49875544384">PR検査</a></dd>
+      </dl>
+
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none">
+        <li>指摘なし。Codex自動レビューは完了し、指摘はなかった。</li>
+      </ul>
+
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li><time datetime="2026-12-17">2026-12-17</time> — 横断契約の確定版と、共通契約・8仕様の照合方針をIssue本文に記録した。</li>
+        <li><time datetime="2026-12-16T18:52:39Z">2026-12-17 03:52 JST</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/322">PR #322</a>をsquashマージし、コミット <code>4ad4b58a2bc3b4e58bef08f77b010b7e33bc929d</code> がmainに入った。</li>
+        <li><time datetime="2026-12-17">2026-12-17</time> — IssueはOpen。HTML添付とIn reviewへの更新は未実施であり、この作業用HTMLを提示手順へ渡す段階である。</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
