@@ -69,7 +69,7 @@
 
 ### 整形で元のメッシュを壊さない
 
-- **結論**: 整形時に元のメッシュを壊さないことを第一版の設計に含める。版・分岐・undoの具体的な契約は[#31](https://github.com/M0G3K0/image-to-3d-app/issues/31)と[保存・履歴・復旧](storage-history-recovery.md)に従う。
+- **結論**: 整形時に元のメッシュを壊さないことを第一版の設計に含める。版・分岐・undoの具体的な契約は[保存・履歴・復旧](storage-history-recovery.md)に従う。
 - **前提条件**: 元の結果を保護することと、利用者向けの履歴・取り消しの範囲は別の判断である。
 - **根拠**: 形を整える操作を安全に使うには、処理前のメッシュを失わない必要がある。
 - **見直し条件**: POが元データの保護または履歴の範囲を変更した場合に見直す。
@@ -129,7 +129,7 @@ OBJ書き出しを第一版に含める。出力内容は[生成と整形・整�
 - 品質評価の題材と合格ラインは[#20](https://github.com/M0G3K0/image-to-3d-app/issues/20)でPOが決める。
 - 第一候補はTripoSR、比較候補はHunyuan3D-2 miniと記録されているが、第一版で採用するモデル、Windows上の成立、VRAM、所要時間は[#21](https://github.com/M0G3K0/image-to-3d-app/issues/21)の検討と実機確認まで未確定である。
 - マスクモデルの採用実装とWindowsネイティブでの成立、速度、VRAM、題材への精度は[#24](https://github.com/M0G3K0/image-to-3d-app/issues/24)の検討と実機確認まで未確定である。
-- 第一版の画面に試作専用の操作を出すかは[#26](https://github.com/M0G3K0/image-to-3d-app/issues/26)に従い、速度差と形の判断に使える粗さを実装段階で確認して決める。
+- 第一版の画面に試作専用の操作を出すかは[生成と整形・整列](generation-mesh.md)の未確定事項であり、速度差と形の判断に使える粗さを実装段階で確認して決める。
 - V1全体のWindows実機通し確認は[#179](https://github.com/M0G3K0/image-to-3d-app/issues/179)で実施予定であり、まだ完了していない。この未確認はV1の完了条件やV2着手条件にはしない。
 
 ## 受け入れ検証条件
@@ -139,6 +139,6 @@ OBJ書き出しを第一版に含める。出力内容は[生成と整形・整�
 3. 実機の仕様値を理由に、設計段階で機能や品質の上限を先に定めていない。Windows・ローカルで成立しない構成は採用しない。
 4. Windows実機で未確認の内容はその状態を明記する。V1全体の通し確認は、全実装のマージ後に独立した[#179](https://github.com/M0G3K0/image-to-3d-app/issues/179)で実施し、V1の完了やV2着手を止めない。
 5. 操作の成立と生成品質の合否を分け、品質は[#20](https://github.com/M0G3K0/image-to-3d-app/issues/20)の題材・合格ラインとPOの判断で確認する。
-6. 形に沿ったマスクの指定・修正と生成前プレビューが第一版に含まれ、元メッシュを壊さない。操作・履歴の詳細は[#24](https://github.com/M0G3K0/image-to-3d-app/issues/24)と[#31](https://github.com/M0G3K0/image-to-3d-app/issues/31)の決定に照らす。
+6. 形に沿ったマスクの指定・修正と生成前プレビューが第一版に含まれ、元メッシュを壊さない。操作の詳細は[画像入力・前処理](image-input-preprocessing.md)、履歴の詳細は[保存・履歴・復旧](storage-history-recovery.md)の現行契約に照らす。
 
 出典: [#23の開始記録](https://github.com/M0G3K0/image-to-3d-app/issues/23#issuecomment-7334436550)、[#23の確定記録](https://github.com/M0G3K0/image-to-3d-app/issues/23#issuecomment-7334504677)、[要求書](../requirements.md)、[#20](https://github.com/M0G3K0/image-to-3d-app/issues/20)、[#21](https://github.com/M0G3K0/image-to-3d-app/issues/21)、[#24の確定記録](https://github.com/M0G3K0/image-to-3d-app/issues/24#issuecomment-7334583269)、[#26の確定記録](https://github.com/M0G3K0/image-to-3d-app/issues/26#issuecomment-7336114415)、[#31の確定記録](https://github.com/M0G3K0/image-to-3d-app/issues/31#issuecomment-7337884023)、[#94のPO決定](https://github.com/M0G3K0/image-to-3d-app/issues/94#issuecomment-7345460030)、[#37の置き換え注記](https://github.com/M0G3K0/image-to-3d-app/issues/37#issuecomment-7345460554)、[#179](https://github.com/M0G3K0/image-to-3d-app/issues/179)
