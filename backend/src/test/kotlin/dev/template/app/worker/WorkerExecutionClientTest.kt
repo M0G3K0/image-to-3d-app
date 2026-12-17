@@ -78,7 +78,7 @@ class WorkerExecutionClientTest {
                 releasePost.await(2, TimeUnit.SECONDS)
                 runCatching { exchange.close() }
             } else if (exchange.requestMethod == "GET") {
-                val body = """{"executionId":"${UUID.nameUUIDFromBytes("lost-ack".toByteArray())}","status":"RUNNING","outputReferences":[]}""".toByteArray()
+                val body = """{"executionId":"${UUID.nameUUIDFromBytes("lost-ack".toByteArray())}","status":"RUNNING","outputReferences":[],"outputFormatIdentifier":null,"appliedConditions":{}}""".toByteArray()
                 exchange.responseHeaders.add("Content-Type", "application/json")
                 exchange.sendResponseHeaders(200, body.size.toLong())
                 exchange.responseBody.use { it.write(body) }
