@@ -70,6 +70,7 @@ class GetJobDisplayStateTest {
             if (status == ExecutionStatus.FAILED) {
                 fixture.outcomes.fail(execution.id)
             } else {
+                fixture.cancellationRequests.execute(execution.id)
                 fixture.outcomes.cancelAfterStopConfirmed(execution.id)
             }
 
@@ -95,6 +96,7 @@ class GetJobDisplayStateTest {
         val failed = fixture.start(job, "generation")
         fixture.outcomes.fail(failed.id)
         val cancelled = fixture.start(job, "alignment")
+        fixture.cancellationRequests.execute(cancelled.id)
         fixture.outcomes.cancelAfterStopConfirmed(cancelled.id)
 
         val state = fixture.query.execute(job.id)

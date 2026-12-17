@@ -47,7 +47,7 @@ data class AvailableResult(
  * 一回の処理と、その開始時に固定された入力を表す記録。
  *
  * 状態は一度だけ終端状態へ進む。未確認は終端状態にせず、後から当該実行の結果を確認できた場合に限り確定する。
- * 利用者向けのキャンセル要求は扱わない。`cancelAfterStopConfirmed` は、呼び出し側が停止を確認した後の結果記録に限る。
+ * 利用者向け操作とワーカー停止処理は扱わない。キャンセル要求の記録と、停止確認後の結果確定を分けて担う。
  *
  * @property id 実行の識別子。
  * @property jobId 入力と処理の親となるジョブ。
@@ -117,11 +117,12 @@ class JobExecution private constructor(
     }
 
     /**
-     * 停止を確認した後に、当該実行を中止で終端させる。
-     * 利用者の要求を出しただけでは、この操作を呼び出さない。
+     * キャンセル要求を記録した当該実行について、停止確認後に中止で終端させる。
+     * 要求の記録だけ、または要求のない停止確認では、この操作を確定できない。
      */
     fun cancelAfterStopConfirmed(): JobExecution {
         checkCanFinish()
+        check(cancellationRequested) { "キャンセル要求が記録されていない実行は中止にできない" }
         return transitionTo(ExecutionStatus.CANCELLED)
     }
 
