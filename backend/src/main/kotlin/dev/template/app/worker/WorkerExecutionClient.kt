@@ -48,7 +48,7 @@ data class WorkerExecutionRequest(
             "ワーカー入力参照はinputs直下の相対ファイル名に限る"
         }
         require(inputReferences.values.all { reference ->
-            val file = directory.resolve(reference.substringAfter('/')).normalize()
+            val file = inputsDirectory.resolve(reference.substringAfter('/')).normalize()
             file.parent == inputsDirectory && !Files.isSymbolicLink(file) && Files.isRegularFile(file, NOFOLLOW_LINKS)
         }) { "ワーカー入力参照が作業領域内の通常ファイルでない" }
     }
