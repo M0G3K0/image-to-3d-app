@@ -1,0 +1,135 @@
+package dev.template.app.worker
+
+import dev.template.app.job.ExecutionId
+import dev.template.app.job.ProcessingKind
+import java.io.IOException
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.Path
+import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.SimpleFileVisitor
+
+/** アプリ管理領域の下に、実行IDごとに一度だけ作るワーカー作業領域。 */
+class WorkerExecutionWorkspaces(private val appDataRoot: Path) {
+    private val normalizedAppDataRoot = appDataRoot.toAbsolutePath().normalize()
+    private val workspacesRoot = normalizedAppDataRoot.resolve("workspaces")
+
+    fun create(executionId: ExecutionId, inputFiles: Map<String, Path>): WorkerExecutionWorkspace {
+        require(inputFiles.keys.all(INPUT_NAME::matches)) { "入力名は1階層の安全な識別子に限る" }
+        if (Files.isSymbolicLink(normalizedAppDataRoot) || Files.isSymbolicLink(workspacesRoot)) {
+            throw IOException("ワーカー作業領域の親フォルダがシンボリックリンクのため作成を中止した")
+        }
+        Files.createDirectories(workspacesRoot)
+        val directory = workspacesRoot.resolve(executionId.value.toString()).normalize()
+        check(directory.parent == workspacesRoot && !Files.exists(directory, NOFOLLOW_LINKS)) {
+            "実行別ワーカー作業領域は新規作成できない: $executionId"
+        }
+
+        try {
+            Files.createDirectory(directory)
+            val inputsDirectory = Files.createDirectory(directory.resolve("inputs"))
+            Files.createDirectory(directory.resolve("outputs"))
+            val references = inputFiles.mapValues { (name, source) ->
+                val normalizedSource = source.toAbsolutePath().normalize()
+                require(Files.isRegularFile(normalizedSource, NOFOLLOW_LINKS)) {
+                    "ワーカー入力はシンボリックリンクでない通常ファイルに限る: $source"
+                }
+                val suffix = normalizedSource.fileName.toString().substringAfterLast('.', "")
+                    .takeIf { INPUT_EXTENSION.matches(it) }
+                    ?.let { ".$it" }
+                    .orEmpty()
+                val fileName = "$name$suffix"
+                Files.copy(normalizedSource, inputsDirectory.resolve(fileName))
+                "inputs/$fileName"
+            }
+            return WorkerExecutionWorkspace(executionId, directory, references, workspacesRoot)
+        } catch (failure: Exception) {
+            deleteOwnedDirectory(directory)
+            throw failure
+        }
+    }
+
+    private fun deleteOwnedDirectory(directory: Path) {
+        if (!Files.exists(directory, NOFOLLOW_LINKS) || Files.isSymbolicLink(directory)) return
+        Files.walkFileTree(directory, object : SimpleFileVisitor<Path>() {
+            override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                Files.deleteIfExists(file)
+                return FileVisitResult.CONTINUE
+            }
+
+            override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult {
+                if (exc != null) throw exc
+                Files.deleteIfExists(dir)
+                return FileVisitResult.CONTINUE
+            }
+        })
+    }
+
+    companion object {
+        private val INPUT_NAME = Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+        private val INPUT_EXTENSION = Regex("[A-Za-z0-9]{1,12}")
+    }
+}
+
+data class WorkerExecutionWorkspace internal constructor(
+    val executionId: ExecutionId,
+    val directory: Path,
+    val inputReferences: Map<String, String>,
+    internal val workspacesRoot: Path
+) {
+    fun request(
+        processingKind: ProcessingKind,
+        operationConditions: Map<String, String> = emptyMap()
+    ) = WorkerExecutionRequest(
+        executionId = executionId,
+        processingKind = processingKind,
+        inputReferences = inputReferences,
+        operationConditions = operationConditions,
+        workspaceDirectory = directory
+    )
+}
+
+/** 成功状態と実在するoutputs内のファイルがそろった場合だけ、確定処理へ渡せる型。 */
+data class VerifiedWorkerExecutionOutputs internal constructor(
+    val executionId: ExecutionId,
+    val files: List<Path>
+)
+
+object WorkerExecutionOutputs {
+    private val outputName = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+
+    fun verify(
+        snapshot: WorkerExecutionSnapshot,
+        workspace: WorkerExecutionWorkspace
+    ): VerifiedWorkerExecutionOutputs {
+        check(snapshot.executionId == workspace.executionId) { "別の実行の作業領域は検証できない" }
+        check(snapshot.state == WorkerExecutionState.SUCCEEDED) { "成功が確認されていない出力は確定できない" }
+        check(snapshot.outputReferences.isNotEmpty()) { "成功応答に出力ファイル参照がない" }
+
+        val directory = workspace.directory.toAbsolutePath().normalize()
+        val workspacesRoot = workspace.workspacesRoot.toAbsolutePath().normalize()
+        check(directory.parent == workspacesRoot && directory.fileName.toString() == snapshot.executionId.value.toString()) {
+            "ワーカー出力の作業領域が実行IDの許可範囲にない"
+        }
+        val outputsDirectory = directory.resolve("outputs")
+        check(!Files.isSymbolicLink(workspacesRoot) && !Files.isSymbolicLink(directory) && !Files.isSymbolicLink(outputsDirectory)) {
+            "ワーカー出力の作業領域にシンボリックリンクがある"
+        }
+        check(Files.isDirectory(outputsDirectory, NOFOLLOW_LINKS)) { "ワーカー出力の作業領域がない" }
+
+        val files = snapshot.outputReferences.map { reference ->
+            val parts = reference.split('/')
+            check(parts.size == 2 && parts[0] == "outputs" && outputName.matches(parts[1]) && !parts[1].endsWith(".pending")) {
+                "ワーカー出力参照はoutputs直下のファイルに限る: $reference"
+            }
+            val file = outputsDirectory.resolve(parts[1]).normalize()
+            check(file.parent == outputsDirectory && !Files.isSymbolicLink(file) && Files.isRegularFile(file, NOFOLLOW_LINKS)) {
+                "ワーカー出力参照が許可範囲内の通常ファイルではない: $reference"
+            }
+            file
+        }
+        check(files.distinct().size == files.size) { "ワーカー出力参照が重複している" }
+        return VerifiedWorkerExecutionOutputs(snapshot.executionId, files)
+    }
+}

@@ -5,6 +5,7 @@ import hmac
 import json
 import re
 import sys
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 
@@ -15,7 +16,7 @@ from worker.execution import (
     ExecutionRegistry,
 )
 
-CONTRACT_VERSION = '2'
+CONTRACT_VERSION = '3'
 MAX_REQUEST_BYTES = 1024 * 1024
 
 
@@ -95,10 +96,20 @@ def create_server(secret, processor=None):
             processing_kind = data.get('processingKind')
             input_references = data.get('inputReferences', {})
             operation_conditions = data.get('operationConditions', {})
+            workspace_directory = data.get('workspaceDirectory')
             if not isinstance(execution_id, str) or not execution_id:
                 raise ValueError('executionId is required')
             if not isinstance(processing_kind, str) or not processing_kind.strip():
                 raise ValueError('processingKind is required')
+            if not isinstance(workspace_directory, str) or not Path(workspace_directory).is_absolute():
+                raise ValueError('workspaceDirectory must be an absolute path')
+            workspace_path = Path(workspace_directory)
+            if (
+                workspace_path.name != execution_id
+                or workspace_path.parent.name != 'workspaces'
+                or workspace_path.parent.is_symlink()
+            ):
+                raise ValueError('workspaceDirectory must belong to executionId')
             for name, values in (
                 ('inputReferences', input_references),
                 ('operationConditions', operation_conditions),
@@ -108,12 +119,17 @@ def create_server(secret, processor=None):
                     for key, value in values.items()
                 ):
                     raise ValueError(f'{name} must contain string values')
-            return Execution(
+            execution = Execution(
                 execution_id=execution_id,
                 processing_kind=processing_kind,
                 input_references=input_references,
                 operation_conditions=operation_conditions,
+                workspace_directory=workspace_directory,
             )
+            workspace = execution.workspace
+            for reference in input_references.values():
+                workspace.input_file(reference)
+            return execution
 
         def _handshake(self):
             if self.headers.get('X-Contract-Version') != CONTRACT_VERSION:
@@ -140,7 +156,11 @@ def create_server(secret, processor=None):
 
         @staticmethod
         def _snapshot_json(snapshot):
-            return {'executionId': snapshot.execution_id, 'status': snapshot.status.value}
+            return {
+                'executionId': snapshot.execution_id,
+                'status': snapshot.status.value,
+                'outputReferences': list(snapshot.output_references),
+            }
 
         def _json_response(self, status, payload, headers=None):
             body = json.dumps(payload, separators=(',', ':')).encode('utf-8')
