@@ -182,7 +182,13 @@
 
 - 管理データは論理ルート以下のフォルダとファイルに保存し、job.json等のメタデータを用いる。手動バックアップはアプリ停止など一貫した状態でルートフォルダ全体をコピーする。コピーからの実際の復旧は未確認であり、第一版に取り込み機能を設けない。
 - 品質比較記録はUTF-8 JSON、`schemaVersion: 1` とし、所有ジョブの `quality-comparisons/<comparison-id>.json` に保存する。比較結果・画像等は記録へ複製せず、ジョブIDと管理ルートからの相対パスで参照する。記録は所有ジョブの削除対象に含める。
-- 生成用画像は所有ジョブの `generated-inputs/<generated-input-id>/image.png` に置き、変換条件は同じフォルダの `record.json` にUTF-8 JSONで保存する。記録の初版は `schemaVersion: 1` とし、生成入力ID（UUID）、所有ジョブID、元画像参照、確定マスク参照、切り出し矩形、出力幅・高さ、変換契約版、背景RGB、前景比率、透明度合成規則、ジョブ相対の生成画像参照を必須項目とする。JSONのキーは `schemaVersion`、`generatedInputId`、`jobId`、`sourceImageReference`、`confirmedMaskReference`、`cropRectangle`、`outputWidth`、`outputHeight`、`transformContractVersion`、`backgroundRgb`、`foregroundRatio`、`alphaCompositingRule`、`generatedImageReference` とする。切り出し矩形は左右上下の座標、背景RGBは0〜1の値で記録する。
+- 生成用画像は所有ジョブの `generated-inputs/<generated-input-id>/image.png` に置く。変換条件は同じフォルダの `record.json` にUTF-8 JSONで保存する。
+- 記録の初版は `schemaVersion: 1` とする。生成入力ID（UUID）と所有ジョブIDを保存する。
+- 元画像参照、確定マスク参照、切り出し矩形、出力幅・高さも記録する。
+- 変換契約版、背景RGB、前景比率、合成規則、ジョブ相対の生成画像参照も必須とする。
+- JSONのキーは次のとおり。
+  `schemaVersion`、`generatedInputId`、`jobId`、`sourceImageReference`、`confirmedMaskReference`、`cropRectangle`、`outputWidth`、`outputHeight`、`transformContractVersion`、`backgroundRgb`、`foregroundRatio`、`alphaCompositingRule`、`generatedImageReference`。
+- 切り出し矩形は左右上下の座標で記録する。背景RGBは0〜1の値とする。
 - 派生画像の登録は、PNGと条件JSONを一時フォルダへ完全に書いた後、同じ所有ジョブ内でフォルダを原子的に移動して公開する。両方の書き込みまたは公開が失敗した場合は登録を失敗として返し、自分が作った一時フォルダを片付ける。既存のジョブ記録・入力・結果は変更しない。登録と取得は所有ジョブIDと生成入力IDの組で行い、別ジョブの記録を返さない。
 - 比較記録の更新は、同じジョブ管理データ内で直列化する。まず同じ保存先の一時ファイルへ書き、完全な記録を書けた後に置換する。置換方式のOS固有の保証は未確定であり、Windowsの挙動は実装時に検証する。
 - 通常の結果は一時場所に書いて確定後にメタデータを更新する。確定していない結果をメタデータから参照させない。結果・メタデータ・比較記録の書き込みとジョブ削除は競合させない。
