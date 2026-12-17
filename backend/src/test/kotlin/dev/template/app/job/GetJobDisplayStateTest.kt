@@ -5,6 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -31,7 +32,7 @@ class GetJobDisplayStateTest {
             state.currentExecution
         )
         assertTrue(state.hasAvailableResults)
-        assertNull(state.latestFailureOrCancellation)
+        assertNull(state.latestExecutionProblem)
         assertEquals(ExecutionStatus.RUNNING, fixture.executions.findExecutionById(current.id)?.status)
     }
 
@@ -54,7 +55,7 @@ class GetJobDisplayStateTest {
                 processingName = "smoothing",
                 outcome = LatestExecutionProblemKind.FAILED
             ),
-            state.latestFailureOrCancellation
+            state.latestExecutionProblem
         )
         assertEquals(fixture.executions.findAvailableResultsByJobId(job.id).single().id, state.currentVersionId)
     }
@@ -85,13 +86,36 @@ class GetJobDisplayStateTest {
                     processingName = "generation-$index",
                     outcome = expectedProblem
                 ),
-                state.latestFailureOrCancellation
+                state.latestExecutionProblem
             )
         }
     }
 
     @Test
-    fun `直近の問題は失敗と中止のうち開始順で新しい実行を返す`() {
+    fun `中断を失敗や中止と区別した内部状態として返す`() {
+        val fixture = Fixture()
+        val job = fixture.createJob()
+        val interrupted = fixture.start(job, "generation")
+        val stopped = assertNotNull(fixture.executions.findExecutionById(interrupted.id))
+            .interruptAfterStopConfirmed()
+        fixture.executions.commitOutcome(interrupted.status, stopped, result = null)
+
+        val state = fixture.query.execute(job.id)
+
+        assertNull(state.currentExecution)
+        assertFalse(state.hasAvailableResults)
+        assertEquals(
+            LatestExecutionProblem(
+                executionId = interrupted.id,
+                processingName = "generation",
+                outcome = LatestExecutionProblemKind.INTERRUPTED
+            ),
+            state.latestExecutionProblem
+        )
+    }
+
+    @Test
+    fun `直近の終端問題は失敗・中止・中断から開始順で新しい実行を返す`() {
         val fixture = Fixture()
         val job = fixture.createJob()
         val failed = fixture.start(job, "generation")
@@ -99,16 +123,20 @@ class GetJobDisplayStateTest {
         val cancelled = fixture.start(job, "alignment")
         fixture.cancellationRequests.execute(cancelled.id)
         fixture.outcomes.cancelAfterStopConfirmed(cancelled.id)
+        val interrupted = fixture.start(job, "smoothing")
+        val stopped = assertNotNull(fixture.executions.findExecutionById(interrupted.id))
+            .interruptAfterStopConfirmed()
+        fixture.executions.commitOutcome(interrupted.status, stopped, result = null)
 
         val state = fixture.query.execute(job.id)
 
         assertEquals(
             LatestExecutionProblem(
-                executionId = cancelled.id,
-                processingName = "alignment",
-                outcome = LatestExecutionProblemKind.CANCELLED
+                executionId = interrupted.id,
+                processingName = "smoothing",
+                outcome = LatestExecutionProblemKind.INTERRUPTED
             ),
-            state.latestFailureOrCancellation
+            state.latestExecutionProblem
         )
     }
 

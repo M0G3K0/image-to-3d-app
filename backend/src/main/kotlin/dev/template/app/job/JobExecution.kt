@@ -26,13 +26,15 @@ value class FinalizedOutputReference(val value: String) {
     }
 }
 
-/** 個々の実行で確認された状態。OutcomeUnknown は終端状態ではない。 */
+/** 個々の実行で確認された状態。未確認・追跡不能は終端状態ではない。 */
 enum class ExecutionStatus(val isTerminal: Boolean) {
     RUNNING(false),
     OUTCOME_UNKNOWN(false),
+    UNTRACKABLE(false),
     SUCCEEDED(true),
     FAILED(true),
-    CANCELLED(true)
+    CANCELLED(true),
+    INTERRUPTED(true)
 }
 
 /**
@@ -95,13 +97,25 @@ class JobExecution private constructor(
     }
 
     /**
-     * 一時的に結果を確認できないことを記録する。成功・失敗・中止とは扱わない。
+     * 一時的に結果を確認できないことを記録する。成功・失敗・中止・中断とは扱わない。
      *
      * @throws IllegalStateException 実行が既に終端状態の場合。
      */
     fun markOutcomeUnknown(): JobExecution {
         check(!status.isTerminal) { "終端状態の実行は変更できない" }
         return transitionTo(ExecutionStatus.OUTCOME_UNKNOWN)
+    }
+
+    /** 継続して追跡できないことを確認したが、停止・結果を確定できない実行を保留する。 */
+    fun markUntrackable(): JobExecution {
+        check(!status.isTerminal) { "終端状態の実行は変更できない" }
+        return transitionTo(ExecutionStatus.UNTRACKABLE)
+    }
+
+    /** 起動時照会で処理中を確認した実行の状態を反映する。 */
+    fun confirmRunning(): JobExecution {
+        check(!status.isTerminal) { "終端状態の実行は変更できない" }
+        return transitionTo(ExecutionStatus.RUNNING)
     }
 
     /**
@@ -150,6 +164,13 @@ class JobExecution private constructor(
         checkCanFinish()
         check(cancellationRequested) { "キャンセル要求が記録されていない実行は中止にできない" }
         return transitionTo(ExecutionStatus.CANCELLED)
+    }
+
+    /** キャンセル要求のない実行について、停止を確認した後に中断として終端させる。 */
+    fun interruptAfterStopConfirmed(): JobExecution {
+        checkCanFinish()
+        check(!cancellationRequested) { "キャンセル要求済みの実行は中断ではなく中止にする" }
+        return transitionTo(ExecutionStatus.INTERRUPTED)
     }
 
     private fun checkCanFinish() {
@@ -231,7 +252,7 @@ interface JobExecutionRepository {
 
     /**
      * ジョブに属する実行を開始時刻の古い順に返す。
-     * 画面に直近の失敗・中止を返すため、この順序を保つ。
+     * 画面に直近の失敗・中止・中断を返すため、この順序を保つ。
      */
     fun findExecutionsByJobId(jobId: JobId): List<JobExecution>
 

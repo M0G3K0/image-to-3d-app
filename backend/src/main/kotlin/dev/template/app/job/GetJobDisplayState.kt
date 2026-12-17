@@ -1,17 +1,18 @@
 package dev.template.app.job
 
-/** 現在位置、現在の実行、利用可能な結果、直近の失敗・中止を画面向けに返す照会結果。 */
+/** 現在位置、現在の実行、利用可能な結果、直近の失敗・中止・中断を画面向けに返す照会結果。 */
 data class JobDisplayState(
     val currentExecution: CurrentExecutionDisplay?,
     val hasAvailableResults: Boolean,
-    val latestFailureOrCancellation: LatestExecutionProblem?,
+    val latestExecutionProblem: LatestExecutionProblem?,
     val currentVersionId: ResultId?
 )
 
 /** 現在の実行状態。確認不能は処理中と区別して返す。 */
 enum class CurrentExecutionStatus {
     RUNNING,
-    OUTCOME_UNKNOWN
+    OUTCOME_UNKNOWN,
+    UNTRACKABLE
 }
 
 /** 画面向けの現在の実行情報。 */
@@ -22,13 +23,14 @@ data class CurrentExecutionDisplay(
     val cancellationRequested: Boolean
 )
 
-/** 直近の失敗または中止の種類。 */
+/** 直近の失敗・中止・中断の種類。 */
 enum class LatestExecutionProblemKind {
     FAILED,
-    CANCELLED
+    CANCELLED,
+    INTERRUPTED
 }
 
-/** 画面向けの直近の失敗・中止情報。 */
+/** 画面向けの直近の失敗・中止・中断情報。 */
 data class LatestExecutionProblem(
     val executionId: ExecutionId,
     val processingName: String,
@@ -59,7 +61,11 @@ class GetJobDisplayState(
 
         val current = unfinished.singleOrNull()?.toCurrentExecutionDisplay()
         val latestProblem = jobExecutions
-            .lastOrNull { it.status == ExecutionStatus.FAILED || it.status == ExecutionStatus.CANCELLED }
+            .lastOrNull {
+                it.status == ExecutionStatus.FAILED ||
+                    it.status == ExecutionStatus.CANCELLED ||
+                    it.status == ExecutionStatus.INTERRUPTED
+            }
             ?.toLatestExecutionProblem()
         val hasAvailableResults = executions.findAvailableResultsByJobId(jobId).isNotEmpty()
         val currentVersionId = currentVersions.findCurrentVersionByJobId(jobId)
@@ -67,7 +73,7 @@ class GetJobDisplayState(
         return JobDisplayState(
             currentExecution = current,
             hasAvailableResults = hasAvailableResults,
-            latestFailureOrCancellation = latestProblem,
+            latestExecutionProblem = latestProblem,
             currentVersionId = currentVersionId
         )
     }
@@ -78,6 +84,7 @@ class GetJobDisplayState(
         status = when (status) {
             ExecutionStatus.RUNNING -> CurrentExecutionStatus.RUNNING
             ExecutionStatus.OUTCOME_UNKNOWN -> CurrentExecutionStatus.OUTCOME_UNKNOWN
+            ExecutionStatus.UNTRACKABLE -> CurrentExecutionStatus.UNTRACKABLE
             else -> error("終端状態は現在の実行として表示しない")
         },
         cancellationRequested = cancellationRequested
@@ -89,7 +96,8 @@ class GetJobDisplayState(
         outcome = when (status) {
             ExecutionStatus.FAILED -> LatestExecutionProblemKind.FAILED
             ExecutionStatus.CANCELLED -> LatestExecutionProblemKind.CANCELLED
-            else -> error("失敗または中止以外は直近の問題として表示しない")
+            ExecutionStatus.INTERRUPTED -> LatestExecutionProblemKind.INTERRUPTED
+            else -> error("失敗・中止・中断以外は直近の問題として表示しない")
         }
     )
 }

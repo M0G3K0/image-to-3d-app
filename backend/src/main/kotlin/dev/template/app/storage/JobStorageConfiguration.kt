@@ -8,15 +8,23 @@ import dev.template.app.job.JobWriteCoordinator
 import dev.template.app.job.RecordExecutionCancellationRequest
 import dev.template.app.job.RecordExecutionOutcome
 import dev.template.app.job.RecordJobInput
+import dev.template.app.job.ReconcileSavedStateOnStartup
 import dev.template.app.job.SelectCurrentVersion
 import dev.template.app.job.StartJobExecution
+import dev.template.app.job.WorkerExecutionInquiry
+import dev.template.app.job.WorkerExecutionStatusReader
 import dev.template.app.preprocessing.PrepareGeneratedInput
 import java.nio.file.Path
+import org.slf4j.LoggerFactory
+import org.springframework.boot.ApplicationRunner
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 
 @Configuration
 class JobStorageConfiguration {
+    private val logger = LoggerFactory.getLogger(JobStorageConfiguration::class.java)
+
     @Bean
     fun appDataRoot(): Path = AppDataDirectory.resolve()
 
@@ -75,4 +83,30 @@ class JobStorageConfiguration {
 
     @Bean
     fun selectCurrentVersion(currentVersions: CurrentVersionRepository) = SelectCurrentVersion(currentVersions)
+
+    /** 実ワーカー照会は後続範囲。接続先がない間は停止・生存を推測せず確認不能にする。 */
+    @Bean
+    @ConditionalOnMissingBean(WorkerExecutionStatusReader::class)
+    fun workerExecutionStatusReader(): WorkerExecutionStatusReader =
+        WorkerExecutionStatusReader { WorkerExecutionInquiry.CONFIRMATION_UNKNOWN }
+
+    @Bean
+    fun reconcileSavedStateOnStartup(
+        store: FileSystemJobStore,
+        workerStatus: WorkerExecutionStatusReader,
+        writes: JobWriteCoordinator
+    ) = ReconcileSavedStateOnStartup(store, store, workerStatus, writes)
+
+    @Bean
+    fun startupReconciliationRunner(reconciliation: ReconcileSavedStateOnStartup): ApplicationRunner =
+        ApplicationRunner { _ ->
+            val report = reconciliation.execute()
+            val counts = report.executions.groupingBy { it.inquiry }.eachCount()
+            logger.info(
+                "起動時の保存状態照合を完了: 読取可能なジョブ={}, 保留項目={}, 実行照会={}",
+                report.readableJobCount,
+                report.findings.groupingBy { it::class.simpleName }.eachCount(),
+                counts
+            )
+        }
 }
