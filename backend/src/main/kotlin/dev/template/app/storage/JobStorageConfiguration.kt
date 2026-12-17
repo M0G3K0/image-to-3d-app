@@ -8,6 +8,7 @@ import dev.template.app.job.RecordExecutionCancellationRequest
 import dev.template.app.job.RecordExecutionOutcome
 import dev.template.app.job.RecordJobInput
 import dev.template.app.job.StartJobExecution
+import dev.template.app.preprocessing.PrepareGeneratedInput
 import java.nio.file.Path
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -23,6 +24,9 @@ class JobStorageConfiguration {
     @Bean
     fun fileSystemJobStore(root: Path, writes: JobWriteCoordinator): FileSystemJobStore =
         FileSystemJobStore(root, writes)
+
+    @Bean
+    fun prepareGeneratedInput(store: FileSystemJobStore) = PrepareGeneratedInput(store)
 
     @Bean
     fun fileSystemResultFiles(root: Path): FileSystemResultFiles = FileSystemResultFiles(root)
