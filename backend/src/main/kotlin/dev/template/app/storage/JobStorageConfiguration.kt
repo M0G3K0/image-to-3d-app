@@ -15,6 +15,7 @@ import dev.template.app.job.StartJobExecution
 import dev.template.app.job.WorkerExecutionInquiry
 import dev.template.app.job.WorkerExecutionStatusReader
 import dev.template.app.preprocessing.PrepareGeneratedInput
+import dev.template.app.worker.FinalizeAlignedMeshResult
 import java.nio.file.Path
 import org.slf4j.LoggerFactory
 import org.springframework.boot.ApplicationRunner
@@ -75,6 +76,12 @@ class JobStorageConfiguration {
         files: FileSystemResultFiles,
         writes: JobWriteCoordinator
     ) = FinalizeExecutionResult(executions, outcomes, currentVersions, files, writes)
+
+    @Bean
+    fun finalizeAlignedMeshResult(
+        executions: JobExecutionRepository,
+        resultFinalizer: FinalizeExecutionResult
+    ) = FinalizeAlignedMeshResult(executions, resultFinalizer)
 
     @Bean
     fun getJobDisplayState(

@@ -57,7 +57,9 @@ data class WorkerExecutionRequest(
 data class WorkerExecutionSnapshot(
     val executionId: ExecutionId,
     val state: WorkerExecutionState,
-    val outputReferences: List<String> = emptyList()
+    val outputReferences: List<String> = emptyList(),
+    val outputFormatIdentifier: String? = null,
+    val appliedConditions: Map<String, String> = emptyMap()
 )
 
 sealed interface WorkerSubmission {
@@ -189,10 +191,26 @@ class WorkerExecutionClient(
             if (!reference.isTextual) return null
             outputReferences += reference.asString()
         }
+        val formatNode = node.get("outputFormatIdentifier")
+        if (formatNode == null) return null
+        val outputFormatIdentifier = when {
+            formatNode.isNull -> null
+            formatNode.isTextual && formatNode.asString().isNotBlank() -> formatNode.asString()
+            else -> return null
+        }
+        val conditionsNode = node.path("appliedConditions")
+        if (!conditionsNode.isObject) return null
+        val appliedConditions = linkedMapOf<String, String>()
+        for (field in conditionsNode.properties()) {
+            if (!field.value.isTextual) return null
+            appliedConditions[field.key] = field.value.asString()
+        }
         WorkerExecutionSnapshot(
             executionId = actualId,
             state = WorkerExecutionState.valueOf(node.path("status").asString()),
-            outputReferences = outputReferences
+            outputReferences = outputReferences,
+            outputFormatIdentifier = outputFormatIdentifier,
+            appliedConditions = appliedConditions
         )
     }.getOrNull()
 

@@ -18,9 +18,9 @@ from worker.execution import (
     ExecutionIdConflict,
     ExecutionRegistry,
 )
-from worker.mask_candidate import create_processing_handler
+from worker.processing import create_processing_handler
 
-CONTRACT_VERSION = '4'
+CONTRACT_VERSION = '5'
 MAX_REQUEST_BYTES = 1024 * 1024
 
 
@@ -181,6 +181,8 @@ def create_server(secret, processor=None, port=0):
                 'executionId': snapshot.execution_id,
                 'status': snapshot.status.value,
                 'outputReferences': list(snapshot.output_references),
+                'outputFormatIdentifier': snapshot.output_format_identifier,
+                'appliedConditions': dict(snapshot.applied_conditions or {}),
             }
 
         def _json_response(self, status, payload, headers=None):

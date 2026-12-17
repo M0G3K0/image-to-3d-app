@@ -93,7 +93,9 @@ data class WorkerExecutionWorkspace internal constructor(
 /** 成功状態と実在するoutputs内のファイルがそろった場合だけ、確定処理へ渡せる型。 */
 data class VerifiedWorkerExecutionOutputs internal constructor(
     val executionId: ExecutionId,
-    val files: List<Path>
+    val files: List<Path>,
+    val outputFormatIdentifier: String?,
+    val appliedConditions: Map<String, String>
 )
 
 object WorkerExecutionOutputs {
@@ -130,6 +132,11 @@ object WorkerExecutionOutputs {
             file
         }
         check(files.distinct().size == files.size) { "ワーカー出力参照が重複している" }
-        return VerifiedWorkerExecutionOutputs(snapshot.executionId, files)
+        return VerifiedWorkerExecutionOutputs(
+            snapshot.executionId,
+            files,
+            snapshot.outputFormatIdentifier,
+            snapshot.appliedConditions.toMap()
+        )
     }
 }

@@ -9,7 +9,7 @@ import time
 import unittest
 from pathlib import Path
 
-from worker.execution import Execution, ExecutionBusy, ExecutionIdConflict, ExecutionRegistry
+from worker.execution import Execution, ExecutionBusy, ExecutionIdConflict, ExecutionRegistry, ProcessingResult
 from worker.server import CONTRACT_VERSION, create_server
 
 
@@ -142,6 +142,8 @@ class WorkerExecutionHttpTest(unittest.TestCase):
             'executionId': 'run-lost-ack',
             'status': 'RUNNING',
             'outputReferences': [],
+            'outputFormatIdentifier': None,
+            'appliedConditions': {},
         })
 
         status, duplicate = self._request('POST', '/executions', self._body('run-lost-ack'))
@@ -187,7 +189,49 @@ class WorkerExecutionHttpTest(unittest.TestCase):
                 'executionId': 'run-output',
                 'status': 'SUCCEEDED',
                 'outputReferences': [output_name],
+                'outputFormatIdentifier': None,
+                'appliedConditions': {},
             })
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+    def test_success_snapshot_returns_format_and_applied_transform_metadata(self):
+        self.release.set()
+
+        def processor(execution):
+            reference = execution.workspace.write_output(
+                'aligned.obj', lambda stream: stream.write(b'v 0 0 0\n')
+            )
+            return ProcessingResult(
+                (reference,),
+                'obj',
+                {
+                    'coordinateTransform': '[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]]',
+                    'rotationApplied': 'false',
+                    'rotationReason': 'principal_eigenvalues_too_close',
+                },
+            )
+
+        server = create_server(self.secret, processor)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            self._request('POST', '/executions', self._body('run-alignment'), server)
+            deadline = time.monotonic() + 1
+            while time.monotonic() < deadline:
+                _, snapshot = self._request('GET', '/executions/run-alignment', server=server)
+                if snapshot['status'] != 'RUNNING':
+                    break
+                time.sleep(0.01)
+            self.assertEqual(snapshot['status'], 'SUCCEEDED')
+            self.assertEqual(snapshot['outputFormatIdentifier'], 'obj')
+            self.assertEqual(
+                snapshot['appliedConditions']['rotationReason'],
+                'principal_eigenvalues_too_close',
+            )
+            self.assertIn('coordinateTransform', snapshot['appliedConditions'])
         finally:
             server.shutdown()
             server.server_close()
@@ -215,6 +259,8 @@ class WorkerExecutionHttpTest(unittest.TestCase):
                 'executionId': 'run-invalid-output',
                 'status': 'FAILED',
                 'outputReferences': [],
+            'outputFormatIdentifier': None,
+            'appliedConditions': {},
             })
         finally:
             server.shutdown()

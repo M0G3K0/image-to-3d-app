@@ -53,7 +53,7 @@ class WorkerConnectionTest {
     fun `同じ契約版でも別の接続先を拒否する`() {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/handshake") { exchange ->
-            exchange.responseHeaders.add("X-Contract-Version", "4")
+            exchange.responseHeaders.add("X-Contract-Version", WorkerConnection.VERSION)
             exchange.responseHeaders.add("X-Worker-Proof", "wrong")
             exchange.sendResponseHeaders(200, -1)
             exchange.close()
@@ -70,7 +70,7 @@ class WorkerConnectionTest {
         val release = CountDownLatch(1)
         server.createContext("/handshake") { exchange ->
             try {
-                exchange.responseHeaders.add("X-Contract-Version", "4")
+                exchange.responseHeaders.add("X-Contract-Version", WorkerConnection.VERSION)
                 exchange.sendResponseHeaders(200, 1)
                 exchange.responseBody.flush()
                 release.await(15, TimeUnit.SECONDS)

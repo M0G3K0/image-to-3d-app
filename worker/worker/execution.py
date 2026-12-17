@@ -49,6 +49,37 @@ class ExecutionSnapshot:
     execution_id: str
     status: ExecutionStatus
     output_references: tuple[str, ...] = ()
+    output_format_identifier: str | None = None
+    applied_conditions: Mapping[str, str] | None = None
+
+    def __post_init__(self):
+        conditions = dict(self.applied_conditions or {})
+        if any(not isinstance(key, str) or not isinstance(value, str) for key, value in conditions.items()):
+            raise TypeError('applied_conditions must contain string keys and values')
+        if self.output_format_identifier is not None and not self.output_format_identifier.strip():
+            raise ValueError('output_format_identifier must not be empty')
+        object.__setattr__(self, 'applied_conditions', conditions)
+
+
+@dataclass(frozen=True)
+class ProcessingResult:
+    """Published files plus metadata that the backend records with the result."""
+
+    output_references: tuple[str, ...]
+    output_format_identifier: str | None = None
+    applied_conditions: Mapping[str, str] | None = None
+
+    def __post_init__(self):
+        references = tuple(self.output_references)
+        conditions = dict(self.applied_conditions or {})
+        if any(not isinstance(reference, str) or not reference for reference in references):
+            raise TypeError('output_references must contain non-empty strings')
+        if any(not isinstance(key, str) or not isinstance(value, str) for key, value in conditions.items()):
+            raise TypeError('applied_conditions must contain string keys and values')
+        if self.output_format_identifier is not None and not self.output_format_identifier.strip():
+            raise ValueError('output_format_identifier must not be empty')
+        object.__setattr__(self, 'output_references', references)
+        object.__setattr__(self, 'applied_conditions', conditions)
 
 
 class ExecutionBusy(Exception):
@@ -68,10 +99,13 @@ class ExecutionRegistry:
     a restarted worker does not resume previous tasks.
     """
 
-    def __init__(self, processor: Callable[[Execution], list[str] | tuple[str, ...] | None] | None = None):
+    def __init__(self, processor: Callable[[Execution], list[str] | tuple[str, ...] | ProcessingResult | None] | None = None):
         self._processor = processor or self._processor_unavailable
         self._lock = threading.Lock()
-        self._records: dict[str, tuple[str, ExecutionStatus, tuple[str, ...]]] = {}
+        self._records: dict[
+            str,
+            tuple[str, ExecutionStatus, tuple[str, ...], str | None, Mapping[str, str]],
+        ] = {}
         self._active_execution_id: str | None = None
 
     @staticmethod
@@ -100,15 +134,21 @@ class ExecutionRegistry:
         with self._lock:
             previous = self._records.get(execution.execution_id)
             if previous is not None:
-                previous_fingerprint, previous_status, previous_outputs = previous
+                previous_fingerprint, previous_status, previous_outputs, previous_format, previous_conditions = previous
                 if previous_fingerprint != fingerprint:
                     raise ExecutionIdConflict(execution.execution_id)
-                return False, ExecutionSnapshot(execution.execution_id, previous_status, previous_outputs)
+                return False, ExecutionSnapshot(
+                    execution.execution_id,
+                    previous_status,
+                    previous_outputs,
+                    previous_format,
+                    previous_conditions,
+                )
 
             if self._active_execution_id is not None:
                 raise ExecutionBusy(self._active_execution_id)
 
-            self._records[execution.execution_id] = (fingerprint, ExecutionStatus.RUNNING, ())
+            self._records[execution.execution_id] = (fingerprint, ExecutionStatus.RUNNING, (), None, {})
             self._active_execution_id = execution.execution_id
             task = threading.Thread(
                 target=self._run,
@@ -119,14 +159,22 @@ class ExecutionRegistry:
             try:
                 task.start()
             except Exception:
-                self._records[execution.execution_id] = (fingerprint, ExecutionStatus.FAILED, ())
+                self._records[execution.execution_id] = (fingerprint, ExecutionStatus.FAILED, (), None, {})
                 self._active_execution_id = None
                 return True, ExecutionSnapshot(execution.execution_id, ExecutionStatus.FAILED)
             return True, ExecutionSnapshot(execution.execution_id, ExecutionStatus.RUNNING)
 
     def _run(self, execution: Execution) -> None:
         try:
-            outputs = tuple(self._processor(execution) or ())
+            processed = self._processor(execution)
+            if isinstance(processed, ProcessingResult):
+                outputs = processed.output_references
+                output_format_identifier = processed.output_format_identifier
+                applied_conditions = dict(processed.applied_conditions or {})
+            else:
+                outputs = tuple(processed or ())
+                output_format_identifier = None
+                applied_conditions = {}
             if outputs:
                 outputs = execution.workspace.verify_output_references(outputs)
             status = ExecutionStatus.SUCCEEDED
@@ -134,9 +182,17 @@ class ExecutionRegistry:
             # Keep diagnostics out of the protocol response and request logs.
             status = ExecutionStatus.FAILED
             outputs = ()
+            output_format_identifier = None
+            applied_conditions = {}
         with self._lock:
-            fingerprint, _, _ = self._records[execution.execution_id]
-            self._records[execution.execution_id] = (fingerprint, status, outputs)
+            fingerprint, _, _, _, _ = self._records[execution.execution_id]
+            self._records[execution.execution_id] = (
+                fingerprint,
+                status,
+                outputs,
+                output_format_identifier,
+                applied_conditions,
+            )
             if self._active_execution_id == execution.execution_id:
                 self._active_execution_id = None
 
@@ -145,4 +201,4 @@ class ExecutionRegistry:
             record = self._records.get(execution_id)
             if record is None:
                 return None
-            return ExecutionSnapshot(execution_id, record[1], record[2])
+            return ExecutionSnapshot(execution_id, record[1], record[2], record[3], record[4])
