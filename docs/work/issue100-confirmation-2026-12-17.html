@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ジョブと入力を記録する（#100）</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    #requirement-coverage .dod-coverage { width: 100%; margin: .75rem 0; border-collapse: collapse; table-layout: fixed; }
+    #requirement-coverage .dod-coverage th, #requirement-coverage .dod-coverage td { padding: .5rem; border: 1px solid #d0d7de; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    #requirement-coverage .dod-coverage th:nth-child(2) { width: 5.5rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+</style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title"><span class="formal-title">ジョブと入力を記録する</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/100">#100</a>）</h1>
+  </header>
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>実行結果を正しく扱うには、どの画像・確定マスク・注記を使ったかを後から確かめられる必要がある。編集を続ける間も実行開始時点の入力が変わらないジョブ記録が必要だった。</p>
+    </section>
+    <section id="purpose">
+      <h2>目的</h2>
+      <p>画像参照、確定マスク版、注記を実行開始時点の入力としてジョブに記録し、後から編集しても記録が変わらない境界を用意する。</p>
+    </section>
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">画像参照・確定マスク版・注記を持つジョブ記録と、記録・読取を担う JobRepository の境界を追加した。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">開始時の値を JobInputSnapshot に取り込み、後からのマスク・注記編集が記録を変えないテストを追加した。 <a href="#evidence-1">[証跡1]</a></li>
+      </ul>
+    </section>
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="tests-ci">自動テストで、ジョブ入力の読み戻しと編集後も固定済みマスク版・注記が保たれることを確認した。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">最終PRコミットに対するバックエンド・フロントエンド・ワーカー・CI gate のチェックが成功した。 <a href="#evidence-2">[証跡2]</a></li>
+      </ul>
+    </section>
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/323">PR #323</a>はマージ済み。対象外: 実ファイル保存（<a href="https://github.com/M0G3K0/image-to-3d-app/issues/109">Issue #109</a>）、実行状態管理（<a href="https://github.com/M0G3K0/image-to-3d-app/issues/101">Issue #101</a>）、編集状態の分離（<a href="https://github.com/M0G3K0/image-to-3d-app/issues/113">Issue #113</a>）。未実施: Windows実機確認（<a href="https://github.com/M0G3K0/image-to-3d-app/issues/37">Issue #37</a>の後続確認）。</p>
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="tests-ci">ジョブ入力の固定テスト</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>インメモリ保存境界へ開始時の画像・確定マスク版・注記を記録して読み戻し、編集側を別マスク版と注記に差し替えた。</dd>
+          <dt>結果</dt>
+          <dd>編集用マスクを mask-v1 から mask-v2、注記を「開始時の注記」から「編集後の注記」へ差し替えた後も、記録側は開始時の値を保った。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/blob/76890784c3d48b85817cc39cc73037f1ed682de7/backend/src/test/kotlin/dev/template/app/job/RecordJobInputTest.kt#L28-L47">固定入力テスト</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="tests-ci">最終PRのCI</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>マージ対象の最終PRコミットで、バックエンド・フロントエンド・ワーカー・タイトル検査・CI gate の結果を確認した。</dd>
+          <dt>結果</dt>
+          <dd>必要なチェックは成功。一度の依存取得失敗は失敗ジョブを再実行して解消した。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49946338541">最終CI実行</a></dd>
+        </dl>
+      </article>
+    </section>
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul><li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/323">PR #323</a>はマージ済み。</li></ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: 実ファイルへの永続化（<a href="https://github.com/M0G3K0/image-to-3d-app/issues/109">Issue #109</a>）、実行状態と結果の管理（<a href="https://github.com/M0G3K0/image-to-3d-app/issues/101">Issue #101</a>）、編集中マスクと確定入力を分けて復元する仕組み（<a href="https://github.com/M0G3K0/image-to-3d-app/issues/113">Issue #113</a>）。Windows実機確認は今回実施していない。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/37#issuecomment-7339415378">Issue #37の決定</a>では、実機確認を個別実装Issueの完了条件から外し、後続で追うと定めている。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <table id="dod-coverage-100" class="dod-coverage" data-issue-number="100">
+          <thead><tr><th scope="col">完了条件</th><th scope="col">判定</th><th scope="col">根拠</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="dod-condition">ジョブと入力を記録し、実行開始時点の入力を固定できる。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/323">PR #323</a>でジョブ記録・入力スナップショット・保存境界を追加。ファイルへの永続化は含めない。</td>
+            </tr>
+            <tr>
+              <td class="dod-condition">編集中のマスクの変更で固定済み入力が変わらないことを自動テストで確認する。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/blob/76890784c3d48b85817cc39cc73037f1ed682de7/backend/src/test/kotlin/dev/template/app/job/RecordJobInputTest.kt#L28-L47">固定入力テスト</a>で別マスク版と注記への編集後も、記録済み値が開始時の値を保つ。</td>
+            </tr>
+            <tr>
+              <td class="dod-condition">CI を通す。ひかこの Windows 実機確認は <a href="https://github.com/M0G3K0/image-to-3d-app/issues/37" aria-label="Issue #37"><span hidden>Issue </span>#37</a> の後続一覧で追う。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49946338541">最終CI実行</a>は成功。Windows実機確認は未実施で、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/37#issuecomment-7339415378">Issue #37の決定</a>どおり後続確認に残す。</td>
+            </tr>
+          </tbody>
+        </table>
+        <ul>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/100">Issue #100の境界</a>: 本Issueは入力をジョブへ記録し固定する契約まで。実保存・実行状態・編集状態の復元はそれぞれ後続の対象。</li>
+        </ul>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>依頼者: 進行管理担当（シグマ）／受注者: 実装担当（Codex）</dd>
+        <dt>HTML作成者</dt><dd>実装担当（Codex）</dd>
+        <dt>役割</dt><dd>実装担当がコード・テスト・CIを確認し、POが最終判断を行う。</dd>
+        <dt>正本の版</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/commit/76890784c3d48b85817cc39cc73037f1ed682de7">コミット7689078</a></dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/100">Issue #100</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/323">PR #323</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/blob/main/docs/specs/job-execution.md">ジョブ実行仕様</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/37#issuecomment-7339415378">Issue #37の決定</a>。</dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none"><li>自動レビューの指摘なし。 <a href="https://github.com/M0G3K0/image-to-3d-app/pull/323#issuecomment-7791002567">レビュー記録</a></li></ul>
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li><time datetime="2026-12-02">2026-12-02</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/issues/100">Issue #100</a>に、画像・確定マスク・注記をジョブへ結び付け、実行時の入力を固定する目的と完了条件が記録された。</li>
+        <li><time datetime="2026-12-17">2026-12-17</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/323">PR #323</a>がコミット <a href="https://github.com/M0G3K0/image-to-3d-app/commit/76890784c3d48b85817cc39cc73037f1ed682de7">7689078</a>でマージされ、最終CIは成功した。対象Issueは現在もOpenであり、Done判断はPOに残っている。</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
