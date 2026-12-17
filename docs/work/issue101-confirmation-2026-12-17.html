@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>処理の実行と結果を管理する（#101）</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    #requirement-coverage .dod-coverage { width: 100%; margin: .75rem 0; border-collapse: collapse; table-layout: fixed; }
+    #requirement-coverage .dod-coverage th, #requirement-coverage .dod-coverage td { padding: .5rem; border: 1px solid #d0d7de; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    #requirement-coverage .dod-coverage th:nth-child(2) { width: 5.5rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+</style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title"><span class="formal-title">処理の実行と結果を管理する</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/101">#101</a>）</h1>
+  </header>
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>実行結果を正しく扱うには、処理の試行と利用可能な成功結果を分けて追う必要がある。実行と結果の管理は状態の返却・キャンセル・保存結合すべての土台であり、後続実行の失敗から過去の成功結果を守る管理が必要だった。</p>
+    </section>
+    <section id="purpose">
+      <h2>目的</h2>
+      <p><a href="https://github.com/M0G3K0/image-to-3d-app/issues/100">Issue #100</a>で記録した固定入力を使い、実行IDごとの状態を管理して成功確定出力を利用可能な結果に登録する。保存とワーカーは代役で確かめ、実ファイル確定・復旧と実ワーカー接続は今回の対象にしない。</p>
+    </section>
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">実行IDごとに入力・処理種別・状態を持つ記録と、固定入力から実行を開始する処理を加えた。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">成功・失敗・結果未確認・停止確認後の中止を区別し、終端状態を上書きできない状態遷移を加えた。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">確定出力を実行に結び付く利用可能な結果として記録する保存境界を定め、以前の結果を保持する契約を加えた。 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="work-item">保存とワーカーの代役を使い、実行状態・結果・更新競合を確かめる自動テストを加えた。 <a href="#evidence-1">[証跡1]</a></li>
+      </ul>
+    </section>
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="tests-ci">自動テストで、実行ごとの状態と結果登録、後続失敗後の成功結果保持、中止・未確認・競合更新の区別を確認した。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="other">保存境界とワーカーの代役を使う範囲にとどまり、実ファイル確定・復旧と実ワーカー接続を含めていないことを差分で確認した。 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">最終PRコミットのCIとタイトル検査が成功し、自動レビューに指摘がなかった。 <a href="#evidence-3">[証跡3]</a></li>
+      </ul>
+    </section>
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/324">PR #324</a>はマージ済み。対象外: 実ファイルの確定・復旧、実ワーカー接続、利用者向けキャンセル操作。未実施: Windows実機確認（<a href="https://github.com/M0G3K0/image-to-3d-app/issues/37">Issue #37</a>の後続確認）。</p>
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="tests-ci">実行状態と結果の自動テスト</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>インメモリ保存境界とワーカー代役で実行を開始し、成功・失敗・中止・結果未確認の記録と競合更新をテストした。</dd>
+          <dt>結果</dt>
+          <dd>バックエンド15件の自動テスト（本変更8件）が成功した。成功結果は後続失敗後も残り、中止は停止確認後だけ記録された。未確認は終端にならず、古い状態からの競合更新も拒否された。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/blob/5baa499ed60145eb92409e5bd80f9db8edbff4db/backend/src/test/kotlin/dev/template/app/job/JobExecutionTest.kt#L30-L136">状態・結果テスト</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49955847248">CIテスト実行</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="other">保存とワーカーの境界</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>PR差分、リポジトリ境界、インメモリ保存代役とワーカー代役のテスト実装を確認した。</dd>
+          <dt>結果</dt>
+          <dd>確定出力参照と状態・結果の保存契約を追加した。実ファイルの確定・復旧と実ワーカー接続は含めていない。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/324">PR #324</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/blob/5baa499ed60145eb92409e5bd80f9db8edbff4db/backend/src/main/kotlin/dev/template/app/job/JobExecution.kt#L138-L163">保存境界</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/blob/5baa499ed60145eb92409e5bd80f9db8edbff4db/backend/src/test/kotlin/dev/template/app/job/JobExecutionTest.kt#L182-L230">テスト代役</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-3" data-proof-kind="tests-ci">CIと自動レビュー</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>PRの検証対象コミット 4a26446 のActions結果と自動レビューを確認し、別にマージコミットも読み戻した。</dd>
+          <dt>結果</dt>
+          <dd>検証対象コミット 4a26446 でバックエンド、フロントエンド、ワーカー、パス検査、CI gate、タイトル検査が成功し、自動コードレビューは指摘なし。PRは 5baa499 にsquashマージされた。文書・配布スクリプトのジョブは対象外でスキップされた。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49955847248">テストCI</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49955847298">タイトル検査</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/324#issuecomment-7792357251">自動レビュー</a></dd>
+        </dl>
+      </article>
+    </section>
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul><li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/324">PR #324</a>はマージ済み。</li></ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: 実ファイルの確定・永続化と復旧、実ワーカーとの接続、利用者向けキャンセル要求の受付・画面操作。中止結果の記録は、停止が確認された後の契約だけを実装した。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/30#issuecomment-7337660104">Issue #30の確定記録</a>にある利用者キャンセルの第一版採用はPO確認待ちであり、本変更では採否を決めていない。Windows実機確認は未実施で、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/37">Issue #37</a>の後続確認に残す。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <table id="dod-coverage-101" class="dod-coverage" data-issue-number="101">
+          <thead><tr><th scope="col">完了条件</th><th scope="col">判定</th><th scope="col">根拠</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="dod-condition">実行 ID ごとに実行の状態と終端状態を管理し、成功して確定した出力を利用可能な結果として登録する。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/commit/5baa499ed60145eb92409e5bd80f9db8edbff4db">マージコミット</a>で実行ID・状態・結果の契約を追加し、<a href="https://github.com/M0G3K0/image-to-3d-app/blob/5baa499ed60145eb92409e5bd80f9db8edbff4db/backend/src/test/kotlin/dev/template/app/job/JobExecutionTest.kt#L30-L48">成功結果テスト</a>で当該実行の結果登録を確認した。</td>
+            </tr>
+            <tr>
+              <td class="dod-condition">成功・失敗・中止の区別と、後続実行の失敗でも過去の成功結果が利用可能であることを自動テストで確認する。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/blob/5baa499ed60145eb92409e5bd80f9db8edbff4db/backend/src/test/kotlin/dev/template/app/job/JobExecutionTest.kt#L50-L136">状態・保持テスト</a>で先行成功結果の保持、中止と失敗の区別、未確認の非終端扱い、終端後と古い状態からの更新拒否を確認した。</td>
+            </tr>
+            <tr>
+              <td class="dod-condition">保存境界と worker は代役で確認する。実ファイルの確定・復旧と worker 接続は含めない。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/324">PR #324</a>と<a href="https://github.com/M0G3K0/image-to-3d-app/blob/5baa499ed60145eb92409e5bd80f9db8edbff4db/backend/src/test/kotlin/dev/template/app/job/JobExecutionTest.kt#L182-L230">代役テスト</a>で確認した。実ファイル確定・復旧、実worker接続は追加していない。</td>
+            </tr>
+            <tr>
+              <td class="dod-condition">CI を通す。Windows 実機確認は <a href="https://github.com/M0G3K0/image-to-3d-app/issues/37" aria-label="Issue #37"><span hidden>Issue </span>#37</a> の後続一覧で追う。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49955847248">CI実行</a>と<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49955847298">タイトル検査</a>は成功。Windows実機確認は未実施で、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/37">Issue #37</a>の後続確認に残す。</td>
+            </tr>
+          </tbody>
+        </table>
+        <ul>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/101">Issue #101の範囲</a>: 利用者向けキャンセル機能の採否はPO確認待ちであり、この確認HTMLは機能の採否を判断しない。中止状態の記録は停止確認後に限る。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/101">Issue #101の前提</a>: 固定入力はマージ済みの<a href="https://github.com/M0G3K0/image-to-3d-app/pull/323">PR #323</a>のジョブ記録を使う。永続化は保存境界の契約と代役で扱い、実ファイル保存・復旧は含めない。</li>
+        </ul>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>依頼者: 進行管理担当（シグマ）／受注者: 実装担当（Codex）</dd>
+        <dt>HTML作成者</dt><dd>実装担当（Codex）</dd>
+        <dt>役割</dt><dd>実装担当が成果と検証記録を示し、POがIssueをDoneにするか判断する。</dd>
+        <dt>正本の版</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/commit/5baa499ed60145eb92409e5bd80f9db8edbff4db">マージコミット 5baa499</a></dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/101">Issue #101</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/324">PR #324</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/blob/5baa499ed60145eb92409e5bd80f9db8edbff4db/docs/technical-spec.md#L7-L23">共通契約</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/blob/5baa499ed60145eb92409e5bd80f9db8edbff4db/docs/specs/job-execution.md#L63-L68">ジョブ実行仕様</a>。</dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none"><li>自動コードレビューの指摘なし。 <a href="https://github.com/M0G3K0/image-to-3d-app/pull/324#issuecomment-7792357251">レビュー記録</a></li></ul>
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li><time datetime="2026-12-02">2026-12-02</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/issues/101">Issue #101</a>に、実行の試行と利用可能な成功結果を分け、後続失敗から過去結果を守る目的と完了条件が記録された。</li>
+        <li><time datetime="2026-12-17">2026-12-17</time> — 固定入力の前提となる<a href="https://github.com/M0G3K0/image-to-3d-app/pull/323">PR #323</a>が先にマージされ、その記録を使う<a href="https://github.com/M0G3K0/image-to-3d-app/pull/324">PR #324</a>もコミット <a href="https://github.com/M0G3K0/image-to-3d-app/commit/5baa499ed60145eb92409e5bd80f9db8edbff4db">5baa499</a>でマージされた。CIは成功し、自動レビューの指摘はなかった。対象IssueはOpenであり、POの判断はまだ記録されていない。</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
