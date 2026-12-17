@@ -16,8 +16,11 @@ import dev.template.app.job.JobWriteCoordinator
 import dev.template.app.job.ProcessingKind
 import dev.template.app.job.ResultId
 import java.io.IOException
+import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.util.UUID
 import tools.jackson.databind.ObjectMapper
@@ -28,7 +31,8 @@ class FileSystemJobStore(
     root: Path,
     private val writes: JobWriteCoordinator = JobFileWriteCoordinator(root),
     private val mapper: ObjectMapper = jacksonObjectMapper(),
-    private val atomicFileWriter: AtomicFileWriter = NioAtomicFileWriter()
+    private val atomicFileWriter: AtomicFileWriter = NioAtomicFileWriter(),
+    private val atomicDirectoryRegistrar: AtomicDirectoryRegistrar = NioAtomicDirectoryRegistrar()
 ) : JobRepository, JobExecutionRepository {
     private val root = root.toAbsolutePath().normalize()
     private val jobsDirectory = this.root.resolve("jobs")
@@ -44,6 +48,102 @@ class FileSystemJobStore(
     }
 
     override fun findById(id: JobId): JobRecord? = readDocument(id)?.toJobRecord()
+
+    /** PNGと変換条件JSONを同じジョブに登録し、両方がそろった組だけを公開する。 */
+    fun registerGeneratedInput(
+        jobId: JobId,
+        png: ByteArray,
+        conditions: GeneratedInputConditions
+    ): GeneratedInputId {
+        require(isPng(png)) { "生成用画像はPNGでなければならない" }
+
+        return writes.withJobWriteLock(jobId) {
+            if (readDocument(jobId) == null) throw NoSuchElementException("所有ジョブが見つからない: $jobId")
+
+            val generatedInputsDirectory = generatedInputsDirectory(jobId)
+            rejectSymbolicLink(generatedInputsDirectory, "派生入力フォルダ")
+            if (Files.exists(generatedInputsDirectory, NOFOLLOW_LINKS) && !Files.isDirectory(generatedInputsDirectory, NOFOLLOW_LINKS)) {
+                throw IOException("派生入力の保存先が通常のフォルダではない: $generatedInputsDirectory")
+            }
+            Files.createDirectories(generatedInputsDirectory)
+            rejectSymbolicLink(generatedInputsDirectory, "派生入力フォルダ")
+
+            val id = GeneratedInputId(UUID.randomUUID())
+            val stagingDirectory = Files.createTempDirectory(generatedInputsDirectory, ".pending-")
+            try {
+                atomicFileWriter.replace(stagingDirectory.resolve(IMAGE_FILE_NAME), png)
+                val record = conditions.toPersisted(id, jobId)
+                val recordBytes = try {
+                    mapper.writeValueAsBytes(record)
+                } catch (failure: Exception) {
+                    throw IOException("生成用画像の変換条件をJSONへ変換できない: $jobId/$id", failure)
+                }
+                atomicFileWriter.replace(stagingDirectory.resolve(RECORD_FILE_NAME), recordBytes)
+                atomicDirectoryRegistrar.register(
+                    stagingDirectory,
+                    generatedInputsDirectory.resolve(id.value.toString())
+                )
+                id
+            } catch (failure: Throwable) {
+                try {
+                    deleteTree(stagingDirectory)
+                } catch (cleanupFailure: Throwable) {
+                    failure.addSuppressed(cleanupFailure)
+                }
+                throw failure
+            }
+        }
+    }
+
+    /** 指定した所有ジョブ内の派生入力を読み戻す。別ジョブの記録は検索しない。 */
+    fun findGeneratedInput(jobId: JobId, id: GeneratedInputId): StoredGeneratedInput? {
+        if (readDocument(jobId) == null) return null
+
+        val generatedInputsDirectory = generatedInputsDirectory(jobId)
+        rejectSymbolicLink(generatedInputsDirectory, "派生入力フォルダ")
+        if (!Files.exists(generatedInputsDirectory, NOFOLLOW_LINKS)) return null
+        if (!Files.isDirectory(generatedInputsDirectory, NOFOLLOW_LINKS)) {
+            throw IOException("派生入力の保存先が通常のフォルダではない: $generatedInputsDirectory")
+        }
+
+        val entryDirectory = generatedInputsDirectory.resolve(id.value.toString())
+        rejectSymbolicLink(entryDirectory, "派生入力記録フォルダ")
+        if (!Files.exists(entryDirectory, NOFOLLOW_LINKS)) return null
+        if (!Files.isDirectory(entryDirectory, NOFOLLOW_LINKS)) {
+            throw IOException("派生入力記録が通常のフォルダではない: $entryDirectory")
+        }
+
+        val recordPath = entryDirectory.resolve(RECORD_FILE_NAME)
+        rejectSymbolicLink(recordPath, "派生入力記録")
+        if (!Files.isRegularFile(recordPath, NOFOLLOW_LINKS)) {
+            throw IOException("派生入力記録JSONがない、または通常ファイルではない: $recordPath")
+        }
+        val record = try {
+            mapper.readValue(Files.readAllBytes(recordPath), PersistedGeneratedInputRecord::class.java)
+        } catch (failure: Exception) {
+            throw IOException("派生入力記録JSONを読み取れない。自動修復せず元のファイルを保持する: $recordPath", failure)
+        }
+        val expectedImageReference = "generated-inputs/${id.value}/$IMAGE_FILE_NAME"
+        if (record.schemaVersion != GENERATED_INPUT_SCHEMA_VERSION) {
+            throw IOException("未対応の派生入力記録版 ${record.schemaVersion}: $recordPath")
+        }
+        if (record.generatedInputId != id.value.toString() || record.jobId != jobId.value.toString()) {
+            throw IOException("派生入力記録のIDまたは所有ジョブが保存先と一致しない: $recordPath")
+        }
+        if (record.generatedImageReference != expectedImageReference) {
+            throw IOException("派生画像参照が記録フォルダ内を指していない: $recordPath")
+        }
+
+        val imagePath = entryDirectory.resolve(IMAGE_FILE_NAME)
+        rejectSymbolicLink(imagePath, "派生画像")
+        if (!Files.isRegularFile(imagePath, NOFOLLOW_LINKS)) {
+            throw IOException("派生PNGがない、または通常ファイルではない: $imagePath")
+        }
+        val png = Files.readAllBytes(imagePath)
+        if (!isPng(png)) throw IOException("派生画像のPNG署名が不正: $imagePath")
+
+        return StoredGeneratedInput(id, jobId, png, record.toConditions())
+    }
 
     override fun saveStarted(execution: JobExecution) = writes.withJobWriteLock(execution.jobId) {
         require(execution.status == ExecutionStatus.RUNNING && !execution.cancellationRequested) {
@@ -190,6 +290,60 @@ class FileSystemJobStore(
         if (Files.isSymbolicLink(path)) throw IOException("${label}がシンボリックリンクのため処理を中止した: $path")
     }
 
+    private fun generatedInputsDirectory(jobId: JobId) = jobDirectory(jobId).resolve(GENERATED_INPUTS_DIRECTORY)
+
+    private fun deleteTree(root: Path) {
+        if (!Files.exists(root, NOFOLLOW_LINKS)) return
+        Files.walkFileTree(root, object : SimpleFileVisitor<Path>() {
+            override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                Files.deleteIfExists(file)
+                return FileVisitResult.CONTINUE
+            }
+
+            override fun postVisitDirectory(directory: Path, failure: IOException?): FileVisitResult {
+                if (failure != null) throw failure
+                Files.deleteIfExists(directory)
+                return FileVisitResult.CONTINUE
+            }
+        })
+    }
+
+    private fun isPng(bytes: ByteArray): Boolean =
+        bytes.size >= PNG_SIGNATURE.size && PNG_SIGNATURE.indices.all { bytes[it] == PNG_SIGNATURE[it] }
+
+    private fun GeneratedInputConditions.toPersisted(id: GeneratedInputId, jobId: JobId) =
+        PersistedGeneratedInputRecord(
+            schemaVersion = GENERATED_INPUT_SCHEMA_VERSION,
+            generatedInputId = id.value.toString(),
+            jobId = jobId.value.toString(),
+            sourceImageReference = sourceImage.value,
+            confirmedMaskReference = confirmedMask.value,
+            cropRectangle = cropRectangle,
+            outputWidth = outputWidth,
+            outputHeight = outputHeight,
+            transformContractVersion = transformContractVersion,
+            backgroundRgb = backgroundRgb,
+            foregroundRatio = foregroundRatio,
+            alphaCompositingRule = alphaCompositingRule,
+            generatedImageReference = "$GENERATED_INPUTS_DIRECTORY/${id.value}/$IMAGE_FILE_NAME"
+        )
+
+    private fun PersistedGeneratedInputRecord.toConditions() = try {
+        GeneratedInputConditions(
+            sourceImage = ImageReference(sourceImageReference),
+            confirmedMask = ConfirmedMaskReference(confirmedMaskReference),
+            cropRectangle = cropRectangle,
+            outputWidth = outputWidth,
+            outputHeight = outputHeight,
+            transformContractVersion = transformContractVersion,
+            backgroundRgb = backgroundRgb,
+            foregroundRatio = foregroundRatio,
+            alphaCompositingRule = alphaCompositingRule
+        )
+    } catch (failure: IllegalArgumentException) {
+        throw IOException("派生入力記録の変換条件が不正: ${generatedInputId}", failure)
+    }
+
     private fun jobDirectory(jobId: JobId) = jobsDirectory.resolve(jobId.value.toString())
     private fun metadataPath(jobId: JobId) = jobDirectory(jobId).resolve("job.json")
 
@@ -265,5 +419,10 @@ class FileSystemJobStore(
 
     private companion object {
         const val SCHEMA_VERSION = 1
+        const val GENERATED_INPUT_SCHEMA_VERSION = 1
+        const val GENERATED_INPUTS_DIRECTORY = "generated-inputs"
+        const val IMAGE_FILE_NAME = "image.png"
+        const val RECORD_FILE_NAME = "record.json"
+        val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
     }
 }
