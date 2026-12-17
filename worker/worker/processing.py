@@ -2,6 +2,7 @@
 
 from worker.execution import Execution, ProcessingResult
 from worker.mask_candidate import MaskCandidateProcessor
+from worker.manual_mesh_adjustment import ManualMeshAdjustmentProcessor
 from worker.mesh_alignment import MeshAlignmentProcessor
 
 
@@ -9,12 +10,15 @@ class ProcessingHandler:
     def __init__(self):
         self._mask_candidate = MaskCandidateProcessor()
         self._mesh_alignment = MeshAlignmentProcessor()
+        self._manual_mesh_adjustment = ManualMeshAdjustmentProcessor()
 
     def __call__(self, execution: Execution) -> ProcessingResult | list[str]:
         if execution.processing_kind == "mask_candidate":
             return self._mask_candidate(execution)
         if execution.processing_kind == "alignment":
             return self._mesh_alignment(execution)
+        if execution.processing_kind == "manual_adjustment":
+            return self._manual_mesh_adjustment(execution)
         raise ValueError("processing kind is not supported by this worker build")
 
 
