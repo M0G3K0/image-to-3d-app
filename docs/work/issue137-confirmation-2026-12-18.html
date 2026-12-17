@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>向きを手動で補正する（#137）</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    #requirement-coverage .dod-coverage { width: 100%; margin: .75rem 0; border-collapse: collapse; table-layout: fixed; }
+    #requirement-coverage .dod-coverage th, #requirement-coverage .dod-coverage td { padding: .5rem; border: 1px solid #d0d7de; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    #requirement-coverage .dod-coverage th:nth-child(2) { width: 5.5rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+</style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title"><span class="formal-title">向きを手動で補正する</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/137">#137</a>）</h1>
+  </header>
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>自動整列の向きが意図に合わない場合でも、利用者が結果を補正できる必要がある。しかし着手時点では、手動回転・微調整・左右反転を行い、元の結果を残した新しい版として保存する仕組みが未実装だった。</p>
+    </section>
+    <section id="purpose">
+      <h2>目的</h2>
+      <p>親 <a href="https://github.com/M0G3K0/image-to-3d-app/issues/29">Issue #29</a> の決定に沿い、各軸の90度回転、傾きの微調整、左右鏡像反転を手動で行い、操作ごとに元版を保った新しい版へ確定する。第一版で鏡像反転を提供する方針はシグマの代理判断であり、POの最終承認とは区別する。</p>
+    </section>
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">ワーカーに手動補正処理を追加: OBJを各軸で回転し、有限角度の微調整と左右反転を実行 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">結果版を確定: 操作と変換の記録を付け、入力版を親とする新しい版として保存 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">鏡像の整合を実装: 既存法線を反射し、面の頂点参照順を反転。欠けた形状の復元は行わない <a href="#evidence-2">[証跡2]</a></li>
+        <li class="work-item">仕様書を更新: 代理判断の状態、ワーカー応答と版確定の契約、未確定の操作条件を反映 <a href="#evidence-5">[証跡5]</a></li>
+      </ul>
+    </section>
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="tests-ci">ワーカーテスト58件とバックエンド境界テストが成功し、手動補正の結果を新しい版として保存する経路を確認 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">鏡像反転後に面の向きと既存法線が整合するテストに成功 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">PRタイトル検査、選択されたCIジョブ、CIゲートが成功。対象外のdeployment-scriptsは変更範囲判定でスキップ <a href="#evidence-3">[証跡3]</a></li>
+        <li class="completion-item" data-proof-kind="other">自動コードレビューはコミット dcf6611 で完了し指摘なし。独立したセキュリティレビューは未実施 <a href="#evidence-4">[証跡4]</a></li>
+        <li class="completion-item" data-proof-kind="other">シグマの代理判断が仕様書へ反映され、PO最終承認とは区別されていることを確認 <a href="#evidence-5">[証跡5]</a></li>
+      </ul>
+    </section>
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/345">PR #345</a>はマージ済み。対象外: 画面上の操作、微調整の刻みと上限の決定。未実施: 独立したセキュリティレビュー、Windows実機での画面操作確認。</p>
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="tests-ci">手動補正から子版を確定する経路</h3>
+        <dl>
+          <dt>やり方</dt><dd>単体テストで90度回転・12.5度微調整・鏡像を確認し、バックエンド境界テストで実ワーカーを通じて回転後に鏡像を適用して各子版を確定。</dd>
+          <dt>結果</dt><dd>ワーカー58件と境界テストが成功。操作・変換記録、版の親子関係、元版の不変を確認。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/345">PR #345</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/8e4e2dd94d5a75fe888a3f57ae1b995cda85febd/worker/tests/test_manual_mesh_adjustment.py">ワーカーテスト</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/8e4e2dd94d5a75fe888a3f57ae1b995cda85febd/backend/src/test/kotlin/dev/template/app/worker/FinalizeManualMeshAdjustmentResultTest.kt">境界テスト</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="tests-ci">鏡像後の面と法線の向き</h3>
+        <dl>
+          <dt>やり方</dt><dd>OBJをX軸反射し、面の頂点参照順と既存法線を変換。幾何法線と保存法線の内積が正になることを検査。</dd>
+          <dt>結果</dt><dd>面参照順の反転と法線反射により、一貫性を保つテストに成功。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/blob/8e4e2dd94d5a75fe888a3f57ae1b995cda85febd/worker/tests/test_manual_mesh_adjustment.py">鏡像テスト</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/345">PR #345</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-3" data-proof-kind="tests-ci">PRのCI</h3>
+        <dl>
+          <dt>やり方</dt><dd>PR head dcf6611に紐づくGitHub Actionsの結果を確認。</dd>
+          <dt>結果</dt><dd>backend・documentation・worker・frontend・CI gateとタイトル検査が成功。deployment-scriptsは変更範囲外でスキップ。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50178940075">テストCI</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50178940091">タイトル検査</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/345/checks">PRチェック</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-4" data-proof-kind="other">自動コードレビュー</h3>
+        <dl>
+          <dt>やり方</dt><dd>PRに記録されたCodexレビューの対象コミットと結果を確認。</dd>
+          <dt>結果</dt><dd>コミット dcf6611 を対象にレビュー完了、指摘なし。独立したセキュリティレビューは実施されていない。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/345#issuecomment-7823950326">レビュー記録</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-5" data-proof-kind="other">代理判断と仕様書への反映</h3>
+        <dl>
+          <dt>やり方</dt><dd>シグマの代理判断コメントと、マージ後の仕様書およびPR差分を照合。</dd>
+          <dt>結果</dt><dd>鏡像反転は第一版で提供する代理方針として記録。PO最終承認とは区別し、微調整条件と画面操作は未確定のまま残した。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/137#issuecomment-7822958156">代理判断記録</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/8e4e2dd94d5a75fe888a3f57ae1b995cda85febd/docs/specs/generation-mesh.md">generation-mesh.md</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/8e4e2dd94d5a75fe888a3f57ae1b995cda85febd/docs/specs/worker-startup.md">worker-startup.md</a></dd>
+        </dl>
+      </article>
+    </section>
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul><li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/345">PR #345</a>はマージ済み（squashコミット <a href="https://github.com/M0G3K0/image-to-3d-app/commit/8e4e2dd94d5a75fe888a3f57ae1b995cda85febd">8e4e2dd</a>）。PR headとマージ後のツリーは一致。</li></ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: 画面の操作・配置、微調整の刻み・上限の決定、POの最終承認、独立したセキュリティレビュー。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <table id="dod-coverage-137" class="dod-coverage" data-issue-number="137">
+          <thead><tr><th scope="col">完了条件</th><th scope="col">判定</th><th scope="col">根拠</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="dod-condition">回転・微調整・反転が新しい版として作られる。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/345">PR #345</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/8e4e2dd94d5a75fe888a3f57ae1b995cda85febd/backend/src/test/kotlin/dev/template/app/worker/FinalizeManualMeshAdjustmentResultTest.kt">子版テスト</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50178940075">CI</a></td>
+            </tr>
+            <tr>
+              <td class="dod-condition">反転時に面の向きと法線の一貫性が保たれることが確認できる。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/blob/8e4e2dd94d5a75fe888a3f57ae1b995cda85febd/worker/tests/test_manual_mesh_adjustment.py">鏡像テスト</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50178940075">CI</a></td>
+            </tr>
+          </tbody>
+        </table>
+        <ul>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/137">Issue #137の本文</a>: 「未決: なし」は正確ではなかったと、現在の確定事項で訂正済み。手動鏡像反転の第一版提供はシグマの代理判断であり、PO最終承認を意味しない。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/137#issuecomment-7822958156">鏡像反転の判断</a>: 第一版で提供する根拠は、Issueの目的と反転時の面・法線整合の完了条件。左右反転は欠けた形状を補うものではない。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/blob/8e4e2dd94d5a75fe888a3f57ae1b995cda85febd/docs/specs/generation-mesh.md">仕様の未確定事項</a>: 微調整の角度刻み・上限と画面操作は未確定。本PRでは画面側を実装していない。</li>
+        </ul>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>シグマ（進行管理担当）からCodex（実装担当）</dd>
+        <dt>HTML作成者</dt><dd>Codex</dd>
+        <dt>役割</dt><dd>進行管理担当が依頼し、実装担当が実施。Done判断はPOが行う。</dd>
+        <dt>正本の版</dt><dd>PR head <a href="https://github.com/M0G3K0/image-to-3d-app/commit/dcf6611094c96a9f58f56a8a44ae5fa2559d3e95">dcf6611</a>・squash <a href="https://github.com/M0G3K0/image-to-3d-app/commit/8e4e2dd94d5a75fe888a3f57ae1b995cda85febd">8e4e2dd</a>。両コミットのツリーは一致。</dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/137">Issue #137</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/29#issuecomment-7336871287">親の決定</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/345">PR #345</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/commit/8e4e2dd94d5a75fe888a3f57ae1b995cda85febd">squashコミット</a></dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none"><li>指摘なし（自動コードレビュー）。独立したセキュリティレビューは未実施。</li></ul>
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li><time datetime="2026-12-02T10:38:23Z">2026-12-02</time> — 手動補正の実装Issueが起票された。親Issueの決定は各軸の90度回転、傾きの微調整、第一版の鏡像反転を含む。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/29#issuecomment-7336871287">親の決定</a></li>
+        <li><time datetime="2026-12-17T22:18:02Z">2026-12-17 22:18 UTC</time> — シグマが鏡像反転を第一版で提供する代理判断を記録。これはPOの最終承認ではない。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/137#issuecomment-7822958156">代理判断記録</a></li>
+        <li><time datetime="2026-12-17T23:03:29Z">2026-12-17 23:03 UTC</time> — 自動コードレビューがPR head dcf6611を対象に完了し、指摘なし。<a href="https://github.com/M0G3K0/image-to-3d-app/pull/345#issuecomment-7823950326">レビュー記録</a></li>
+        <li><time datetime="2026-12-17T23:09:07Z">2026-12-17 23:09 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/345">PR #345</a>がsquashマージされ、コミット <a href="https://github.com/M0G3K0/image-to-3d-app/commit/8e4e2dd94d5a75fe888a3f57ae1b995cda85febd">8e4e2dd</a>となった。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/137">Issue #137</a>はOpenのままで、POのDone判断はこのHTML提示後に残る。</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
