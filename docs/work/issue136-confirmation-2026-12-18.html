@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>自動整列する</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    #requirement-coverage .dod-coverage { width: 100%; margin: .75rem 0; border-collapse: collapse; table-layout: fixed; }
+    #requirement-coverage .dod-coverage th, #requirement-coverage .dod-coverage td { padding: .5rem; border: 1px solid #d0d7de; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    #requirement-coverage .dod-coverage th:nth-child(2) { width: 5.5rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+  </style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title"><span class="formal-title">自動整列する</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/136">#136</a>）</h1>
+  </header>
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>生成結果を扱う人が初期の中心と向きをすばやく整えられることが大切だった。しかし、<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/136">Issue #136</a>は曖昧な形の扱いもコードで確かめるよう求める一方、着手時の技術仕様は整列方式を定めておらず、実装の基準が不足していた。</p>
+    </section>
+    <section id="purpose">
+      <h2>目的</h2>
+      <p>三者で選んだPCA方式を初期候補として実装し、右手系を保ちながら、向きを決めにくい形の扱いと入力版から新しい整列版を作ることを自動テストで確かめる。</p>
+    </section>
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">等重みの頂点PCAと外接箱中心を使うOBJ整列を追加し、軸が曖昧な場合は回転せず中心だけを移動する。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">第1・第2軸だけに符号規則を適用し、第3軸は外積で定めて行列式 +1 を保つようにした。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">ワーカーAPI契約をv5に更新し、変換と回転の有無・理由を返して、整列結果を入力版から派生する新しい版として保存する経路を追加した。 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="work-item">三者の決定と仮置きのしきい値を、生成・整列仕様に記録した。 <a href="#evidence-1">[証跡1]</a></li>
+      </ul>
+    </section>
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="tests-ci">Pythonワーカー全53テストが成功し、対称形・平面形・右手系の条件を確認した。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">バックエンドCIの結合テストで、元の結果を保持し整列版を新規保存することを確認した。 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">最終PRチェックは成功。自動レビューは実装コミットfd5714aで指摘なし、後続の互換修正9eb77d1は再レビューされていない。 <a href="#evidence-3">[証跡3]</a></li>
+      </ul>
+    </section>
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/344">PR #344</a>はマージ済み。対象外: 実モデルOBJ・Blender・Windowsでの見え方の確認。未実施: 実データでのしきい値の妥当性確認。後続の<a href="https://github.com/M0G3K0/image-to-3d-app/issues/162">Issue #162</a>で確認する。</p>
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="tests-ci">整列アルゴリズムの自動テスト</h3>
+        <dl>
+          <dt>やり方</dt><dd>ワーカーの全テストを実行し、PCA整列、曖昧形、右手系を確認。</dd>
+          <dt>結果</dt><dd>全53件が成功。曖昧な軸は回転なしで中心だけを移動し、第1・第2軸の符号規則と第3軸の外積で右手系を保つ動作を確認。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/blob/c60f33d7742953a39425180189af62755f1a87f2/worker/tests/test_mesh_alignment.py">ワーカーテスト</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/136#issuecomment-7821206222">方式決定</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/136#issuecomment-7821551646">符号規則の訂正</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/c60f33d7742953a39425180189af62755f1a87f2/docs/specs/generation-mesh.md">生成・整列仕様</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="tests-ci">入力版の保持と新しい版の保存</h3>
+        <dl>
+          <dt>やり方</dt><dd>Python全テストと、実ワーカー出力を保存へ渡すバックエンド結合テストを実行。</dd>
+          <dt>結果</dt><dd>Python53件成功。結合テストは入力ファイルの保持、親版との関係、座標変換記録、新版の保存を確認。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/blob/c60f33d7742953a39425180189af62755f1a87f2/worker/tests/test_mesh_alignment.py">ワーカーテスト</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/c60f33d7742953a39425180189af62755f1a87f2/backend/src/test/kotlin/dev/template/app/worker/FinalizeAlignedMeshResultTest.kt">保存結合テスト</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50168639337">CI実行</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-3" data-proof-kind="tests-ci">最終CIと自動レビュー</h3>
+        <dl>
+          <dt>やり方</dt><dd>PRの最終チェックと、自動レビューの対象コミットを確認。</dd>
+          <dt>結果</dt><dd>バックエンド・ワーカー・文書・フロントエンド・CIゲートは成功。fd5714aは指摘なし。9eb77d1の互換修正は再レビュー対象外。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/344">PR #344</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50168639337">最終CI</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/344#issuecomment-7822536670">Codexレビュー</a></dd>
+        </dl>
+      </article>
+    </section>
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするかはPOが判断する。</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul><li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/344">PR #344</a>はマージ済み。squashコミットは <code>c60f33d7742953a39425180189af62755f1a87f2</code>。</li></ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: 実モデルOBJ・Blender・Windowsでの見え方の確認。曖昧判定しきい値は実測済みの製品値ではなく仮置きである。実データでの整列品質としきい値は<a href="https://github.com/M0G3K0/image-to-3d-app/issues/162">Issue #162</a>で後続確認する。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <table id="dod-coverage-136" class="dod-coverage" data-issue-number="136">
+          <thead><tr><th scope="col">完了条件</th><th scope="col">判定</th><th scope="col">根拠</th></tr></thead>
+          <tbody>
+            <tr><td class="dod-condition">主軸とバウンディングボックス中心を第一候補として整列結果が作られる。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/blob/c60f33d7742953a39425180189af62755f1a87f2/worker/tests/test_mesh_alignment.py">ワーカー整列テスト</a>と<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50168639337">CI</a>で非対称メッシュの主軸整列と中心移動を確認。</td></tr>
+            <tr><td class="dod-condition">入力の版は壊れず、整列結果は新しい版になる。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/blob/c60f33d7742953a39425180189af62755f1a87f2/backend/src/test/kotlin/dev/template/app/worker/FinalizeAlignedMeshResultTest.kt">バックエンド結合テスト</a>と<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50168639337">CI</a>で入力保持と派生版の保存を確認。</td></tr>
+            <tr><td class="dod-condition"><q>対称物など判断が難しい場合の扱いがコード側で確認できる。</q></td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/blob/c60f33d7742953a39425180189af62755f1a87f2/worker/tests/test_mesh_alignment.py">ワーカー整列テスト</a>と<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50168639337">CI</a>で対称形・平面形が失敗せず回転なしとなることを確認。</td></tr>
+          </tbody>
+        </table>
+        <ul>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/136">Issue #136の要件</a>: 実モデル・Blender・Windowsでの実機確認と、しきい値の妥当性検証。扱いと理由: 今回の完了条件に含めず、未実施として後続の<a href="https://github.com/M0G3K0/image-to-3d-app/issues/162">Issue #162</a>へ残す。</li>
+        </ul>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>シグマ（Muse）とCodex</dd>
+        <dt>HTML作成者</dt><dd>Codex</dd>
+        <dt>役割</dt><dd>実装・確認資料作成はCodex。POによるDone判断はひかこ。</dd>
+        <dt>正本の版</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/commit/c60f33d7742953a39425180189af62755f1a87f2">squash c60f33d</a></dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/136">Issue #136</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/344">PR #344</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/blob/c60f33d7742953a39425180189af62755f1a87f2/docs/specs/generation-mesh.md">整列仕様</a></dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none">
+        <li>自動レビューは実装コミット <code>fd5714a</code> を確認し指摘なし。後続の互換修正 <code>9eb77d1</code> は再レビュー対象になっていない。<a href="https://github.com/M0G3K0/image-to-3d-app/pull/344#issuecomment-7822536670">レビュー記録</a></li>
+      </ul>
+      <h3>実際に起きたこと</h3>
+      <p>POからの差し戻しは0回。着手前に仕様未決で一度停止し、判断を記録してから再開した。</p>
+      <ol>
+        <li><time datetime="2026-12-17T21:13:10Z">2026-12-17 21:13 UTC</time> — 曖昧形の扱いが未確定なため実装を停止。候補Aを提示した。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/136#issuecomment-7821144677">停止記録</a></li>
+        <li><time datetime="2026-12-17T21:15:35Z">2026-12-17 21:15 UTC</time> — Geminiを含む三者で決定的なPCAを初期候補に採用した。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/136#issuecomment-7821206222">方式決定</a></li>
+        <li><time datetime="2026-12-17T21:28:15Z">2026-12-17 21:28 UTC</time> — Codexが右手系と全軸の符号指定の矛盾を指摘。シグマが訂正を受け入れ、第1・第2軸の符号を固定し、第3軸は外積で決める規則にした。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/136#issuecomment-7821551646">訂正記録</a></li>
+        <li><time datetime="2026-12-17T22:03:26Z">2026-12-17 22:03 UTC</time> — 自動レビューは実装コミット <code>fd5714a</code> に指摘なし。後続の互換修正 <code>9eb77d1</code> は再レビューされていない。<a href="https://github.com/M0G3K0/image-to-3d-app/pull/344#issuecomment-7822536670">レビュー記録</a></li>
+        <li><time datetime="2026-12-17T22:15:36Z">2026-12-17 22:15 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/344">PR #344</a>をsquashマージした。IssueはPO判断待ちで開いたまま。コミット <code>c60f33d</code>。</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
