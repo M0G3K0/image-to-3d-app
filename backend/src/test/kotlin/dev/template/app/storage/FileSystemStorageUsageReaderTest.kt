@@ -24,7 +24,8 @@ class FileSystemStorageUsageReaderTest {
         write(root.resolve("jobs/$firstJob/generated-inputs/image.png"), "1234")
         write(root.resolve("jobs/$firstJob/logs/worker.log"), "12")
         write(root.resolve("jobs/$secondJob/job.json"), "12345")
-        write(root.resolve("jobs/legacy-or-staging/item.tmp"), "123456789")
+        val nonCanonicalJobDirectory = UUID.fromString("abcdefab-cdef-abcd-efab-cdefabcdefab").toString().uppercase()
+        write(root.resolve("jobs/$nonCanonicalJobDirectory/item.tmp"), "123456789")
         write(root.resolve("shared.json"), "12345678")
         write(root.resolve(".locks/job.lock"), "123456")
 

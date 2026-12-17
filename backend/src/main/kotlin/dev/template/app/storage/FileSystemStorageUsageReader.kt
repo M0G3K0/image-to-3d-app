@@ -124,7 +124,10 @@ class FileSystemStorageUsageReader(root: Path) : StorageUsageReader {
             root.relativize(path).let { it.nameCount == 1 && it.getName(0).toString() == JOBS_DIRECTORY }
 
         private fun parseJobId(value: String): JobId? =
-            runCatching { JobId(UUID.fromString(value)) }.getOrNull()
+            runCatching { UUID.fromString(value) }
+                .getOrNull()
+                ?.takeIf { it.toString() == value }
+                ?.let(::JobId)
     }
 
     private class MutableMeasurement {
