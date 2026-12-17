@@ -6,6 +6,7 @@ import java.util.UUID
 class StartJobExecution(
     private val jobs: JobRepository,
     private val executions: JobExecutionRepository,
+    private val writes: JobWriteCoordinator = NoOpJobWriteCoordinator,
     private val nextExecutionId: () -> ExecutionId = { ExecutionId(UUID.randomUUID()) }
 ) {
     /**
@@ -14,9 +15,11 @@ class StartJobExecution(
      * @throws NoSuchElementException 指定ジョブが存在しない場合。
      */
     fun execute(jobId: JobId, processingKind: ProcessingKind): JobExecution {
-        val job = jobs.findById(jobId) ?: throw NoSuchElementException("ジョブが見つからない: $jobId")
-        val execution = JobExecution.start(nextExecutionId(), job, processingKind)
-        executions.saveStarted(execution)
-        return execution
+        return writes.withJobWriteLock(jobId) {
+            val job = jobs.findById(jobId) ?: throw NoSuchElementException("ジョブが見つからない: $jobId")
+            val execution = JobExecution.start(nextExecutionId(), job, processingKind)
+            executions.saveStarted(execution)
+            execution
+        }
     }
 }
