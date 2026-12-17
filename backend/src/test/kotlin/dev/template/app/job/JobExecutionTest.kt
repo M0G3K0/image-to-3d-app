@@ -181,7 +181,7 @@ class JobExecutionTest {
 
     /** 実保存の代役。成功状態と結果は同じコミットで更新する。 */
     private class InMemoryJobExecutionRepository : JobExecutionRepository {
-        val savedExecutions = mutableMapOf<ExecutionId, JobExecution>()
+        val savedExecutions = linkedMapOf<ExecutionId, JobExecution>()
         private val results = mutableListOf<AvailableResult>()
 
         override fun saveStarted(execution: JobExecution) {
