@@ -201,9 +201,7 @@ class WorkerExecutionClient(
         val conditionsNode = node.path("appliedConditions")
         if (!conditionsNode.isObject) return null
         val appliedConditions = linkedMapOf<String, String>()
-        val fields = conditionsNode.fields()
-        while (fields.hasNext()) {
-            val field = fields.next()
+        for (field in conditionsNode.properties()) {
             if (!field.value.isTextual) return null
             appliedConditions[field.key] = field.value.asString()
         }
