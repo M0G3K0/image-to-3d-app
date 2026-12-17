@@ -26,6 +26,12 @@ class JobStorageConfiguration {
         FileSystemJobStore(root, writes)
 
     @Bean
+    fun storageUsageReader(root: Path): StorageUsageReader = FileSystemStorageUsageReader(root)
+
+    @Bean
+    fun getStorageUsage(reader: StorageUsageReader) = GetStorageUsage(reader)
+
+    @Bean
     fun prepareGeneratedInput(store: FileSystemJobStore) = PrepareGeneratedInput(store)
 
     @Bean
