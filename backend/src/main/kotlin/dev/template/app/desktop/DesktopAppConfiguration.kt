@@ -42,7 +42,8 @@ class DesktopAppConfiguration {
         mapper: ObjectMapper
     ) = ApplicationRunner { _: ApplicationArguments ->
         try {
-            val status = lifecycle.start(webContext.webServer.port)
+            val server = checkNotNull(webContext.webServer) { "バックエンドのWebサーバーが起動していません" }
+            val status = lifecycle.start(server.port)
             // The launcher consumes this line to open the browser at the actual ephemeral port.
             println("APP_READY ${mapper.writeValueAsString(status)}")
         } catch (failure: DesktopStartupException) {
