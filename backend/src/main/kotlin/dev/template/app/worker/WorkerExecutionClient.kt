@@ -161,9 +161,8 @@ class WorkerExecutionClient(
         val referencesNode = node.path("outputReferences")
         if (!referencesNode.isArray) return null
         val outputReferences = mutableListOf<String>()
-        val referencesIterator = referencesNode.elements()
-        while (referencesIterator.hasNext()) {
-            val reference = referencesIterator.next()
+        for (index in 0 until referencesNode.size()) {
+            val reference = referencesNode.get(index)
             if (!reference.isTextual) return null
             outputReferences += reference.asString()
         }
