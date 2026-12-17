@@ -1,8 +1,10 @@
 """Authenticated local HTTP handshake and execution admission API."""
 
+import errno
 import hashlib
 import hmac
 import json
+import os
 import re
 import sys
 import threading
@@ -21,7 +23,7 @@ CONTRACT_VERSION = '4'
 MAX_REQUEST_BYTES = 1024 * 1024
 
 
-def create_server(secret, processor=None):
+def create_server(secret, processor=None, port=0):
     if not isinstance(secret, bytes) or len(secret) != 32:
         raise ValueError('worker secret must be 32 bytes')
     registry = ExecutionRegistry(processor)
@@ -198,7 +200,7 @@ def create_server(secret, processor=None):
             # Request headers and execution inputs can contain secrets or user data.
             pass
 
-    server = WorkerHttpServer(('127.0.0.1', 0), Handler)
+    server = WorkerHttpServer(('127.0.0.1', port), Handler)
     server.execution_registry = registry
     return server
 
@@ -206,9 +208,18 @@ def create_server(secret, processor=None):
 def main():
     try:
         secret = bytes.fromhex(sys.stdin.readline().strip())
-        server = create_server(secret)
+        requested_port = int(os.environ.get('APP_WORKER_PORT', '0'))
+        if requested_port < 0 or requested_port > 65535:
+            raise ValueError('Invalid worker port')
+        server = create_server(secret, port=requested_port)
     except ValueError:
-        print('Invalid worker startup secret', file=sys.stderr)
+        print('STARTUP_FAILED invalid_worker_configuration', flush=True)
+        print('Invalid worker startup configuration', file=sys.stderr)
+        raise SystemExit(1)
+    except OSError as error:
+        failure = 'worker_port_in_use' if error.errno == errno.EADDRINUSE else 'worker_bind_failed'
+        print(f'STARTUP_FAILED {failure}', flush=True)
+        print('Worker could not bind its loopback port', file=sys.stderr)
         raise SystemExit(1)
     print(server.server_port, flush=True)
     try:

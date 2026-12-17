@@ -1,5 +1,16 @@
 <main>
-  <h1>新しいアプリ</h1>
-  <p>ここからアプリを作りましょう。</p>
-  <a hlmBtn href="https://www.spartan.ng/">spartan/ui</a>
+  <h1>Image to 3D</h1>
+  <p role="status" aria-live="polite">{{ message() }}</p>
+
+  @if (status(); as current) {
+    <dl>
+      <dt>画面・バックエンド</dt>
+      <dd>{{ current.backendAddress }}</dd>
+      <dt>ワーカー</dt>
+      <dd>{{ current.workerAddress }}</dd>
+    </dl>
+    <button hlmBtn type="button" [disabled]="busy()" (click)="requestShutdown()">
+      アプリを終了
+    </button>
+  }
 </main>

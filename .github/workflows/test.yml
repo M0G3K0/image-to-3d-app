@@ -86,6 +86,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - if: matrix.path == 'backend'
+        run: python3 -m unittest discover -s launcher/tests -p 'test_*.py'
       - run: chmod +x gradlew
       - run: ./gradlew test bootJar
   worker:
