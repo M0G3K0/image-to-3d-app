@@ -56,6 +56,7 @@ class GetJobDisplayStateTest {
             ),
             state.latestFailureOrCancellation
         )
+        assertEquals(fixture.executions.findAvailableResultsByJobId(job.id).single().id, state.currentVersionId)
     }
 
     @Test
@@ -116,7 +117,7 @@ class GetJobDisplayStateTest {
         val fixture = Fixture()
         val job = fixture.createJob()
 
-        assertEquals(JobDisplayState(null, false, null), fixture.query.execute(job.id))
+        assertEquals(JobDisplayState(null, false, null, null), fixture.query.execute(job.id))
     }
 
     @Test
@@ -137,7 +138,8 @@ class GetJobDisplayStateTest {
             ResultId(idFor(nextResult++))
         }
         val cancellationRequests = RecordExecutionCancellationRequest(executions)
-        val query = GetJobDisplayState(jobs, executions)
+        val currentVersions = InMemoryCurrentVersionRepository(executions)
+        val query = GetJobDisplayState(jobs, executions, currentVersions)
 
         fun createJob() = JobRecord(
             id = JobId(UUID.fromString("00000000-0000-0000-0000-000000000001")),
@@ -164,6 +166,18 @@ class GetJobDisplayStateTest {
         }
 
         override fun findById(id: JobId): JobRecord? = records[id]
+    }
+
+    private class InMemoryCurrentVersionRepository(private val executions: JobExecutionRepository) : CurrentVersionRepository {
+        private val selected = mutableMapOf<JobId, ResultId>()
+
+        override fun findCurrentVersionByJobId(jobId: JobId): ResultId? =
+            selected[jobId] ?: executions.findAvailableResultsByJobId(jobId).lastOrNull()?.id
+
+        override fun selectCurrentVersion(jobId: JobId, versionId: ResultId) {
+            require(executions.findAvailableResultsByJobId(jobId).any { it.id == versionId })
+            selected[jobId] = versionId
+        }
     }
 
     /** 実保存の代役。実行一覧は開始順を保つ。 */

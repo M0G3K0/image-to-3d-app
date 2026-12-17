@@ -1,10 +1,11 @@
 package dev.template.app.job
 
-/** 現在の実行、利用可能な結果、直近の失敗・中止を別々に返す画面向け照会結果。 */
+/** 現在位置、現在の実行、利用可能な結果、直近の失敗・中止を画面向けに返す照会結果。 */
 data class JobDisplayState(
     val currentExecution: CurrentExecutionDisplay?,
     val hasAvailableResults: Boolean,
-    val latestFailureOrCancellation: LatestExecutionProblem?
+    val latestFailureOrCancellation: LatestExecutionProblem?,
+    val currentVersionId: ResultId?
 )
 
 /** 現在の実行状態。確認不能は処理中と区別して返す。 */
@@ -34,13 +35,14 @@ data class LatestExecutionProblem(
     val outcome: LatestExecutionProblemKind
 )
 
-/** 保存済みの実行・結果から、画面表示用の状態を組み立てる。 */
+/** 保存済みの現在位置・実行・結果から、画面表示用の状態を組み立てる。 */
 class GetJobDisplayState(
     private val jobs: JobRepository,
-    private val executions: JobExecutionRepository
+    private val executions: JobExecutionRepository,
+    private val currentVersions: CurrentVersionRepository
 ) {
     /**
-     * 指定ジョブの状態を三つの軸に分けて返す。
+     * 指定ジョブの現在位置と実行状態を分けて返す。
      * 実行一覧の順序はリポジトリ契約に従い、直近の問題を選ぶ。
      *
      * @throws NoSuchElementException 指定ジョブが存在しない場合。
@@ -60,11 +62,13 @@ class GetJobDisplayState(
             .lastOrNull { it.status == ExecutionStatus.FAILED || it.status == ExecutionStatus.CANCELLED }
             ?.toLatestExecutionProblem()
         val hasAvailableResults = executions.findAvailableResultsByJobId(jobId).isNotEmpty()
+        val currentVersionId = currentVersions.findCurrentVersionByJobId(jobId)
 
         return JobDisplayState(
             currentExecution = current,
             hasAvailableResults = hasAvailableResults,
-            latestFailureOrCancellation = latestProblem
+            latestFailureOrCancellation = latestProblem,
+            currentVersionId = currentVersionId
         )
     }
 

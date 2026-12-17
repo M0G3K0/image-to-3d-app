@@ -72,3 +72,12 @@ interface JobRepository {
     /** 識別子でジョブ記録を取得する。未登録ならnullを返す。 */
     fun findById(id: JobId): JobRecord?
 }
+
+/** ジョブ内で現在選択している成功版を取得・更新する境界。版の内容は変更しない。 */
+interface CurrentVersionRepository {
+    /** 選択記録を復元できない場合は、登録順が最も新しい版を返す。版がなければnullを返す。 */
+    fun findCurrentVersionByJobId(jobId: JobId): ResultId?
+
+    /** 同じジョブに登録済みの版を選び、現在位置を保存する。保存失敗は呼び出し元へ伝える。 */
+    fun selectCurrentVersion(jobId: JobId, versionId: ResultId)
+}

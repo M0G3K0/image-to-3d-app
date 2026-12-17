@@ -47,7 +47,7 @@ class FileSystemJobStoreTest {
         val workOutput = temp.resolve("worker-output.mesh")
         Files.writeString(workOutput, "mesh bytes")
         val outcomes = RecordExecutionOutcome(store, writes) { ResultId(uuid(1)) }
-        val finalized = FinalizeExecutionResult(store, outcomes, FileSystemResultFiles(temp), writes)
+        val finalized = FinalizeExecutionResult(store, outcomes, store, FileSystemResultFiles(temp), writes)
 
         val completed = finalized.execute(execution.id, workOutput)
 
@@ -61,6 +61,7 @@ class FileSystemJobStoreTest {
         assertExecutionEquals(completed, restoredExecutions.single())
         val result = assertNotNull(restartedStore.findAvailableResultsByJobId(job.id).singleOrNull())
         assertEquals(completed.resultId, result.id)
+        assertEquals(result.id, restartedStore.findCurrentVersionByJobId(job.id))
         assertEquals(execution.id, result.executionId)
         assertTrue(result.output.value.matches(Regex("results/[0-9a-f-]{36}")))
         assertContentEquals(
@@ -89,7 +90,7 @@ class FileSystemJobStoreTest {
         val first = start.execute(job.id, ProcessingKind("generation"), inputVersionId = null)
         val goodOutput = temp.resolve("good.mesh").also { Files.writeString(it, "original mesh") }
         val outcomes = RecordExecutionOutcome(store, writes) { ResultId(uuid(2)) }
-        val finalizer = FinalizeExecutionResult(store, outcomes, FileSystemResultFiles(temp), writes)
+        val finalizer = FinalizeExecutionResult(store, outcomes, store, FileSystemResultFiles(temp), writes)
         finalizer.execute(first.id, goodOutput)
         val priorResult = store.findAvailableResultsByJobId(job.id).single()
         val priorBytes = Files.readAllBytes(store.resolveResultPath(job.id, priorResult.output))
@@ -253,6 +254,7 @@ class FileSystemJobStoreTest {
         val finalizer = FinalizeExecutionResult(
             store,
             RecordExecutionOutcome(store, writes) { ResultId(uuid(7)) },
+            store,
             FileSystemResultFiles(temp),
             writes
         )
@@ -275,6 +277,7 @@ class FileSystemJobStoreTest {
         val finalizer = FinalizeExecutionResult(
             store,
             RecordExecutionOutcome(store, writes) { ResultId(uuid(8)) },
+            store,
             FileSystemResultFiles(temp),
             writes
         )
@@ -346,6 +349,7 @@ class FileSystemJobStoreTest {
         val finalizer = FinalizeExecutionResult(
             store,
             RecordExecutionOutcome(store, writes) { ResultId(uuid(5)) },
+            store,
             FileSystemResultFiles(temp),
             writes
         )
@@ -361,6 +365,7 @@ class FileSystemJobStoreTest {
         val failingFinalizer = FinalizeExecutionResult(
             failingStore,
             RecordExecutionOutcome(failingStore, writes) { ResultId(uuid(6)) },
+            failingStore,
             FileSystemResultFiles(temp),
             writes
         )
@@ -388,6 +393,7 @@ class FileSystemJobStoreTest {
         val finalizer = FinalizeExecutionResult(
             store,
             RecordExecutionOutcome(store, writes) { ResultId(uuid(4)) },
+            store,
             FileSystemResultFiles(temp),
             writes
         )
@@ -453,6 +459,7 @@ class FileSystemJobStoreTest {
         FinalizeExecutionResult(
             store,
             RecordExecutionOutcome(store, writes) { ResultId(uuid(resultNumber)) },
+            store,
             FileSystemResultFiles(temp),
             writes
         ).execute(execution.id, output)
