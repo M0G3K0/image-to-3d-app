@@ -18,6 +18,7 @@ from worker.execution import (
     ExecutionIdConflict,
     ExecutionRegistry,
 )
+from worker.mask_candidate import create_processing_handler
 
 CONTRACT_VERSION = '4'
 MAX_REQUEST_BYTES = 1024 * 1024
@@ -26,7 +27,9 @@ MAX_REQUEST_BYTES = 1024 * 1024
 def create_server(secret, processor=None, port=0):
     if not isinstance(secret, bytes) or len(secret) != 32:
         raise ValueError('worker secret must be 32 bytes')
-    registry = ExecutionRegistry(processor)
+    registry = ExecutionRegistry(
+        processor if processor is not None else create_processing_handler()
+    )
 
     class WorkerHttpServer(ThreadingHTTPServer):
         daemon_threads = True
