@@ -46,6 +46,8 @@ enum class ExecutionStatus(val isTerminal: Boolean) {
  * @property inputVersionId 処理の入力にした版。初回生成など親版がない場合はnull。
  * @property processingKind 実行した操作の種類。
  * @property operationConditions 実行開始時に固定した操作条件。
+ * @property outputFormatIdentifier 保存した成果物の形式識別子。旧記録ではnull。
+ * @property appliedConditions アダプタが実際に適用した条件。
  */
 data class AvailableResult(
     val id: ResultId,
@@ -54,8 +56,18 @@ data class AvailableResult(
     val output: FinalizedOutputReference,
     val inputVersionId: ResultId?,
     val processingKind: ProcessingKind,
-    val operationConditions: Map<String, String>
-)
+    val operationConditions: Map<String, String>,
+    /** 保存境界を越えたメッシュの形式識別子。旧記録には存在しない。 */
+    val outputFormatIdentifier: String? = null,
+    /** アダプタが実際に適用したモデル固有条件。 */
+    val appliedConditions: Map<String, String> = emptyMap()
+) {
+    init {
+        require(outputFormatIdentifier == null || outputFormatIdentifier.isNotBlank()) {
+            "結果形式の識別子は空にできない"
+        }
+    }
+}
 
 /**
  * 一回の処理と、その開始時に固定された入力を表す記録。

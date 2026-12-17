@@ -32,14 +32,20 @@ class GenerationModelRequest:
 
 @dataclass(frozen=True)
 class GenerationModelResult:
-    """モデルの不透明なメッシュ成果物と、モデルが適用した条件。"""
+    """モデルの不透明なメッシュ成果物、形式識別子、適用条件。"""
 
     mesh_data: bytes
+    output_format_identifier: str
     applied_conditions: Mapping[str, str]
 
     def __post_init__(self) -> None:
         if not isinstance(self.mesh_data, bytes) or not self.mesh_data:
             raise TypeError("mesh_data must be non-empty bytes")
+        if (
+            not isinstance(self.output_format_identifier, str)
+            or not self.output_format_identifier.strip()
+        ):
+            raise TypeError("output_format_identifier must be a non-empty string")
         object.__setattr__(
             self,
             "applied_conditions",
@@ -51,7 +57,7 @@ class GenerationModel(Protocol):
     """モデル実装が満たす契約。モデル固有の変換は実装の内側で行う。"""
 
     def generate(self, request: GenerationModelRequest) -> GenerationModelResult:
-        """生成用画像と条件から、不透明なメッシュ成果物と適用条件を返す。"""
+        """生成用画像と条件から、不透明な成果物、形式識別子、適用条件を返す。"""
         ...
 
 

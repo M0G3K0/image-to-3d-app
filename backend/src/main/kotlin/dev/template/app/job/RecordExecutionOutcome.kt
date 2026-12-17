@@ -9,10 +9,15 @@ class RecordExecutionOutcome(
     private val nextResultId: () -> ResultId = { ResultId(UUID.randomUUID()) }
 ) {
     /**
-     * 保存境界が確定済みと確認した出力を登録する。
+     * 保存境界が確定済みと確認した出力を、形式識別子と適用済み条件とともに登録する。
      * 出力参照の具体形式と実ファイルの確定は保存側の契約に委ねる。
      */
-    fun succeed(executionId: ExecutionId, output: FinalizedOutputReference): JobExecution {
+    fun succeed(
+        executionId: ExecutionId,
+        output: FinalizedOutputReference,
+        outputFormatIdentifier: String? = null,
+        appliedConditions: Map<String, String> = emptyMap()
+    ): JobExecution {
         return withExecutionLock(executionId) { current ->
             val result = AvailableResult(
                 id = nextResultId(),
@@ -21,7 +26,9 @@ class RecordExecutionOutcome(
                 output = output,
                 inputVersionId = current.inputVersionId,
                 processingKind = current.processingKind,
-                operationConditions = current.operationConditions
+                operationConditions = current.operationConditions,
+                outputFormatIdentifier = outputFormatIdentifier,
+                appliedConditions = appliedConditions.toMap()
             )
             val completed = current.succeed(result)
             executions.commitOutcome(current.status, completed, result)

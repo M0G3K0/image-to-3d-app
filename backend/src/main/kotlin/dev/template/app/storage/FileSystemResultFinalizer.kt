@@ -27,7 +27,12 @@ class FinalizeExecutionResult(
     private val files: FileSystemResultFiles,
     private val writes: JobWriteCoordinator
 ) {
-    fun execute(executionId: ExecutionId, outputFile: Path): JobExecution {
+    fun execute(
+        executionId: ExecutionId,
+        outputFile: Path,
+        outputFormatIdentifier: String? = null,
+        appliedConditions: Map<String, String> = emptyMap()
+    ): JobExecution {
         val initial = executions.findExecutionById(executionId)
             ?: throw NoSuchElementException("実行が見つからない: $executionId")
         return writes.withJobWriteLock(initial.jobId) {
@@ -38,7 +43,12 @@ class FinalizeExecutionResult(
             val shouldSelectResult = currentVersions.findCurrentVersionByJobId(current.jobId) == current.inputVersionId
             val reference = files.finalize(current.jobId, current.id, outputFile)
             // ファイルを先に確定し、その参照と成功状態を一つのメタデータ置換で登録する。
-            val completed = outcomes.succeed(executionId, reference)
+            val completed = outcomes.succeed(
+                executionId,
+                reference,
+                outputFormatIdentifier,
+                appliedConditions
+            )
             if (shouldSelectResult) {
                 val completedVersionId = checkNotNull(completed.resultId)
                 try {
