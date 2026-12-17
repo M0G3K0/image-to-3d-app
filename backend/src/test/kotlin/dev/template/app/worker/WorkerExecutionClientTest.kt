@@ -1,0 +1,88 @@
+package dev.template.app.worker
+
+import com.sun.net.httpserver.HttpServer
+import dev.template.app.job.ExecutionId
+import dev.template.app.job.ProcessingKind
+import java.net.InetSocketAddress
+import java.nio.file.Path
+import java.time.Duration
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+
+class WorkerExecutionClientTest {
+    @Test
+    fun `Pythonワーカーが受付状態を実行IDで返す`() {
+        WorkerProcess.start(Path.of("..", "worker")).use { worker ->
+            val executionId = ExecutionId(UUID.randomUUID())
+            val request = WorkerExecutionRequest(
+                executionId,
+                ProcessingKind("generation"),
+                inputReferences = mapOf("generatedImage" to "job://input/image.png"),
+                operationConditions = mapOf("quality" to "draft")
+            )
+
+            val submission = worker.executions.submit(request)
+            val accepted = assertIs<WorkerSubmission.Accepted>(submission)
+            assertEquals(executionId, accepted.execution.executionId)
+            assertEquals(WorkerExecutionState.RUNNING, accepted.execution.state)
+
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+            var inquiry: WorkerInquiry = worker.executions.inquire(executionId)
+            while (inquiry is WorkerInquiry.Found && inquiry.execution.state == WorkerExecutionState.RUNNING && System.nanoTime() < deadline) {
+                Thread.sleep(10)
+                inquiry = worker.executions.inquire(executionId)
+            }
+            val found = assertIs<WorkerInquiry.Found>(inquiry)
+            // 実処理のハンドラーは後続の生成実装で登録する。ここではその未登録状態が成功に化けないことを確かめる。
+            assertEquals(WorkerExecutionState.FAILED, found.execution.state)
+            assertIs<WorkerSubmission.AlreadyAttempted>(worker.executions.submit(request))
+        }
+    }
+
+    @Test
+    fun `受付応答が失われても同じIDを再照会しPOSTを再送しない`() {
+        val secret = ByteArray(32) { it.toByte() }
+        val posts = AtomicInteger()
+        val releasePost = CountDownLatch(1)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val executor = Executors.newCachedThreadPool()
+        server.executor = executor
+        server.createContext("/executions") { exchange ->
+            if (exchange.requestMethod == "POST") {
+                posts.incrementAndGet()
+                // Simulate a worker that accepted the request but never returned its HTTP response.
+                releasePost.await(2, TimeUnit.SECONDS)
+                runCatching { exchange.close() }
+            } else if (exchange.requestMethod == "GET") {
+                val body = """{"executionId":"${UUID.nameUUIDFromBytes("lost-ack".toByteArray())}","status":"RUNNING"}""".toByteArray()
+                exchange.responseHeaders.add("Content-Type", "application/json")
+                exchange.sendResponseHeaders(200, body.size.toLong())
+                exchange.responseBody.use { it.write(body) }
+            } else {
+                exchange.sendResponseHeaders(405, -1)
+                exchange.close()
+            }
+        }
+        server.start()
+        val id = ExecutionId(UUID.nameUUIDFromBytes("lost-ack".toByteArray()))
+        val client = WorkerExecutionClient(server.address.port, secret, Duration.ofMillis(150))
+        try {
+            val request = WorkerExecutionRequest(id, ProcessingKind("generation"))
+            assertIs<WorkerSubmission.AcceptanceUnknown>(client.submit(request))
+            assertIs<WorkerInquiry.Found>(client.inquire(id))
+            assertIs<WorkerSubmission.AlreadyAttempted>(client.submit(request))
+            assertEquals(1, posts.get())
+        } finally {
+            releasePost.countDown()
+            client.close()
+            server.stop(0)
+            executor.shutdownNow()
+        }
+    }
+}
