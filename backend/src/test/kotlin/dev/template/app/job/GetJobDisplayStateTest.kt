@@ -14,8 +14,9 @@ class GetJobDisplayStateTest {
         val fixture = Fixture()
         val job = fixture.createJob()
         val previous = fixture.start(job, "generation")
-        fixture.outcomes.succeed(previous.id, "result-1")
+        fixture.outcomes.succeed(previous.id, FinalizedOutputReference("result-1"))
         val current = fixture.start(job, "alignment")
+        assertEquals(false, fixture.query.execute(job.id).currentExecution?.cancellationRequested)
         fixture.cancellationRequests.execute(current.id)
 
         val state = fixture.query.execute(job.id)
@@ -39,7 +40,7 @@ class GetJobDisplayStateTest {
         val fixture = Fixture()
         val job = fixture.createJob()
         val previous = fixture.start(job, "generation")
-        fixture.outcomes.succeed(previous.id, "result-1")
+        fixture.outcomes.succeed(previous.id, FinalizedOutputReference("result-1"))
         val failed = fixture.start(job, "smoothing")
         fixture.outcomes.fail(failed.id)
 
