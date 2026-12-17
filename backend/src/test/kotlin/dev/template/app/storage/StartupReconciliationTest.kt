@@ -112,7 +112,10 @@ class StartupReconciliationTest {
         val report = ReconcileSavedStateOnStartup(store, store, { WorkerExecutionInquiry.STOPPED }, writes).execute()
 
         assertEquals(1, report.readableJobCount)
-        assertEquals(ExecutionStatus.INTERRUPTED, store.findExecutionById(active.id)?.status)
+        assertEquals(
+            ExecutionStatus.INTERRUPTED,
+            store.findExecutionsByJobId(readable.id).single { it.id == active.id }.status
+        )
         assertEquals(1, report.executions.size)
         assertTrue(report.findings.contains(StartupStorageFinding.UnregisteredFile("jobs/${readable.id.value}/unexpected.tmp")))
         assertTrue(report.findings.contains(StartupStorageFinding.UnregisteredFile("jobs/not-a-job.txt")))
