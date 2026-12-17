@@ -2,6 +2,7 @@ package dev.template.app.worker
 
 import java.nio.file.Path
 import java.security.SecureRandom
+import java.time.Duration
 import java.util.HexFormat
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -12,16 +13,29 @@ class WorkerProcess private constructor(
     private val process: Process,
     val executions: WorkerExecutionClient
 ) : AutoCloseable {
+    private val stopper = WorkerProcessStopper(
+        process = process,
+        requestCooperativeStop = { executions.requestShutdown(); Unit },
+        gracefulWait = STOP_WAIT,
+        terminationWait = STOP_WAIT,
+        forceWait = STOP_WAIT
+    )
+
+    /** 停止要求を送り、起動時に所有確認したProcessハンドルで終了を確認する。 */
+    fun stop(): WorkerStopResult = stopper.stop()
+
     override fun close() {
-        executions.close()
-        process.destroy()
-        if (!process.waitFor(3, TimeUnit.SECONDS)) {
-            process.destroyForcibly()
-            process.waitFor(3, TimeUnit.SECONDS)
+        val result = try {
+            stop()
+        } finally {
+            executions.close()
         }
+        if (result == WorkerStopResult.CONFIRMATION_UNKNOWN) throw WorkerStopUnconfirmedException()
     }
 
     companion object {
+        private val STOP_WAIT = Duration.ofSeconds(3)
+
         fun start(directory: Path, python: String = "python3"): WorkerProcess {
             val secret = ByteArray(32).also { SecureRandom().nextBytes(it) }
             val process = ProcessBuilder(python, "-m", "worker.server")
@@ -40,8 +54,16 @@ class WorkerProcess private constructor(
                 WorkerConnection(secret).verify(port)
                 return WorkerProcess(port, process, WorkerExecutionClient(port, secret))
             } catch (e: Exception) {
-                process.destroyForcibly()
-                process.waitFor(3, TimeUnit.SECONDS)
+                val cleanup = WorkerProcessStopper(
+                    process = process,
+                    requestCooperativeStop = {},
+                    gracefulWait = Duration.ofMillis(1),
+                    terminationWait = STOP_WAIT,
+                    forceWait = STOP_WAIT
+                ).stop()
+                if (cleanup == WorkerStopResult.CONFIRMATION_UNKNOWN) {
+                    e.addSuppressed(WorkerStopUnconfirmedException())
+                }
                 if (e is InterruptedException) Thread.currentThread().interrupt()
                 throw WorkerConnectionException("Worker startup verification failed", e)
             } finally {
