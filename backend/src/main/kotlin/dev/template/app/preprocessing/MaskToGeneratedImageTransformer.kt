@@ -180,9 +180,9 @@ class MaskToGeneratedImageTransformer {
     private data class Bounds(val left: Int, val top: Int, val right: Int, val bottom: Int)
 
     private companion object {
+        const val BACKGROUND = 0.5
         const val BYTE_MAX = 255.0
         const val BYTE_BACKGROUND = BYTE_MAX * BACKGROUND
-        const val BACKGROUND = 0.5
         const val FOREGROUND_RATIO = 0.85
         const val PNG_FORMAT = "png"
         const val TRANSFORM_CONTRACT_VERSION = "mask-image-v1"
