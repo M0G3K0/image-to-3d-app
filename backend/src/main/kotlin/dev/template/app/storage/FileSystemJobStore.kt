@@ -2,6 +2,7 @@ package dev.template.app.storage
 
 import dev.template.app.job.AvailableResult
 import dev.template.app.job.ConfirmedMaskReference
+import dev.template.app.job.CurrentVersionRepository
 import dev.template.app.job.ExecutionId
 import dev.template.app.job.ExecutionStatus
 import dev.template.app.job.FinalizedOutputReference
@@ -33,7 +34,7 @@ class FileSystemJobStore(
     private val mapper: ObjectMapper = jacksonObjectMapper(),
     private val atomicFileWriter: AtomicFileWriter = NioAtomicFileWriter(),
     private val atomicDirectoryRegistrar: AtomicDirectoryRegistrar = NioAtomicDirectoryRegistrar()
-) : JobRepository, JobExecutionRepository {
+) : JobRepository, JobExecutionRepository, CurrentVersionRepository {
     private val root = root.toAbsolutePath().normalize()
     private val jobsDirectory = this.root.resolve("jobs")
 
@@ -248,6 +249,51 @@ class FileSystemJobStore(
         }
     }
 
+    /** 選択記録を復元できない場合は最新登録版へ戻し、ファイルは自動修復しない。 */
+    override fun findCurrentVersionByJobId(jobId: JobId): ResultId? = writes.withJobWriteLock(jobId) {
+        val document = readDocument(jobId) ?: return@withJobWriteLock null
+        val latest = document.results.lastOrNull()?.resultId?.let { ResultId(UUID.fromString(it)) }
+            ?: return@withJobWriteLock null
+        val selectionFile = currentVersionPath(jobId)
+        if (!Files.exists(selectionFile, NOFOLLOW_LINKS)) return@withJobWriteLock latest
+
+        try {
+            rejectSymbolicLink(selectionFile, "現在版の選択記録")
+            if (!Files.isRegularFile(selectionFile, NOFOLLOW_LINKS)) {
+                throw IOException("現在版の選択記録が通常ファイルではない: $selectionFile")
+            }
+            val selection = mapper.readValue(
+                Files.readAllBytes(selectionFile),
+                PersistedCurrentVersion::class.java
+            )
+            val selectedId = ResultId(UUID.fromString(selection.versionId))
+            if (document.results.any { it.resultId == selectedId.value.toString() }) selectedId else latest
+        } catch (_: Exception) {
+            // 破損・読取不能・履歴にないIDは、最新登録版へフォールバックするだけで記録を書き換えない。
+            latest
+        }
+    }
+
+    /** 選択は版ファイルを変更せず、ジョブ管理領域の小さな記録だけを原子的に置き換える。 */
+    override fun selectCurrentVersion(jobId: JobId, versionId: ResultId) = writes.withJobWriteLock(jobId) {
+        val document = readDocument(jobId)
+            ?: throw NoSuchElementException("所有ジョブが見つからない: $jobId")
+        require(document.results.any { it.resultId == versionId.value.toString() }) {
+            "選択する版は同じジョブに登録済みでなければならない: $versionId"
+        }
+        val selectionFile = currentVersionPath(jobId)
+        rejectSymbolicLink(selectionFile, "現在版の選択記録")
+        if (Files.exists(selectionFile, NOFOLLOW_LINKS) && !Files.isRegularFile(selectionFile, NOFOLLOW_LINKS)) {
+            throw IOException("現在版の選択記録が通常ファイルではない: $selectionFile")
+        }
+        val bytes = try {
+            mapper.writeValueAsBytes(PersistedCurrentVersion(versionId.value.toString()))
+        } catch (failure: Exception) {
+            throw IOException("現在版の選択記録をJSONへ変換できない: $jobId", failure)
+        }
+        atomicFileWriter.replace(selectionFile, bytes)
+    }
+
     /** 結果ファイルの保存先をジョブ管理ルート内に限定する。 */
     fun resolveResultPath(jobId: JobId, reference: FinalizedOutputReference): Path {
         val relative = Path.of(reference.value)
@@ -328,6 +374,8 @@ class FileSystemJobStore(
     }
 
     private fun generatedInputsDirectory(jobId: JobId) = jobDirectory(jobId).resolve(GENERATED_INPUTS_DIRECTORY)
+
+    private fun currentVersionPath(jobId: JobId) = jobDirectory(jobId).resolve(CURRENT_VERSION_FILE_NAME)
 
     private fun deleteTree(root: Path) {
         if (!Files.exists(root, NOFOLLOW_LINKS)) return
@@ -438,6 +486,8 @@ class FileSystemJobStore(
         val results: List<PersistedResult> = emptyList()
     )
 
+    private data class PersistedCurrentVersion(val versionId: String)
+
     private data class PersistedInput(
         val imageReference: String,
         val confirmedMaskReference: String,
@@ -470,6 +520,7 @@ class FileSystemJobStore(
         const val GENERATED_INPUTS_DIRECTORY = "generated-inputs"
         const val IMAGE_FILE_NAME = "image.png"
         const val RECORD_FILE_NAME = "record.json"
+        const val CURRENT_VERSION_FILE_NAME = "current-version.json"
         val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
     }
 }

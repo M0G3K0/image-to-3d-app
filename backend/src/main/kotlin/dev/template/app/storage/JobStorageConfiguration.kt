@@ -1,5 +1,6 @@
 package dev.template.app.storage
 
+import dev.template.app.job.CurrentVersionRepository
 import dev.template.app.job.GetJobDisplayState
 import dev.template.app.job.JobExecutionRepository
 import dev.template.app.job.JobRepository
@@ -7,6 +8,7 @@ import dev.template.app.job.JobWriteCoordinator
 import dev.template.app.job.RecordExecutionCancellationRequest
 import dev.template.app.job.RecordExecutionOutcome
 import dev.template.app.job.RecordJobInput
+import dev.template.app.job.SelectCurrentVersion
 import dev.template.app.job.StartJobExecution
 import dev.template.app.preprocessing.PrepareGeneratedInput
 import java.nio.file.Path
@@ -59,11 +61,18 @@ class JobStorageConfiguration {
     fun finalizeExecutionResult(
         executions: JobExecutionRepository,
         outcomes: RecordExecutionOutcome,
+        currentVersions: CurrentVersionRepository,
         files: FileSystemResultFiles,
         writes: JobWriteCoordinator
-    ) = FinalizeExecutionResult(executions, outcomes, files, writes)
+    ) = FinalizeExecutionResult(executions, outcomes, currentVersions, files, writes)
 
     @Bean
-    fun getJobDisplayState(jobs: JobRepository, executions: JobExecutionRepository) =
-        GetJobDisplayState(jobs, executions)
+    fun getJobDisplayState(
+        jobs: JobRepository,
+        executions: JobExecutionRepository,
+        currentVersions: CurrentVersionRepository
+    ) = GetJobDisplayState(jobs, executions, currentVersions)
+
+    @Bean
+    fun selectCurrentVersion(currentVersions: CurrentVersionRepository) = SelectCurrentVersion(currentVersions)
 }
