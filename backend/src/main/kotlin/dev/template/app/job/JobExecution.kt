@@ -178,7 +178,7 @@ class JobExecution private constructor(
             id: ExecutionId,
             job: JobRecord,
             processingKind: ProcessingKind,
-            inputVersionId: ResultId? = null,
+            inputVersionId: ResultId?,
             operationConditions: Map<String, String> = emptyMap()
         ) = JobExecution(
             id = id,

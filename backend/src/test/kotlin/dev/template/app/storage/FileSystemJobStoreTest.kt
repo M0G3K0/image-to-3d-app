@@ -43,7 +43,7 @@ class FileSystemJobStoreTest {
         val jobs = RecordJobInput(store, writes) { jobId(1) }
         val job = jobs.execute(JobInput(ImageReference("image-1"), ConfirmedMaskReference("mask-v1"), "注記"))
         val execution = StartJobExecution(store, store, writes) { executionId(1) }
-            .execute(job.id, ProcessingKind("generation"))
+            .execute(job.id, ProcessingKind("generation"), inputVersionId = null)
         val workOutput = temp.resolve("worker-output.mesh")
         Files.writeString(workOutput, "mesh bytes")
         val outcomes = RecordExecutionOutcome(store, writes) { ResultId(uuid(1)) }
@@ -86,7 +86,7 @@ class FileSystemJobStoreTest {
         val job = RecordJobInput(store, writes) { jobId(2) }
             .execute(JobInput(ImageReference("image-2"), ConfirmedMaskReference("mask-v1"), null))
         val start = StartJobExecution(store, store, writes) { executionId(2) }
-        val first = start.execute(job.id, ProcessingKind("generation"))
+        val first = start.execute(job.id, ProcessingKind("generation"), inputVersionId = null)
         val goodOutput = temp.resolve("good.mesh").also { Files.writeString(it, "original mesh") }
         val outcomes = RecordExecutionOutcome(store, writes) { ResultId(uuid(2)) }
         val finalizer = FinalizeExecutionResult(store, outcomes, FileSystemResultFiles(temp), writes)
@@ -95,7 +95,7 @@ class FileSystemJobStoreTest {
         val priorBytes = Files.readAllBytes(store.resolveResultPath(job.id, priorResult.output))
 
         val second = StartJobExecution(store, store, writes) { executionId(3) }
-            .execute(job.id, ProcessingKind("smoothing"))
+            .execute(job.id, ProcessingKind("smoothing"), inputVersionId = null)
         assertFailsWith<IllegalArgumentException> {
             finalizer.execute(second.id, temp.resolve("missing-output.mesh"))
         }
@@ -244,7 +244,7 @@ class FileSystemJobStoreTest {
         val job = RecordJobInput(store, writes) { jobId(7) }
             .execute(JobInput(ImageReference("image-7"), ConfirmedMaskReference("mask-v1"), null))
         val execution = StartJobExecution(store, store, writes) { executionId(7) }
-            .execute(job.id, ProcessingKind("generation"))
+            .execute(job.id, ProcessingKind("generation"), inputVersionId = null)
         val jobDirectory = temp.resolve("jobs/${job.id.value}")
         val outsideDirectory = temp.resolve("outside-job-data")
         Files.move(jobDirectory, outsideDirectory)
@@ -270,7 +270,7 @@ class FileSystemJobStoreTest {
         val job = RecordJobInput(store, writes) { jobId(8) }
             .execute(JobInput(ImageReference("image-before"), ConfirmedMaskReference("mask-before"), null))
         val execution = StartJobExecution(store, store, writes) { executionId(8) }
-            .execute(job.id, ProcessingKind("generation"))
+            .execute(job.id, ProcessingKind("generation"), inputVersionId = null)
         val output = temp.resolve("write-race-output.mesh").also { Files.writeString(it, "mesh") }
         val finalizer = FinalizeExecutionResult(
             store,
@@ -341,7 +341,7 @@ class FileSystemJobStoreTest {
         val job = RecordJobInput(store, writes) { jobId(5) }
             .execute(JobInput(ImageReference("image-5"), ConfirmedMaskReference("mask-v1"), null))
         val firstExecution = StartJobExecution(store, store, writes) { executionId(5) }
-            .execute(job.id, ProcessingKind("generation"))
+            .execute(job.id, ProcessingKind("generation"), inputVersionId = null)
         val firstOutput = temp.resolve("first.mesh").also { Files.writeString(it, "prior result") }
         val finalizer = FinalizeExecutionResult(
             store,
@@ -354,7 +354,7 @@ class FileSystemJobStoreTest {
         val existingBytes = Files.readAllBytes(store.resolveResultPath(job.id, existingResult.output))
 
         val secondExecution = StartJobExecution(store, store, writes) { executionId(6) }
-            .execute(job.id, ProcessingKind("smoothing"))
+            .execute(job.id, ProcessingKind("smoothing"), inputVersionId = null)
         val failingStore = FileSystemJobStore(temp, writes, atomicFileWriter = AtomicFileWriter { _, _ ->
             throw IOException("simulated metadata save failure")
         })
@@ -383,7 +383,7 @@ class FileSystemJobStoreTest {
         val job = RecordJobInput(store, writes) { jobId(4) }
             .execute(JobInput(ImageReference("image-4"), ConfirmedMaskReference("mask-v1"), null))
         val execution = StartJobExecution(store, store, writes) { executionId(4) }
-            .execute(job.id, ProcessingKind("generation"))
+            .execute(job.id, ProcessingKind("generation"), inputVersionId = null)
         val output = temp.resolve("output.mesh").also { Files.writeString(it, "mesh") }
         val finalizer = FinalizeExecutionResult(
             store,

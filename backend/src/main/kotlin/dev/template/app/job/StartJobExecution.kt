@@ -19,7 +19,7 @@ class StartJobExecution(
     fun execute(
         jobId: JobId,
         processingKind: ProcessingKind,
-        inputVersionId: ResultId? = null,
+        inputVersionId: ResultId?,
         operationConditions: Map<String, String> = emptyMap()
     ): JobExecution {
         return writes.withJobWriteLock(jobId) {

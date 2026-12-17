@@ -18,7 +18,7 @@ class JobExecutionTest {
             ExecutionId(UUID.fromString("00000000-0000-0000-0000-000000000101"))
         }
 
-        val execution = start.execute(job.id, ProcessingKind("generation"))
+        val execution = start.execute(job.id, ProcessingKind("generation"), inputVersionId = null)
 
         assertEquals(ExecutionId(UUID.fromString("00000000-0000-0000-0000-000000000101")), execution.id)
         assertEquals(job.id, execution.jobId)
@@ -263,7 +263,11 @@ class JobExecutionTest {
         val start = StartJobExecution(jobs, executions)
 
         assertFailsWith<NoSuchElementException> {
-            start.execute(JobId(UUID.fromString("00000000-0000-0000-0000-000000000999")), ProcessingKind("generation"))
+            start.execute(
+                JobId(UUID.fromString("00000000-0000-0000-0000-000000000999")),
+                ProcessingKind("generation"),
+                inputVersionId = null
+            )
         }
         assertTrue(executions.savedExecutions.isEmpty())
     }
@@ -275,7 +279,7 @@ class JobExecutionTest {
         id: Int = 1
     ): JobExecution = StartJobExecution(jobs, executions) {
         ExecutionId(UUID.fromString("00000000-0000-0000-0000-${id.toString().padStart(12, '0')}"))
-    }.execute(job.id, ProcessingKind("generation"))
+    }.execute(job.id, ProcessingKind("generation"), inputVersionId = null)
 
     private class InMemoryJobRepository : JobRepository {
         private val jobs = mutableMapOf<JobId, JobRecord>()
