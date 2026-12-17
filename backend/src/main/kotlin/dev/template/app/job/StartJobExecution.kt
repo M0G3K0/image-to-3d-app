@@ -7,8 +7,8 @@ class StartJobExecution(
     private val jobs: JobRepository,
     private val executions: JobExecutionRepository,
     private val writes: JobWriteCoordinator = NoOpJobWriteCoordinator,
-    private val nextExecutionId: () -> ExecutionId = { ExecutionId(UUID.randomUUID()) },
-    private val meshVersionUndoRedo: MeshVersionUndoRedo? = null
+    private val meshVersionUndoRedo: MeshVersionUndoRedo? = null,
+    private val nextExecutionId: () -> ExecutionId = { ExecutionId(UUID.randomUUID()) }
 ) {
     /**
      * 指定ジョブの入力スナップショットを実行に結び付け、処理中として保存する。

@@ -34,16 +34,16 @@ class MeshVersionUndoRedoTest {
         val store = FileSystemJobStore(temp, writes)
         val job = createJob(store, writes, 1)
         val root = createVersion(store, writes, job.id, 1, null, "generation")
-        val child = createVersion(store, writes, job.id, 2, root.id, "smoothing")
-        val grandchild = createVersion(store, writes, job.id, 3, child.id, "alignment")
+        val child = createVersion(store, writes, job.id, 2, root, "smoothing")
+        val grandchild = createVersion(store, writes, job.id, 3, child, "alignment")
         val history = MeshVersionUndoRedo(store, store, writes)
 
-        assertEquals(MeshVersionMoveResult.Moved(child.id), history.undo(job.id))
-        assertEquals(MeshVersionMoveResult.Moved(root.id), history.undo(job.id))
-        assertEquals(MeshVersionMoveResult.Moved(child.id), history.redo(job.id))
-        assertEquals(MeshVersionMoveResult.Moved(grandchild.id), history.redo(job.id))
+        assertEquals(MeshVersionMoveResult.Moved(child), history.undo(job.id))
+        assertEquals(MeshVersionMoveResult.Moved(root), history.undo(job.id))
+        assertEquals(MeshVersionMoveResult.Moved(child), history.redo(job.id))
+        assertEquals(MeshVersionMoveResult.Moved(grandchild), history.redo(job.id))
         assertEquals(MeshVersionMoveResult.NoRedoCandidate, history.redo(job.id))
-        assertEquals(grandchild.id, store.findCurrentVersionByJobId(job.id))
+        assertEquals(grandchild, store.findCurrentVersionByJobId(job.id))
     }
 
     @Test
@@ -55,7 +55,7 @@ class MeshVersionUndoRedoTest {
         val history = MeshVersionUndoRedo(store, store, writes)
 
         assertEquals(MeshVersionMoveResult.NoUndoCandidate, history.undo(job.id))
-        assertEquals(root.id, store.findCurrentVersionByJobId(job.id))
+        assertEquals(root, store.findCurrentVersionByJobId(job.id))
     }
 
     @Test
@@ -64,22 +64,22 @@ class MeshVersionUndoRedoTest {
         val store = FileSystemJobStore(temp, writes)
         val job = createJob(store, writes, 3)
         val root = createVersion(store, writes, job.id, 5, null, "generation")
-        val firstBranch = createVersion(store, writes, job.id, 6, root.id, "smoothing")
-        val secondBranch = createVersion(store, writes, job.id, 7, root.id, "alignment")
+        val firstBranch = createVersion(store, writes, job.id, 6, root, "smoothing")
+        val secondBranch = createVersion(store, writes, job.id, 7, root, "alignment")
         val history = MeshVersionUndoRedo(store, store, writes)
         val select = SelectCurrentVersion(store, history, writes)
 
-        select.execute(job.id, secondBranch.id)
-        select.execute(job.id, firstBranch.id)
+        select.execute(job.id, secondBranch)
+        select.execute(job.id, firstBranch)
         // 履歴選択前の表示位置（secondBranch）へは戻らず、選んだ版の親へundoする。
-        assertEquals(MeshVersionMoveResult.Moved(root.id), history.undo(job.id))
-        assertEquals(MeshVersionMoveResult.Moved(firstBranch.id), history.redo(job.id))
-        assertEquals(MeshVersionMoveResult.Moved(root.id), history.undo(job.id))
+        assertEquals(MeshVersionMoveResult.Moved(root), history.undo(job.id))
+        assertEquals(MeshVersionMoveResult.Moved(firstBranch), history.redo(job.id))
+        assertEquals(MeshVersionMoveResult.Moved(root), history.undo(job.id))
 
-        select.execute(job.id, secondBranch.id)
+        select.execute(job.id, secondBranch)
 
         assertEquals(MeshVersionMoveResult.NoRedoCandidate, history.redo(job.id))
-        assertEquals(secondBranch.id, store.findCurrentVersionByJobId(job.id))
+        assertEquals(secondBranch, store.findCurrentVersionByJobId(job.id))
     }
 
     @Test
@@ -88,16 +88,16 @@ class MeshVersionUndoRedoTest {
         val store = FileSystemJobStore(temp, writes)
         val job = createJob(store, writes, 4)
         val root = createVersion(store, writes, job.id, 8, null, "generation")
-        val child = createVersion(store, writes, job.id, 9, root.id, "smoothing")
+        val child = createVersion(store, writes, job.id, 9, root, "smoothing")
         val history = MeshVersionUndoRedo(store, store, writes)
-        assertEquals(MeshVersionMoveResult.Moved(root.id), history.undo(job.id))
+        assertEquals(MeshVersionMoveResult.Moved(root), history.undo(job.id))
 
-        StartJobExecution(store, store, writes, { executionId(10) }, history)
-            .execute(job.id, ProcessingKind("alignment"), inputVersionId = root.id)
+        StartJobExecution(store, store, writes, meshVersionUndoRedo = history, nextExecutionId = { executionId(10) })
+            .execute(job.id, ProcessingKind("alignment"), inputVersionId = root)
 
         assertEquals(MeshVersionMoveResult.NoRedoCandidate, history.redo(job.id))
-        assertEquals(root.id, store.findCurrentVersionByJobId(job.id))
-        assertTrue(store.findAvailableResultsByJobId(job.id).any { it.id == child.id })
+        assertEquals(root, store.findCurrentVersionByJobId(job.id))
+        assertTrue(store.findAvailableResultsByJobId(job.id).any { it.id == child })
     }
 
     @Test
@@ -106,14 +106,14 @@ class MeshVersionUndoRedoTest {
         val store = FileSystemJobStore(temp, writes)
         val job = createJob(store, writes, 7)
         val root = createVersion(store, writes, job.id, 18, null, "generation")
-        val child = createVersion(store, writes, job.id, 19, root.id, "smoothing")
+        val child = createVersion(store, writes, job.id, 19, root, "smoothing")
         val history = MeshVersionUndoRedo(store, store, writes)
-        assertEquals(MeshVersionMoveResult.Moved(root.id), history.undo(job.id))
+        assertEquals(MeshVersionMoveResult.Moved(root), history.undo(job.id))
 
-        StartJobExecution(store, store, writes, { executionId(20) }, history)
+        StartJobExecution(store, store, writes, meshVersionUndoRedo = history, nextExecutionId = { executionId(20) })
             .execute(job.id, ProcessingKind("generation"), inputVersionId = null)
 
-        assertEquals(MeshVersionMoveResult.Moved(child.id), history.redo(job.id))
+        assertEquals(MeshVersionMoveResult.Moved(child), history.redo(job.id))
     }
 
     @Test
@@ -133,16 +133,16 @@ class MeshVersionUndoRedoTest {
         )
         val job = createJob(store, writes, 8)
         val root = createVersion(store, writes, job.id, 21, null, "generation")
-        val child = createVersion(store, writes, job.id, 22, root.id, "smoothing")
+        val child = createVersion(store, writes, job.id, 22, root, "smoothing")
         val history = MeshVersionUndoRedo(store, store, writes)
-        assertEquals(MeshVersionMoveResult.Moved(root.id), history.undo(job.id))
+        assertEquals(MeshVersionMoveResult.Moved(root), history.undo(job.id))
 
         failSelectionWrite = true
         assertFailsWith<IOException> { history.redo(job.id) }
-        assertEquals(root.id, store.findCurrentVersionByJobId(job.id))
+        assertEquals(root, store.findCurrentVersionByJobId(job.id))
 
         failSelectionWrite = false
-        assertEquals(MeshVersionMoveResult.Moved(child.id), history.redo(job.id))
+        assertEquals(MeshVersionMoveResult.Moved(child), history.redo(job.id))
     }
 
     @Test
@@ -151,12 +151,12 @@ class MeshVersionUndoRedoTest {
         val store = FileSystemJobStore(temp, writes)
         val job = createJob(store, writes, 5)
         val root = createVersion(store, writes, job.id, 11, null, "generation")
-        val child = createVersion(store, writes, job.id, 12, root.id, "smoothing")
-        val grandchild = createVersion(store, writes, job.id, 13, child.id, "alignment")
+        val child = createVersion(store, writes, job.id, 12, root, "smoothing")
+        val grandchild = createVersion(store, writes, job.id, 13, child, "alignment")
         val history = MeshVersionUndoRedo(store, store, writes)
-        val pending = StartJobExecution(store, store, writes, { executionId(14) }, history)
-            .execute(job.id, ProcessingKind("smoothing"), inputVersionId = child.id)
-        assertEquals(MeshVersionMoveResult.Moved(child.id), history.undo(job.id))
+        val pending = StartJobExecution(store, store, writes, meshVersionUndoRedo = history, nextExecutionId = { executionId(14) })
+            .execute(job.id, ProcessingKind("smoothing"), inputVersionId = child)
+        assertEquals(MeshVersionMoveResult.Moved(child), history.undo(job.id))
 
         val output = temp.resolve("background-result.mesh").also { Files.writeString(it, "background") }
         val completed = FinalizeExecutionResult(
