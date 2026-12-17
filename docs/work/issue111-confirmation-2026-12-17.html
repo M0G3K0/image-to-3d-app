@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>保存先と使用量を取得する</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    #requirement-coverage .dod-coverage { width: 100%; margin: .75rem 0; border-collapse: collapse; table-layout: fixed; }
+    #requirement-coverage .dod-coverage th, #requirement-coverage .dod-coverage td { padding: .5rem; border: 1px solid #d0d7de; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    #requirement-coverage .dod-coverage th:nth-child(2) { width: 5.5rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+</style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title">
+      <span class="formal-title">保存先と使用量を取得する</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/111">#111</a>）
+    </h1>
+  </header>
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>Issueの当初記録では、利用者が保存状況に気づけるよう、保存先と使用量を取得することが課題でした。後の完了条件では画面表示を別チケットとし、第一版で使用量表示を採用するかはPO確認待ちとしています。</p>
+    </section>
+    <section id="purpose">
+      <h2>目的</h2>
+      <p>利用者が保存先と容量を確認するための情報を取得できるようにする。</p>
+    </section>
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">既存のOS別アプリデータルートを返す照会を追加し、ルートがない場合は作成せず0バイトを返す。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">通常ファイルの論理サイズを全体・UUID形式のジョブ別・その他に分類し、未測定箇所を不完全として返す。 <a href="#evidence-1">[証跡1]</a></li>
+      </ul>
+    </section>
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="tests-ci">保存先と使用量の区分・不確かさを返す動作を、自動テストで確認。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">TestsとPR titleの各ワークフローが成功。 <a href="#evidence-2">[証跡2]</a></li>
+      </ul>
+    </section>
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/332">PR #332</a>はマージ済み。対象外: 画面表示、保存先変更、容量上限・警告値、物理ディスクの割当量。未実施: Windows実機確認と容量実測（<a href="https://github.com/M0G3K0/image-to-3d-app/issues/37">Issue #37</a>で後続確認）。使用量表示の第一版採用は代理判断・PO確認待ち。</p>
+
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="tests-ci">分類・測定不能時の扱いの自動テスト</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>テスト用フォルダーで全体・ジョブ別・その他の論理サイズと、保存先なし・シンボリックリンクの扱いを検査。</dd>
+          <dt>結果</dt>
+          <dd>全体44バイト、ジョブ別16・5バイト、その他23バイト。未作成ルートは0バイトで作られず、リンク先は数えず不完全とした。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/blob/c8c5b04f499e9a5e4ab6fca0facb1e53f58f55b2/backend/src/test/kotlin/dev/template/app/storage/FileSystemStorageUsageReaderTest.kt">テストコード</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/332">PR #332</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="tests-ci">PR最終コミットのCI</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>PR head f661740のGitHub Actions TestsとPR titleの実行結果を確認。</dd>
+          <dt>結果</dt>
+          <dd>TestsとPR titleはいずれも成功。PRはsquashコミット c8c5b04 でmainへマージ済み。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50012004481">Tests run 447</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50012004568">PR title run 447</a></dd>
+        </dl>
+      </article>
+    </section>
+
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul>
+          <li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/332">PR #332</a>はマージ済み。</li>
+        </ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: UIの表示・操作、保存先変更、物理ディスクの割当量、容量上限・警告値。画面表示は別チケット（<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/153">Issue #153</a>）。Windows実機での確認と容量実測は未実施で、<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/37">Issue #37</a>の後続確認。使用量表示を第一版で採用するかは代理判断としてPO確認待ち。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <table id="dod-coverage-111" class="dod-coverage" data-issue-number="111">
+          <thead><tr><th scope="col">完了条件</th><th scope="col">判定</th><th scope="col">根拠</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="dod-condition">保存先と、全体・ジョブごと・その他の使用量を取得する。測れなかった場所があれば不確かさを返す。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/332">PR #332</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/commit/c8c5b04f499e9a5e4ab6fca0facb1e53f58f55b2">マージコミット</a></td>
+            </tr>
+            <tr>
+              <td class="dod-condition">分類と測定不能時の扱いを自動テストし、CI を通す。画面表示は別チケット、容量実測は <a href="https://github.com/M0G3K0/image-to-3d-app/issues/37">Issue #37</a> の後続で追う。使用量表示は代理判断・PO確認待ち。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50012004481">Tests run 447</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50012004568">PR title run 447</a></td>
+            </tr>
+          </tbody>
+        </table>
+        <ul>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/111">Issue #111の記録</a>: 2026-12-04時点の方針欄には表示を第一版の必須とする記述が残る一方、完了条件と<a href="https://github.com/M0G3K0/image-to-3d-app/pull/332">PR #332</a>では画面表示を別チケット、採否をPO確認待ちとしている。本HTMLは完了条件と実装範囲に従い、取得機能と表示判断を分けて記録した。</li>
+        </ul>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>依頼者: シグマ（Muse）。実装担当: Codex。</dd>
+        <dt>HTML作成者</dt><dd>Codex</dd>
+        <dt>役割</dt><dd>実装担当が実装・検証し、進行管理担当が一次資料とHTMLを照合。POがDoneを判断。</dd>
+        <dt>正本の版</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/332">PR #332</a> squash merge c8c5b04f499e9a5e4ab6fca0facb1e53f58f55b2。</dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/111">Issue #111</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/332">PR #332</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/332#issuecomment-7800155662">Codexレビュー記録</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/37">Issue #37</a></dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none">
+        <li>初回コミット6c10fc6を対象にCodex自動レビューが完了し、指摘なし。その後の小さな修正2コミット（eb8f004e・f661740f）には再レビューなし。</li>
+      </ul>
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li><time datetime="2026-12-02T09:25:52Z">2026-12-02</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/issues/111">Issue #111</a>が起票され、保存先と使用量を取得する目的・完了条件が記録された。</li>
+        <li><time datetime="2026-12-17T08:36:53Z">2026-12-17 08:36 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/332#issuecomment-7800155662">Codexレビュー</a>が初回コミットを対象に完了し、指摘なし。後続の小さな修正2コミットは再レビューされていない。</li>
+        <li><time datetime="2026-12-17">2026-12-17</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/332">PR #332</a>がsquashマージされ、コミット <a href="https://github.com/M0G3K0/image-to-3d-app/commit/c8c5b04f499e9a5e4ab6fca0facb1e53f58f55b2">c8c5b04</a> がmainに記録された。</li>
+      </ol>
+      <p>Issue状態: GitHubでの取得時点ではOpen。</p>
+    </section>
+  </main>
+</body>
