@@ -1,0 +1,164 @@
+package dev.template.app.job
+
+import java.util.UUID
+
+/** 一回の処理を識別する値。 */
+@JvmInline
+value class ExecutionId(val value: UUID)
+
+/** 利用可能な結果を識別する値。 */
+@JvmInline
+value class ResultId(val value: UUID)
+
+/** 実行する処理の名前。値の一覧や外部表現は、この型では定めない。 */
+@JvmInline
+value class ProcessingKind(val value: String) {
+    init {
+        require(value.isNotBlank()) { "処理の種類は空にできない" }
+    }
+}
+
+/** 確定済み出力を指す不透明な参照。ファイル形式や配置は保存側の契約が担う。 */
+@JvmInline
+value class FinalizedOutputReference(val value: String) {
+    init {
+        require(value.isNotBlank()) { "確定済み出力の参照は空にできない" }
+    }
+}
+
+/** 個々の実行で確認された状態。OutcomeUnknown は終端状態ではない。 */
+enum class ExecutionStatus(val isTerminal: Boolean) {
+    RUNNING(false),
+    OUTCOME_UNKNOWN(false),
+    SUCCEEDED(true),
+    FAILED(true),
+    CANCELLED(true)
+}
+
+/** 成功して確定した出力を後続処理や書き出しに使う結果。 */
+data class AvailableResult(
+    val id: ResultId,
+    val jobId: JobId,
+    val executionId: ExecutionId,
+    val output: FinalizedOutputReference
+)
+
+/**
+ * 一回の処理と、その開始時に固定された入力を表す記録。
+ *
+ * 状態は一度だけ終端状態へ進む。未確認は終端状態にせず、後から当該実行の結果を確認できた場合に限り確定する。
+ * 利用者向けのキャンセル要求は扱わない。`cancelAfterStopConfirmed` は、呼び出し側が停止を確認した後の結果記録に限る。
+ *
+ * @property id 実行の識別子。
+ * @property jobId 入力と処理の親となるジョブ。
+ * @property input 実行開始時に固定した入力スナップショット。
+ * @property processingKind 実行した処理の種類。
+ * @property status 当該実行について最後に確認した状態。
+ * @property resultId 成功して確定した場合の利用可能な結果の識別子。それ以外はnull。
+ */
+class JobExecution private constructor(
+    val id: ExecutionId,
+    val jobId: JobId,
+    val input: JobInputSnapshot,
+    val processingKind: ProcessingKind,
+    val status: ExecutionStatus,
+    val resultId: ResultId?
+) {
+    init {
+        require((status == ExecutionStatus.SUCCEEDED) == (resultId != null)) {
+            "成功状態と結果識別子の有無を一致させる"
+        }
+    }
+
+    /**
+     * 一時的に結果を確認できないことを記録する。成功・失敗・中止とは扱わない。
+     *
+     * @throws IllegalStateException 実行が既に終端状態の場合。
+     */
+    fun markOutcomeUnknown(): JobExecution {
+        check(!status.isTerminal) { "終端状態の実行は変更できない" }
+        return transitionTo(ExecutionStatus.OUTCOME_UNKNOWN)
+    }
+
+    /**
+     * 保存境界で確定を確認した出力を、当該実行の利用可能な結果として登録する状態を返す。
+     *
+     * @throws IllegalArgumentException 結果が別のジョブまたは実行に属する場合。
+     * @throws IllegalStateException 実行が既に終端状態の場合。
+     */
+    fun succeed(result: AvailableResult): JobExecution {
+        checkCanFinish()
+        require(result.jobId == jobId && result.executionId == id) {
+            "結果は当該実行とジョブに属していなければならない"
+        }
+        return transitionTo(ExecutionStatus.SUCCEEDED, result.id)
+    }
+
+    /** 実際の処理失敗を確認した当該実行を失敗で終端させる。 */
+    fun fail(): JobExecution {
+        checkCanFinish()
+        return transitionTo(ExecutionStatus.FAILED)
+    }
+
+    /**
+     * 停止を確認した後に、当該実行を中止で終端させる。
+     * 利用者の要求を出しただけでは、この操作を呼び出さない。
+     */
+    fun cancelAfterStopConfirmed(): JobExecution {
+        checkCanFinish()
+        return transitionTo(ExecutionStatus.CANCELLED)
+    }
+
+    private fun checkCanFinish() {
+        check(!status.isTerminal) { "終端状態の実行は変更できない" }
+    }
+
+    private fun transitionTo(next: ExecutionStatus, nextResultId: ResultId? = null) = JobExecution(
+        id = id,
+        jobId = jobId,
+        input = input,
+        processingKind = processingKind,
+        status = next,
+        resultId = nextResultId
+    )
+
+    companion object {
+        /** #100 で記録したジョブの固定入力を使って、処理中の実行を作る。 */
+        fun start(id: ExecutionId, job: JobRecord, processingKind: ProcessingKind) = JobExecution(
+            id = id,
+            jobId = job.id,
+            input = job.input,
+            processingKind = processingKind,
+            status = ExecutionStatus.RUNNING,
+            resultId = null
+        )
+    }
+}
+
+/**
+ * 実行状態と利用可能な結果を保存する境界。
+ *
+ * 実ファイルの確定・永続化は行わない。成功時は実行の成功状態と結果を一体として記録し、既存結果を保持する。
+ */
+interface JobExecutionRepository {
+    /** 新しい処理中の実行を保存する。実行IDの重複を受け付けない。 */
+    fun saveStarted(execution: JobExecution)
+
+    /** 識別子で実行を取得する。記録がなければnullを返す。 */
+    fun findExecutionById(id: ExecutionId): JobExecution?
+
+    /** ジョブに属する実行を返す。 */
+    fun findExecutionsByJobId(jobId: JobId): List<JobExecution>
+
+    /**
+     * 状態と結果を一体として記録する。
+     * expectedStatusが保存済み状態と一致し、保存済み状態が終端前の場合だけ更新する。
+     * 成功時は同じ操作で結果を追加し、以前の結果を保持する。それ以外の状態ではresultをnullにする。
+     *
+     * @throws IllegalStateException 開始記録がない、状態が更新済み、または終端後の場合。
+     */
+    fun commitOutcome(expectedStatus: ExecutionStatus, execution: JobExecution, result: AvailableResult?)
+
+    /** ジョブに属する成功済みの利用可能な結果を返す。 */
+    fun findAvailableResultsByJobId(jobId: JobId): List<AvailableResult>
+}

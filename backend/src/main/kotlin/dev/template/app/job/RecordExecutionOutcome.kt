@@ -1,0 +1,47 @@
+package dev.template.app.job
+
+import java.util.UUID
+
+/** 実行結果の確認後に状態を確定し、成功した場合だけ利用可能な結果を追加する。 */
+class RecordExecutionOutcome(
+    private val executions: JobExecutionRepository,
+    private val nextResultId: () -> ResultId = { ResultId(UUID.randomUUID()) }
+) {
+    /**
+     * 保存境界が確定済みと確認した出力を登録する。
+     * 出力参照の具体形式と実ファイルの確定は保存側の契約に委ねる。
+     */
+    fun succeed(executionId: ExecutionId, output: FinalizedOutputReference): JobExecution {
+        val current = requireExecution(executionId)
+        val result = AvailableResult(
+            id = nextResultId(),
+            jobId = current.jobId,
+            executionId = current.id,
+            output = output
+        )
+        val completed = current.succeed(result)
+        executions.commitOutcome(current.status, completed, result)
+        return completed
+    }
+
+    /** 当該実行の実際の失敗を記録する。過去の成功結果は置き換えない。 */
+    fun fail(executionId: ExecutionId): JobExecution = update(executionId) { it.fail() }
+
+    /** 停止を確認した当該実行を中止として記録する。要求だけでは呼び出さない。 */
+    fun cancelAfterStopConfirmed(executionId: ExecutionId): JobExecution =
+        update(executionId) { it.cancelAfterStopConfirmed() }
+
+    /** 結果を確認できない状態を記録する。終端状態や利用可能な結果は作らない。 */
+    fun markOutcomeUnknown(executionId: ExecutionId): JobExecution =
+        update(executionId) { it.markOutcomeUnknown() }
+
+    private fun update(executionId: ExecutionId, change: (JobExecution) -> JobExecution): JobExecution {
+        val current = requireExecution(executionId)
+        val updated = change(current)
+        executions.commitOutcome(current.status, updated, result = null)
+        return updated
+    }
+
+    private fun requireExecution(id: ExecutionId) =
+        executions.findExecutionById(id) ?: throw NoSuchElementException("実行が見つからない: $id")
+}
