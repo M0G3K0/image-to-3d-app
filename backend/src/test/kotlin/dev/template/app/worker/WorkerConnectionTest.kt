@@ -17,6 +17,7 @@ class WorkerConnectionTest {
     fun `実際に起動したPythonワーカーとHTTPで相互確認する`() {
         WorkerProcess.start(Path.of("..", "worker")).use { worker ->
             kotlin.test.assertTrue(worker.port in 1..65535)
+            kotlin.test.assertEquals(WorkerStopResult.STOPPED, worker.stop())
         }
     }
 
@@ -38,7 +39,7 @@ class WorkerConnectionTest {
     fun `同じ契約版でも別の接続先を拒否する`() {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/handshake") { exchange ->
-            exchange.responseHeaders.add("X-Contract-Version", "3")
+            exchange.responseHeaders.add("X-Contract-Version", "4")
             exchange.responseHeaders.add("X-Worker-Proof", "wrong")
             exchange.sendResponseHeaders(200, -1)
             exchange.close()
@@ -48,13 +49,14 @@ class WorkerConnectionTest {
             assertFailsWith<WorkerConnectionException> { WorkerConnection(ByteArray(32)).verify(server.address.port) }
         } finally { server.stop(0) }
     }
+
     @Test
     fun `ヘッダー送信後に本体が止まっても期限内に接続を打ち切る`() {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         val release = CountDownLatch(1)
         server.createContext("/handshake") { exchange ->
             try {
-                exchange.responseHeaders.add("X-Contract-Version", "3")
+                exchange.responseHeaders.add("X-Contract-Version", "4")
                 exchange.sendResponseHeaders(200, 1)
                 exchange.responseBody.flush()
                 release.await(15, TimeUnit.SECONDS)
@@ -86,7 +88,7 @@ class WorkerConnectionTest {
             class Handler(BaseHTTPRequestHandler):
                 def do_GET(self):
                     self.send_response(200)
-                    self.send_header('X-Contract-Version', '3')
+                    self.send_header('X-Contract-Version', '4')
                     self.send_header('Content-Length', '1')
                     self.end_headers()
                     self.wfile.flush()

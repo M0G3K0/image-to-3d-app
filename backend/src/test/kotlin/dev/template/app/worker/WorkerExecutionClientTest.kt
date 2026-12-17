@@ -47,6 +47,23 @@ class WorkerExecutionClientTest {
     }
 
     @Test
+    fun `再起動したワーカーは前の実行記録を引き継がない`(@TempDir directory: Path) {
+        val executionId = ExecutionId(UUID.randomUUID())
+        val workspace = WorkerExecutionWorkspaces(directory).create(executionId, emptyMap())
+        val request = workspace.request(ProcessingKind("generation"))
+
+        WorkerProcess.start(Path.of("..", "worker")).use { firstWorker ->
+            assertIs<WorkerSubmission.Accepted>(firstWorker.executions.submit(request))
+            assertIs<WorkerInquiry.Found>(firstWorker.executions.inquire(executionId))
+            assertEquals(WorkerStopResult.STOPPED, firstWorker.stop())
+        }
+
+        WorkerProcess.start(Path.of("..", "worker")).use { restartedWorker ->
+            assertIs<WorkerInquiry.NotFound>(restartedWorker.executions.inquire(executionId))
+        }
+    }
+
+    @Test
     fun `受付応答が失われても同じIDを再照会しPOSTを再送しない`(@TempDir directory: Path) {
         val secret = ByteArray(32) { it.toByte() }
         val posts = AtomicInteger()

@@ -74,6 +74,11 @@ sealed interface WorkerInquiry {
     data class Unavailable(val executionId: ExecutionId) : WorkerInquiry
 }
 
+enum class WorkerShutdownRequestResult {
+    ACCEPTED,
+    NOT_CONFIRMED
+}
+
 /**
  * Talks to the authenticated worker execution API.
  * A submit attempt is made at most once per execution ID for this backend process.
@@ -146,6 +151,24 @@ class WorkerExecutionClient(
                 ?: WorkerInquiry.Unavailable(executionId)
             404 -> WorkerInquiry.NotFound(executionId)
             else -> WorkerInquiry.Unavailable(executionId)
+        }
+    }
+
+    /** Authenticated request to the worker. Acceptance is not a stop confirmation. */
+    fun requestShutdown(): WorkerShutdownRequestResult {
+        val request = requestBuilder("/shutdown")
+            .POST(HttpRequest.BodyPublishers.noBody())
+            .build()
+        val response = try {
+            client.send(request, HttpResponse.BodyHandlers.discarding())
+        } catch (e: Exception) {
+            if (e is InterruptedException) Thread.currentThread().interrupt()
+            return WorkerShutdownRequestResult.NOT_CONFIRMED
+        }
+        return if (response.statusCode() == 202) {
+            WorkerShutdownRequestResult.ACCEPTED
+        } else {
+            WorkerShutdownRequestResult.NOT_CONFIRMED
         }
     }
 

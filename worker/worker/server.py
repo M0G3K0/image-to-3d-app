@@ -5,6 +5,7 @@ import hmac
 import json
 import re
 import sys
+import threading
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
@@ -16,7 +17,7 @@ from worker.execution import (
     ExecutionRegistry,
 )
 
-CONTRACT_VERSION = '3'
+CONTRACT_VERSION = '4'
 MAX_REQUEST_BYTES = 1024 * 1024
 
 
@@ -55,7 +56,22 @@ def create_server(secret, processor=None):
             self._json_response(200, self._snapshot_json(snapshot))
 
         def do_POST(self):
-            if urlsplit(self.path).path != '/executions':
+            path = urlsplit(self.path).path
+            if path == '/shutdown':
+                if not self._authorized():
+                    self._json_response(403, {'reason': 'forbidden'})
+                    return
+                if not self._has_current_contract():
+                    self._json_response(409, {'reason': 'contract_version_mismatch'})
+                    return
+                self._json_response(202, {'status': 'stopping'})
+                threading.Thread(
+                    target=self.server.shutdown,
+                    name='worker-shutdown',
+                    daemon=True,
+                ).start()
+                return
+            if path != '/executions':
                 self._json_response(404, {'reason': 'not_found'})
                 return
             if not self._authorized():
