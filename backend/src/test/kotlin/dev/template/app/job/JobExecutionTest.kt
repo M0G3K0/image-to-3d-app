@@ -74,6 +74,7 @@ class JobExecutionTest {
         val executions = InMemoryJobExecutionRepository()
         val job = jobs.saveInput()
         val execution = startExecution(jobs, executions, job)
+        RecordExecutionCancellationRequest(executions).execute(execution.id)
 
         val cancelled = WorkerOutcomeStub(RecordExecutionOutcome(executions)).confirmStoppedAfterCancellation(execution.id)
 
@@ -81,6 +82,122 @@ class JobExecutionTest {
         assertTrue(cancelled.status.isTerminal)
         assertNull(cancelled.resultId)
         assertTrue(executions.findAvailableResultsByJobId(job.id).isEmpty())
+    }
+
+    @Test
+    fun `キャンセル要求だけでは中止にせず処理中状態を保つ`() {
+        val jobs = InMemoryJobRepository()
+        val executions = InMemoryJobExecutionRepository()
+        val job = jobs.saveInput()
+        val execution = startExecution(jobs, executions, job)
+
+        val requested = RecordExecutionCancellationRequest(executions).execute(execution.id)
+
+        assertEquals(ExecutionStatus.RUNNING, requested.status)
+        assertTrue(requested.cancellationRequested)
+        assertEquals(requested, executions.findExecutionById(execution.id))
+        assertTrue(executions.findAvailableResultsByJobId(job.id).isEmpty())
+    }
+
+    @Test
+    fun `キャンセル要求のない停止を中止として確定できない`() {
+        val jobs = InMemoryJobRepository()
+        val executions = InMemoryJobExecutionRepository()
+        val job = jobs.saveInput()
+        val execution = startExecution(jobs, executions, job)
+
+        assertFailsWith<IllegalStateException> {
+            RecordExecutionOutcome(executions).cancelAfterStopConfirmed(execution.id)
+        }
+        assertEquals(ExecutionStatus.RUNNING, executions.findExecutionById(execution.id)?.status)
+    }
+
+    @Test
+    fun `確定済み入力と過去の成功結果はキャンセル中も保たれる`() {
+        val jobs = InMemoryJobRepository()
+        val executions = InMemoryJobExecutionRepository()
+        val originalJob = jobs.saveInput()
+        val previous = startExecution(jobs, executions, originalJob, 1)
+        val outcomes = RecordExecutionOutcome(executions) {
+            ResultId(UUID.fromString("00000000-0000-0000-0000-000000000301"))
+        }
+        outcomes.succeed(previous.id, FinalizedOutputReference("previous-success"))
+
+        val editedJob = originalJob.copy(
+            input = JobInputSnapshot(
+                image = ImageReference("image-1"),
+                confirmedMask = ConfirmedMaskReference("mask-v2"),
+                annotation = "次の実行の注記"
+            )
+        )
+        jobs.save(editedJob)
+        val current = startExecution(jobs, executions, editedJob, 2)
+        val fixedInput = current.input
+        jobs.save(
+            editedJob.copy(
+                input = editedJob.input.copy(confirmedMask = ConfirmedMaskReference("mask-v3"))
+            )
+        )
+
+        RecordExecutionCancellationRequest(executions).execute(current.id)
+        val pending = assertNotNull(executions.findExecutionById(current.id))
+
+        assertEquals(fixedInput, pending.input)
+        assertEquals(ConfirmedMaskReference("mask-v2"), pending.input.confirmedMask)
+        assertEquals(ExecutionStatus.RUNNING, pending.status)
+        assertEquals(
+            listOf(previous.id),
+            executions.findAvailableResultsByJobId(originalJob.id).map { it.executionId }
+        )
+        assertEquals(ExecutionStatus.SUCCEEDED, executions.findExecutionById(previous.id)?.status)
+
+        RecordExecutionOutcome(executions).cancelAfterStopConfirmed(current.id)
+
+        assertEquals(fixedInput, executions.findExecutionById(current.id)?.input)
+        assertEquals(
+            listOf(previous.id),
+            executions.findAvailableResultsByJobId(originalJob.id).map { it.executionId }
+        )
+    }
+
+    @Test
+    fun `成功と停止確認の競合は最初に確定した一つの結果だけを残す`() {
+        listOf(true, false).forEachIndexed { index, stopWins ->
+            val jobs = InMemoryJobRepository()
+            val executions = InMemoryJobExecutionRepository()
+            val job = jobs.saveInput()
+            val execution = startExecution(jobs, executions, job, index + 1)
+            RecordExecutionCancellationRequest(executions).execute(execution.id)
+            val samePendingSnapshot = assertNotNull(executions.findExecutionById(execution.id))
+            val cancelled = samePendingSnapshot.cancelAfterStopConfirmed()
+            val result = AvailableResult(
+                id = ResultId(
+                    UUID.fromString("00000000-0000-0000-0000-${(401 + index).toString().padStart(12, '0')}")
+                ),
+                jobId = job.id,
+                executionId = execution.id,
+                output = FinalizedOutputReference("race-output-$index")
+            )
+            val succeeded = samePendingSnapshot.succeed(result)
+            val winner = if (stopWins) cancelled else succeeded
+            val loser = if (stopWins) succeeded else cancelled
+            val winnerResult = if (stopWins) null else result
+
+            executions.commitOutcome(samePendingSnapshot.status, winner, winnerResult)
+            assertFailsWith<IllegalStateException> {
+                executions.commitOutcome(
+                    samePendingSnapshot.status,
+                    loser,
+                    if (stopWins) result else null
+                )
+            }
+
+            assertEquals(winner.status, executions.findExecutionById(execution.id)?.status)
+            assertEquals(
+                if (stopWins) emptyList() else listOf(execution.id),
+                executions.findAvailableResultsByJobId(job.id).map { it.executionId }
+            )
+        }
     }
 
     @Test
@@ -123,14 +240,15 @@ class JobExecutionTest {
         val executions = InMemoryJobExecutionRepository()
         val job = jobs.saveInput()
         val execution = startExecution(jobs, executions, job)
-        val staleRunning = assertNotNull(executions.findExecutionById(execution.id))
-        val failed = staleRunning.fail()
-        val cancelled = staleRunning.cancelAfterStopConfirmed()
+        RecordExecutionCancellationRequest(executions).execute(execution.id)
+        val cancellationPending = assertNotNull(executions.findExecutionById(execution.id))
+        val failed = cancellationPending.fail()
+        val cancelled = cancellationPending.cancelAfterStopConfirmed()
 
-        executions.commitOutcome(staleRunning.status, failed, result = null)
+        executions.commitOutcome(cancellationPending.status, failed, result = null)
 
         assertFailsWith<IllegalStateException> {
-            executions.commitOutcome(staleRunning.status, cancelled, result = null)
+            executions.commitOutcome(cancellationPending.status, cancelled, result = null)
         }
         assertEquals(ExecutionStatus.FAILED, executions.findExecutionById(execution.id)?.status)
     }
