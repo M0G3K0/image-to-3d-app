@@ -157,7 +157,7 @@ def parse_shutdown_result(line: str) -> str | None:
     if not line.startswith(SHUTDOWN_PREFIX):
         return None
     result = line[len(SHUTDOWN_PREFIX) :].strip()
-    return result if result in {"STOPPED", "CONFIRMATION_UNKNOWN"} else None
+    return result if result in {"STOPPED", "CONFIRMATION_UNKNOWN"} else "CONFIRMATION_UNKNOWN"
 
 
 def _read_lines(stream: Iterable[str], output: queue.Queue[str | None]) -> None:

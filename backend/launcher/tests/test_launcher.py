@@ -83,7 +83,7 @@ class LauncherTests(unittest.TestCase):
             "CONFIRMATION_UNKNOWN",
             launcher.parse_shutdown_result("APP_SHUTDOWN_RESULT CONFIRMATION_UNKNOWN\n"),
         )
-        self.assertIsNone(launcher.parse_shutdown_result("APP_SHUTDOWN_RESULT RUNNING\n"))
+        self.assertEqual("CONFIRMATION_UNKNOWN", launcher.parse_shutdown_result("APP_SHUTDOWN_RESULT RUNNING\n"))
 
     def test_shutdown_is_only_reported_complete_after_backend_process_exits(self):
         process = _FakeProcess(wait_result=0)
