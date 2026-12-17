@@ -176,7 +176,10 @@ class JobExecutionTest {
                 ),
                 jobId = job.id,
                 executionId = execution.id,
-                output = FinalizedOutputReference("race-output-$index")
+                output = FinalizedOutputReference("race-output-$index"),
+                inputVersionId = samePendingSnapshot.inputVersionId,
+                processingKind = samePendingSnapshot.processingKind,
+                operationConditions = samePendingSnapshot.operationConditions
             )
             val succeeded = samePendingSnapshot.succeed(result)
             val winner = if (stopWins) cancelled else succeeded
@@ -331,6 +334,11 @@ class JobExecutionTest {
                 require(result.executionId == execution.id && result.jobId == execution.jobId) {
                     "結果は更新対象の実行とジョブに属さなければならない"
                 }
+                require(
+                    result.inputVersionId == execution.inputVersionId &&
+                        result.processingKind == execution.processingKind &&
+                        result.operationConditions == execution.operationConditions
+                ) { "版の由来は当該実行の開始時に固定した値と一致しなければならない" }
             }
             require(result == null || result.id !in results.map { it.id }) { "結果IDが重複している" }
             savedExecutions[execution.id] = execution

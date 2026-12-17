@@ -35,12 +35,24 @@ enum class ExecutionStatus(val isTerminal: Boolean) {
     CANCELLED(true)
 }
 
-/** 成功して確定した出力を後続処理や書き出しに使う結果。 */
+/**
+ * 成功して確定した出力を後続処理や書き出しに使う結果。idはこの版の識別子も兼ねる。
+ * @property id 利用可能な結果と版を識別するID。
+ * @property jobId 結果を所有するジョブ。
+ * @property executionId 結果を確定した実行。
+ * @property output 保存境界で確定した出力。
+ * @property inputVersionId 処理の入力にした版。初回生成など親版がない場合はnull。
+ * @property processingKind 実行した操作の種類。
+ * @property operationConditions 実行開始時に固定した操作条件。
+ */
 data class AvailableResult(
     val id: ResultId,
     val jobId: JobId,
     val executionId: ExecutionId,
-    val output: FinalizedOutputReference
+    val output: FinalizedOutputReference,
+    val inputVersionId: ResultId?,
+    val processingKind: ProcessingKind,
+    val operationConditions: Map<String, String>
 )
 
 /**
@@ -53,6 +65,8 @@ data class AvailableResult(
  * @property jobId 入力と処理の親となるジョブ。
  * @property input 実行開始時に固定した入力スナップショット。
  * @property processingKind 実行した処理の種類。
+ * @property inputVersionId 実行の入力にした版。親版がない場合はnull。
+ * @property operationConditions 実行開始時に固定した操作条件。
  * @property status 当該実行について最後に確認した状態。
  * @property resultId 成功して確定した場合の利用可能な結果の識別子。それ以外はnull。
  * @property cancellationRequested 停止確認前にキャンセル要求を出した状態か。
@@ -62,10 +76,15 @@ class JobExecution private constructor(
     val jobId: JobId,
     val input: JobInputSnapshot,
     val processingKind: ProcessingKind,
+    val inputVersionId: ResultId?,
+    operationConditions: Map<String, String>,
     val status: ExecutionStatus,
     val resultId: ResultId?,
     val cancellationRequested: Boolean
 ) {
+    /** 実行開始時に固定した処理条件。後から呼び出し側が渡したMapを変更しても変わらない。 */
+    val operationConditions: Map<String, String> = operationConditions.toMap()
+
     init {
         require((status == ExecutionStatus.SUCCEEDED) == (resultId != null)) {
             "成功状態と結果識別子の有無を一致させる"
@@ -107,6 +126,13 @@ class JobExecution private constructor(
         require(result.jobId == jobId && result.executionId == id) {
             "結果は当該実行とジョブに属していなければならない"
         }
+        require(
+            result.inputVersionId == inputVersionId &&
+                result.processingKind == processingKind &&
+                result.operationConditions == operationConditions
+        ) {
+            "版の親、処理、条件は実行開始時に固定した値と一致しなければならない"
+        }
         return transitionTo(ExecutionStatus.SUCCEEDED, result.id)
     }
 
@@ -139,6 +165,8 @@ class JobExecution private constructor(
         jobId = jobId,
         input = input,
         processingKind = processingKind,
+        inputVersionId = inputVersionId,
+        operationConditions = operationConditions,
         status = next,
         resultId = nextResultId,
         cancellationRequested = nextCancellationRequested
@@ -146,11 +174,19 @@ class JobExecution private constructor(
 
     companion object {
         /** #100 で記録したジョブの固定入力を使って、処理中の実行を作る。 */
-        fun start(id: ExecutionId, job: JobRecord, processingKind: ProcessingKind) = JobExecution(
+        fun start(
+            id: ExecutionId,
+            job: JobRecord,
+            processingKind: ProcessingKind,
+            inputVersionId: ResultId? = null,
+            operationConditions: Map<String, String> = emptyMap()
+        ) = JobExecution(
             id = id,
             jobId = job.id,
             input = job.input,
             processingKind = processingKind,
+            inputVersionId = inputVersionId,
+            operationConditions = operationConditions,
             status = ExecutionStatus.RUNNING,
             resultId = null,
             cancellationRequested = false
@@ -162,10 +198,22 @@ class JobExecution private constructor(
             jobId: JobId,
             input: JobInputSnapshot,
             processingKind: ProcessingKind,
+            inputVersionId: ResultId?,
+            operationConditions: Map<String, String>,
             status: ExecutionStatus,
             resultId: ResultId?,
             cancellationRequested: Boolean
-        ) = JobExecution(id, jobId, input, processingKind, status, resultId, cancellationRequested)
+        ) = JobExecution(
+            id,
+            jobId,
+            input,
+            processingKind,
+            inputVersionId,
+            operationConditions,
+            status,
+            resultId,
+            cancellationRequested
+        )
     }
 }
 

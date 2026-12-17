@@ -155,6 +155,11 @@ class FileSystemJobStore(
         require(document.input.toDomain() == execution.input) {
             "実行の入力は現在のジョブから固定したスナップショットと一致しなければならない"
         }
+        execution.inputVersionId?.let { inputVersionId ->
+            require(document.results.any { it.resultId == inputVersionId.value.toString() }) {
+                "親版は同じジョブに保存済みでなければならない: $inputVersionId"
+            }
+        }
         check(document.executions.none { it.executionId == execution.id.value.toString() }) {
             "実行IDが重複している: ${execution.id}"
         }
@@ -197,8 +202,14 @@ class FileSystemJobStore(
         check(current.status == expectedStatus && !current.status.isTerminal) {
             "実行状態が更新済みまたは終端済みのため変更できない: ${execution.id}"
         }
-        require(execution.jobId == current.jobId && execution.input == current.input) {
-            "更新で実行のジョブまたは固定入力を変更できない"
+        require(
+            execution.jobId == current.jobId &&
+                execution.input == current.input &&
+                execution.processingKind == current.processingKind &&
+                execution.inputVersionId == current.inputVersionId &&
+                execution.operationConditions == current.operationConditions
+        ) {
+            "更新で実行のジョブ、固定入力、親版、処理、条件を変更できない"
         }
         require((execution.status == ExecutionStatus.SUCCEEDED) == (result != null)) {
             "成功状態と登録する結果の有無が一致しない"
@@ -207,6 +218,14 @@ class FileSystemJobStore(
             require(result.id == execution.resultId && result.jobId == execution.jobId && result.executionId == execution.id) {
                 "結果は更新対象の実行とジョブに属さなければならない"
             }
+            require(
+                result.inputVersionId == execution.inputVersionId &&
+                    result.processingKind == execution.processingKind &&
+                    result.operationConditions == execution.operationConditions
+            ) {
+                "版の親、処理、条件は実行開始時に固定した値と一致しなければならない"
+            }
+            require(result.id != result.inputVersionId) { "版は自分自身を親にできない" }
             check(document.results.none { it.resultId == result.id.value.toString() }) {
                 "結果IDが重複している: ${result.id}"
             }
@@ -220,8 +239,14 @@ class FileSystemJobStore(
         writeDocument(execution.jobId, document.copy(executions = updatedExecutions, results = updatedResults))
     }
 
-    override fun findAvailableResultsByJobId(jobId: JobId): List<AvailableResult> =
-        readDocument(jobId)?.results?.map { it.toDomain() } ?: emptyList()
+    override fun findAvailableResultsByJobId(jobId: JobId): List<AvailableResult> {
+        val document = readDocument(jobId) ?: return emptyList()
+        val executions = document.executions.associateBy { it.executionId }
+        return document.results.map { result ->
+            val execution = executions.getValue(result.executionId)
+            result.toDomain(execution)
+        }
+    }
 
     /** 結果ファイルの保存先をジョブ管理ルート内に限定する。 */
     fun resolveResultPath(jobId: JobId, reference: FinalizedOutputReference): Path {
@@ -246,13 +271,15 @@ class FileSystemJobStore(
         if (Files.isSymbolicLink(metadata) || !Files.isRegularFile(metadata)) {
             throw IOException("ジョブメタデータが通常の管理ファイルではない: $metadata")
         }
-        val document = try {
+        val storedDocument = try {
             mapper.readValue(Files.readAllBytes(metadata), PersistedJobDocument::class.java)
         } catch (failure: Exception) {
             throw IOException("ジョブメタデータを読み取れない。自動修復せず元のファイルを保持する: $metadata", failure)
         }
-        if (document.schemaVersion != SCHEMA_VERSION) {
-            throw IOException("未対応のジョブメタデータ版 ${document.schemaVersion}: $metadata")
+        val document = when (storedDocument.schemaVersion) {
+            LEGACY_SCHEMA_VERSION -> storedDocument.copy(schemaVersion = SCHEMA_VERSION)
+            SCHEMA_VERSION -> storedDocument
+            else -> throw IOException("未対応のジョブメタデータ版 ${storedDocument.schemaVersion}: $metadata")
         }
         if (document.jobId != jobId.value.toString()) throw IOException("ジョブIDと保存先が一致しない: $metadata")
         if (document.executions.any { it.jobId != document.jobId }) throw IOException("別ジョブの実行記録が含まれる: $metadata")
@@ -264,11 +291,21 @@ class FileSystemJobStore(
             throw IOException("結果IDが重複している: $metadata")
         }
         val executionsById = document.executions.associateBy { it.executionId }
+        val resultIds = document.results.mapTo(mutableSetOf()) { it.resultId }
+        for (execution in document.executions) {
+            val inputVersionId = execution.inputVersionId
+            if (inputVersionId != null && inputVersionId !in resultIds) {
+                throw IOException("実行の親版が同じジョブの確定結果にない: $metadata")
+            }
+        }
         for (result in document.results) {
             val execution = executionsById[result.executionId]
                 ?: throw IOException("結果に対応する実行記録がない: $metadata")
             if (execution.status != ExecutionStatus.SUCCEEDED.name || execution.resultId != result.resultId) {
                 throw IOException("確定結果と実行状態が一致しない: $metadata")
+            }
+            if (execution.inputVersionId == result.resultId) {
+                throw IOException("版が自分自身を親として参照している: $metadata")
             }
         }
         return document
@@ -357,6 +394,8 @@ class FileSystemJobStore(
         jobId = jobId.value.toString(),
         input = input.toPersisted(),
         processingKind = processingKind.value,
+        inputVersionId = inputVersionId?.value?.toString(),
+        operationConditions = operationConditions,
         status = status.name,
         resultId = resultId?.value?.toString(),
         cancellationRequested = cancellationRequested
@@ -367,6 +406,8 @@ class FileSystemJobStore(
         jobId = JobId(UUID.fromString(jobId)),
         input = input.toDomain(),
         processingKind = ProcessingKind(processingKind),
+        inputVersionId = inputVersionId?.let { ResultId(UUID.fromString(it)) },
+        operationConditions = operationConditions,
         status = ExecutionStatus.valueOf(status),
         resultId = resultId?.let { ResultId(UUID.fromString(it)) },
         cancellationRequested = cancellationRequested
@@ -379,11 +420,14 @@ class FileSystemJobStore(
         outputReference = output.value
     )
 
-    private fun PersistedResult.toDomain() = AvailableResult(
+    private fun PersistedResult.toDomain(execution: PersistedExecution) = AvailableResult(
         id = ResultId(UUID.fromString(resultId)),
         jobId = JobId(UUID.fromString(jobId)),
         executionId = ExecutionId(UUID.fromString(executionId)),
-        output = FinalizedOutputReference(outputReference)
+        output = FinalizedOutputReference(outputReference),
+        inputVersionId = execution.inputVersionId?.let { ResultId(UUID.fromString(it)) },
+        processingKind = ProcessingKind(execution.processingKind),
+        operationConditions = execution.operationConditions
     )
 
     private data class PersistedJobDocument(
@@ -405,6 +449,8 @@ class FileSystemJobStore(
         val jobId: String,
         val input: PersistedInput,
         val processingKind: String,
+        val inputVersionId: String? = null,
+        val operationConditions: Map<String, String> = emptyMap(),
         val status: String,
         val resultId: String?,
         val cancellationRequested: Boolean
@@ -418,7 +464,8 @@ class FileSystemJobStore(
     )
 
     private companion object {
-        const val SCHEMA_VERSION = 1
+        const val LEGACY_SCHEMA_VERSION = 1
+        const val SCHEMA_VERSION = 2
         const val GENERATED_INPUT_SCHEMA_VERSION = 1
         const val GENERATED_INPUTS_DIRECTORY = "generated-inputs"
         const val IMAGE_FILE_NAME = "image.png"

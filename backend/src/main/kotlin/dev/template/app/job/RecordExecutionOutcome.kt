@@ -18,7 +18,10 @@ class RecordExecutionOutcome(
                 id = nextResultId(),
                 jobId = current.jobId,
                 executionId = current.id,
-                output = output
+                output = output,
+                inputVersionId = current.inputVersionId,
+                processingKind = current.processingKind,
+                operationConditions = current.operationConditions
             )
             val completed = current.succeed(result)
             executions.commitOutcome(current.status, completed, result)

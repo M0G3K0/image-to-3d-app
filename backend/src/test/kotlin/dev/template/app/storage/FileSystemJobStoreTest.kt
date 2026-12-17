@@ -1,5 +1,6 @@
 package dev.template.app.storage
 
+import dev.template.app.job.AvailableResult
 import dev.template.app.job.ConfirmedMaskReference
 import dev.template.app.job.ExecutionId
 import dev.template.app.job.ExecutionStatus
@@ -67,7 +68,7 @@ class FileSystemJobStoreTest {
             Files.readAllBytes(restartedStore.resolveResultPath(job.id, result.output))
         )
         assertTrue(Files.isRegularFile(temp.resolve("jobs/${job.id.value}/job.json")))
-        assertTrue(Files.readString(temp.resolve("jobs/${job.id.value}/job.json")).contains("\"schemaVersion\":1"))
+        assertTrue(Files.readString(temp.resolve("jobs/${job.id.value}/job.json")).contains("\"schemaVersion\":2"))
 
         val changedForNextRun = job.copy(
             input = JobInputSnapshot(ImageReference("image-next"), ConfirmedMaskReference("mask-v2"), "次回の注記")
@@ -102,6 +103,138 @@ class FileSystemJobStoreTest {
         assertEquals(ExecutionStatus.RUNNING, store.findExecutionById(second.id)?.status)
         assertEquals(listOf(priorResult), store.findAvailableResultsByJobId(job.id))
         assertContentEquals(priorBytes, Files.readAllBytes(store.resolveResultPath(job.id, priorResult.output)))
+    }
+
+    @Test
+    fun `版の親・処理条件と分岐を再起動後に読み戻し既存版を保つ`() {
+        val writes = JobFileWriteCoordinator(temp)
+        val store = FileSystemJobStore(temp, writes)
+        val job = RecordJobInput(store, writes) { jobId(20) }
+            .execute(JobInput(ImageReference("image-20"), ConfirmedMaskReference("mask-v1"), "注記"))
+
+        val root = saveVersion(
+            store,
+            writes,
+            job,
+            executionNumber = 20,
+            resultNumber = 20,
+            processingKind = "generation",
+            inputVersionId = null,
+            conditions = mapOf("model" to "model-a")
+        )
+        val leftBranch = saveVersion(
+            store,
+            writes,
+            job,
+            executionNumber = 21,
+            resultNumber = 21,
+            processingKind = "smoothing",
+            inputVersionId = root.id,
+            conditions = mapOf("strength" to "0.4")
+        )
+        val rightBranch = saveVersion(
+            store,
+            writes,
+            job,
+            executionNumber = 22,
+            resultNumber = 22,
+            processingKind = "alignment",
+            inputVersionId = root.id,
+            conditions = mapOf("axis" to "z", "mode" to "automatic")
+        )
+        val originalVersionBytes = listOf(root, leftBranch, rightBranch).associate { result ->
+            result.id to Files.readAllBytes(store.resolveResultPath(job.id, result.output))
+        }
+
+        val restartedStore = FileSystemJobStore(temp, writes)
+        val restoredVersions = restartedStore.findAvailableResultsByJobId(job.id)
+
+        assertEquals(listOf(root, leftBranch, rightBranch), restoredVersions)
+        assertEquals(null, restoredVersions[0].inputVersionId)
+        assertEquals(root.id, restoredVersions[1].inputVersionId)
+        assertEquals(root.id, restoredVersions[2].inputVersionId)
+        assertEquals(ProcessingKind("smoothing"), restoredVersions[1].processingKind)
+        assertEquals(mapOf("strength" to "0.4"), restoredVersions[1].operationConditions)
+        assertEquals(ProcessingKind("alignment"), restoredVersions[2].processingKind)
+        assertEquals(mapOf("axis" to "z", "mode" to "automatic"), restoredVersions[2].operationConditions)
+        restoredVersions.forEach { result ->
+            assertContentEquals(
+                originalVersionBytes.getValue(result.id),
+                Files.readAllBytes(restartedStore.resolveResultPath(job.id, result.output))
+            )
+        }
+
+        val otherJob = RecordJobInput(restartedStore, writes) { jobId(23) }
+            .execute(JobInput(ImageReference("image-23"), ConfirmedMaskReference("mask-v1"), null))
+        val otherRoot = saveVersion(
+            restartedStore,
+            writes,
+            otherJob,
+            executionNumber = 23,
+            resultNumber = 23,
+            processingKind = "generation",
+            inputVersionId = null,
+            conditions = emptyMap()
+        )
+        val invalidExecutionId = executionId(24)
+
+        assertFailsWith<IllegalArgumentException> {
+            StartJobExecution(restartedStore, restartedStore, writes) { invalidExecutionId }
+                .execute(job.id, ProcessingKind("smoothing"), inputVersionId = otherRoot.id)
+        }
+        assertEquals(null, restartedStore.findExecutionById(invalidExecutionId))
+    }
+
+    @Test
+    fun `旧版job jsonを読み戻して親なしの既存結果を保ち次の書き込みで移行する`() {
+        val jobId = jobId(25)
+        val executionId = executionId(25)
+        val resultId = ResultId(uuid(25))
+        val jobDirectory = temp.resolve("jobs/${jobId.value}")
+        val output = jobDirectory.resolve("results/${resultId.value}")
+        Files.createDirectories(output.parent)
+        Files.writeString(output, "legacy mesh")
+        Files.writeString(
+            jobDirectory.resolve("job.json"),
+            """
+                {
+                  "schemaVersion": 1,
+                  "jobId": "${jobId.value}",
+                  "input": {"imageReference":"image-25","confirmedMaskReference":"mask-v1","annotation":null},
+                  "executions": [{
+                    "executionId":"${executionId.value}",
+                    "jobId":"${jobId.value}",
+                    "input":{"imageReference":"image-25","confirmedMaskReference":"mask-v1","annotation":null},
+                    "processingKind":"generation",
+                    "status":"SUCCEEDED",
+                    "resultId":"${resultId.value}",
+                    "cancellationRequested":false
+                  }],
+                  "results": [{
+                    "resultId":"${resultId.value}",
+                    "jobId":"${jobId.value}",
+                    "executionId":"${executionId.value}",
+                    "outputReference":"results/${resultId.value}"
+                  }]
+                }
+            """.trimIndent()
+        )
+        val store = FileSystemJobStore(temp)
+
+        val legacyResult = store.findAvailableResultsByJobId(jobId).single()
+
+        assertEquals(resultId, legacyResult.id)
+        assertEquals(null, legacyResult.inputVersionId)
+        assertEquals(ProcessingKind("generation"), legacyResult.processingKind)
+        assertEquals(emptyMap(), legacyResult.operationConditions)
+        assertContentEquals("legacy mesh".toByteArray(), Files.readAllBytes(output))
+
+        val existingJob = assertNotNull(store.findById(jobId))
+        store.save(existingJob)
+
+        assertTrue(Files.readString(jobDirectory.resolve("job.json")).contains("\"schemaVersion\":2"))
+        assertEquals(listOf(legacyResult), store.findAvailableResultsByJobId(jobId))
+        assertContentEquals("legacy mesh".toByteArray(), Files.readAllBytes(output))
     }
 
     @Test
@@ -295,6 +428,37 @@ class FileSystemJobStoreTest {
         assertFalse(Files.exists(jobDirectory.resolve("results")))
     }
 
+    private fun saveVersion(
+        store: FileSystemJobStore,
+        writes: JobFileWriteCoordinator,
+        job: JobRecord,
+        executionNumber: Int,
+        resultNumber: Int,
+        processingKind: String,
+        inputVersionId: ResultId?,
+        conditions: Map<String, String>
+    ): AvailableResult {
+        val suppliedConditions = conditions.toMutableMap()
+        val execution = StartJobExecution(store, store, writes) { executionId(executionNumber) }
+            .execute(
+                job.id,
+                ProcessingKind(processingKind),
+                inputVersionId = inputVersionId,
+                operationConditions = suppliedConditions
+            )
+        suppliedConditions["changed-after-start"] = "must-not-be-recorded"
+        val output = temp.resolve("version-$resultNumber.mesh").also {
+            Files.writeString(it, "mesh-$resultNumber")
+        }
+        FinalizeExecutionResult(
+            store,
+            RecordExecutionOutcome(store, writes) { ResultId(uuid(resultNumber)) },
+            FileSystemResultFiles(temp),
+            writes
+        ).execute(execution.id, output)
+        return store.findAvailableResultsByJobId(job.id).single { it.id == ResultId(uuid(resultNumber)) }
+    }
+
     private fun jobId(number: Int) = JobId(uuid(number))
     private fun executionId(number: Int) = dev.template.app.job.ExecutionId(uuid(number))
     private fun uuid(number: Int) = UUID.fromString("00000000-0000-0000-0000-${number.toString().padStart(12, '0')}")
@@ -304,6 +468,8 @@ class FileSystemJobStoreTest {
         assertEquals(expected.jobId, actual.jobId)
         assertEquals(expected.input, actual.input)
         assertEquals(expected.processingKind, actual.processingKind)
+        assertEquals(expected.inputVersionId, actual.inputVersionId)
+        assertEquals(expected.operationConditions, actual.operationConditions)
         assertEquals(expected.status, actual.status)
         assertEquals(expected.resultId, actual.resultId)
         assertEquals(expected.cancellationRequested, actual.cancellationRequested)
