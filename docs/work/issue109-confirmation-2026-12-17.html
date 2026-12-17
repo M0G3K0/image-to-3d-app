@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>管理データを保存し、結果を確定する — 完了確認</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    #requirement-coverage .dod-coverage { width: 100%; margin: .75rem 0; border-collapse: collapse; table-layout: fixed; }
+    #requirement-coverage .dod-coverage th, #requirement-coverage .dod-coverage td { padding: .5rem; border: 1px solid #d0d7de; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    #requirement-coverage .dod-coverage th:nth-child(2) { width: 5.5rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+  </style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <!-- blockquoteは補足情報内だけで使う。文中の引用はqで示し、q本文に括弧を重ねずCSSの「」を使う。 -->
+  <header>
+    <h1 id="report-title"><span class="formal-title">管理データを保存し、結果を確定する</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/109">#109</a>）</h1>
+  </header>
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>ジョブの記録と生成結果を後続の作業で使うには、管理データと実ファイルが対応した状態で保存される必要がある。保存や確定に失敗したときに以前のデータを守れず、新しい未確定結果を成功として登録すると、保存状態の信頼が損なわれる。</p>
+    </section>
+    <section id="purpose">
+      <h2>目的</h2>
+      <p>ジョブ・実行・確定結果を実ファイルと管理記録に保存し、結果ファイルを確定してからメタデータを登録することで、失敗時も既存データを守る保存境界を実装する。</p>
+    </section>
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">OSごとのアプリ用データ領域とジョブ単位の管理記録を追加し、入力・実行・確定済み結果を保存・復元する <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">結果を同一ジョブの結果フォルダ内で一時書き込みしてから原子的に確定し、その後に参照と成功状態をメタデータへ登録する <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">同一ジョブの更新・結果確定が共有する排他境界を追加し、保存失敗時の既存データ保護と競合テストを整える <a href="#evidence-3">[証跡3]</a></li>
+      </ul>
+    </section>
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="tests-ci">結果ファイル確定、メタデータ登録、再読込、失敗時の旧結果保持を自動テストで確認 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">保存失敗・容量不足を想定した例外注入で、既存記録の保護と新結果の未登録を確認 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">入力更新・結果確定の並行実行と、ロック中の削除区間・結果確定の競合をテストで確認 <a href="#evidence-3">[証跡3]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">PRのテストとタイトル検査、必須CIゲートが成功し、自動レビューに指摘なし <a href="#evidence-4">[証跡4]</a></li>
+      </ul>
+    </section>
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/327">PR #327</a>はマージ済み。対象外: 削除APIの追加。未実施: Windows実機での原子的置換確認（全V1マージ後に<a href="https://github.com/M0G3K0/image-to-3d-app/issues/179">Issue #179</a>で実施予定）。</p>
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="tests-ci">結果ファイルの確定後にメタデータを登録</h3>
+        <dl>
+          <dt>やり方</dt><dd>結果を書き戻して新しいストアで読み、実ファイル・結果参照・成功状態の対応を確認するテストを実行</dd>
+          <dt>結果</dt><dd>同じジョブ内で結果ファイルを一時書き込みし、原子的な移動の後に参照と成功状態をまとめて記録する</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/blob/69a9a09f7ded754147f5403fa42350560029f212/backend/src/test/kotlin/dev/template/app/storage/FileSystemJobStoreTest.kt#L38-L79">保存テスト</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/69a9a09f7ded754147f5403fa42350560029f212/backend/src/main/kotlin/dev/template/app/storage/FileSystemResultFinalizer.kt#L21-L73">確定処理</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/69a9a09f7ded754147f5403fa42350560029f212/backend/src/main/kotlin/dev/template/app/storage/FileSystemJobStore.kt#L177-L186">メタデータ登録</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/69a9a09f7ded754147f5403fa42350560029f212/backend/src/main/kotlin/dev/template/app/storage/AtomicFileWriter.kt#L19-L39">原子的置換</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="tests-ci">失敗時に以前の記録と結果を保護</h3>
+        <dl>
+          <dt>やり方</dt><dd>欠落した出力と、ディスク満杯を模したメタデータ書き込み失敗を注入して結果を照合</dd>
+          <dt>結果</dt><dd>旧メタデータと成功結果は変わらず、失敗した新結果は成功登録されず未登録ファイルとして残る</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/blob/69a9a09f7ded754147f5403fa42350560029f212/backend/src/test/kotlin/dev/template/app/storage/FileSystemJobStoreTest.kt#L82-L105">結果失敗テスト</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/69a9a09f7ded754147f5403fa42350560029f212/backend/src/test/kotlin/dev/template/app/storage/FileSystemJobStoreTest.kt#L184-L244">保存失敗テスト</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-3" data-proof-kind="tests-ci">同じジョブの書き込み境界で競合を直列化</h3>
+        <dl>
+          <dt>やり方</dt><dd>同一ロックを保持した入力更新と結果確定、テスト用削除区間と結果確定を並行実行</dd>
+          <dt>結果</dt><dd>確定処理はロック解放まで待機する。削除区間の後は実行記録がないため、確定処理は結果を登録しない</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/blob/69a9a09f7ded754147f5403fa42350560029f212/backend/src/test/kotlin/dev/template/app/storage/FileSystemJobStoreTest.kt#L133-L182">更新競合テスト</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/69a9a09f7ded754147f5403fa42350560029f212/backend/src/test/kotlin/dev/template/app/storage/FileSystemJobStoreTest.kt#L246-L296">削除区間テスト</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-4" data-proof-kind="tests-ci">PRのCIと自動レビュー</h3>
+        <dl>
+          <dt>やり方</dt><dd>マージ前のPRでバックエンド・ワーカー・フロントエンドのテスト、タイトル検査、必須ゲートを確認</dd>
+          <dt>結果</dt><dd>テスト、タイトル検査、必須CIゲートが成功。自動コードレビューは完了し、未解決の指摘なし</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49976586514">PRテストCI</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49976586510">タイトル検査</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/327#issuecomment-7795215195">レビュー結果</a></dd>
+        </dl>
+      </article>
+    </section>
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul><li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/327">PR #327</a>はマージ済み。コミット <a href="https://github.com/M0G3K0/image-to-3d-app/commit/69a9a09f7ded754147f5403fa42350560029f212">69a9a09</a>。</li></ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: 利用者向け削除APIの追加とWindows実機での原子的置換確認。削除APIは既存コードにもなく、このPRでも追加していない。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <table id="dod-coverage-109" class="dod-coverage" data-issue-number="109">
+          <thead><tr><th scope="col">完了条件</th><th scope="col">判定</th><th scope="col">根拠</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="dod-condition">保存先とメタデータを扱い、結果ファイルを確定した後に登録する。保存失敗・容量不足でも既存データを保護し、失敗した新結果を成功として扱わない。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/327">PR #327の実装</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/69a9a09f7ded754147f5403fa42350560029f212/backend/src/test/kotlin/dev/template/app/storage/FileSystemJobStoreTest.kt#L184-L244">失敗時テスト</a></td>
+            </tr>
+            <tr>
+              <td class="dod-condition">同一ジョブの書き込みと削除・確定の競合を扱い、自動テストと CI で確認する。Windows 実機確認は <a href="https://github.com/M0G3K0/image-to-3d-app/issues/37">Issue #37</a> の後続で追う。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence">競合テストとPRのCIは成功。Windows実機確認は未実施で、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/94#issuecomment-7345460030">Issue #94</a>の決定により全V1マージ後の<a href="https://github.com/M0G3K0/image-to-3d-app/issues/179">Issue #179</a>へ移管。<a href="https://github.com/M0G3K0/image-to-3d-app/blob/69a9a09f7ded754147f5403fa42350560029f212/backend/src/test/kotlin/dev/template/app/storage/FileSystemJobStoreTest.kt#L133-L182">競合テスト</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49976586514">PRのCI</a></td>
+            </tr>
+          </tbody>
+        </table>
+        <ul>
+          <li>削除との競合: <a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/pull/327">PR #327</a>では削除APIを新設していない。テストは共通ロック区間内で削除を模し、その間に結果確定が進まないことと、削除後に記録のない結果を登録しないことを確認した。将来削除処理を加える際は<a href="https://github.com/M0G3K0/image-to-3d-app/blob/69a9a09f7ded754147f5403fa42350560029f212/backend/src/main/kotlin/dev/template/app/storage/JobFileWriteCoordinator.kt#L13-L42">同じジョブ単位の排他境界</a>を使う。</li>
+          <li>Windows確認: <a href="https://github.com/M0G3K0/image-to-3d-app/issues/109">Issue #109</a>本文の<a href="https://github.com/M0G3K0/image-to-3d-app/issues/37">Issue #37</a>にある個別確認の扱いは、後の<a href="https://github.com/M0G3K0/image-to-3d-app/issues/94#issuecomment-7345460030">Issue #94</a>の決定で置き換わった。現行の<a href="https://github.com/M0G3K0/image-to-3d-app/blob/69a9a09f7ded754147f5403fa42350560029f212/docs/specs/storage-history-recovery.md#L47-L49">保存仕様</a>はWindowsでのV1通し確認を、全V1マージ後の<a href="https://github.com/M0G3K0/image-to-3d-app/issues/179">Issue #179</a>に置いている。Windows実機の原子的置換確認は未実施。</li>
+        </ul>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>依頼者: シグマ。実装担当: Codex。</dd>
+        <dt>HTML作成者</dt><dd>Codex</dd>
+        <dt>役割</dt><dd>実装・根拠整理: Codex。最終判断: PO。</dd>
+        <dt>正本の版</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/327">PR #327</a>のマージコミット 69a9a09f7ded754147f5403fa42350560029f212</dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/109">Issue #109</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/327">PR #327</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/69a9a09f7ded754147f5403fa42350560029f212/docs/specs/storage-history-recovery.md">保存仕様</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/69a9a09f7ded754147f5403fa42350560029f212/backend/src/test/kotlin/dev/template/app/storage/FileSystemJobStoreTest.kt">保存テスト</a></dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none"><li>自動コードレビューに指摘なし <a href="https://github.com/M0G3K0/image-to-3d-app/pull/327#issuecomment-7795215195">[レビュー記録]</a></li></ul>
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li><time datetime="2026-12-02">2026-12-02</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/issues/109">Issue #109</a>を起票。管理データと結果を保存し、ファイルとメタデータの整合を守る目的と2件の完了条件を設定。</li>
+        <li><time datetime="2026-12-17">2026-12-17</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/327">PR #327</a>をsquashマージし、コミット <a href="https://github.com/M0G3K0/image-to-3d-app/commit/69a9a09f7ded754147f5403fa42350560029f212">69a9a09</a>を作成。CI成功、レビュー指摘なし。IssueはOpenのままで、Done判断は未記録。</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
