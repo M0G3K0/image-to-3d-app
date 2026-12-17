@@ -55,6 +55,7 @@ data class AvailableResult(
  * @property processingKind 実行した処理の種類。
  * @property status 当該実行について最後に確認した状態。
  * @property resultId 成功して確定した場合の利用可能な結果の識別子。それ以外はnull。
+ * @property cancellationRequested 停止確認前にキャンセル要求を出した状態か。
  */
 class JobExecution private constructor(
     val id: ExecutionId,
@@ -62,11 +63,15 @@ class JobExecution private constructor(
     val input: JobInputSnapshot,
     val processingKind: ProcessingKind,
     val status: ExecutionStatus,
-    val resultId: ResultId?
+    val resultId: ResultId?,
+    val cancellationRequested: Boolean
 ) {
     init {
         require((status == ExecutionStatus.SUCCEEDED) == (resultId != null)) {
             "成功状態と結果識別子の有無を一致させる"
+        }
+        require(!status.isTerminal || !cancellationRequested) {
+            "終端状態の実行にキャンセル要求中の状態を残さない"
         }
     }
 
@@ -78,6 +83,17 @@ class JobExecution private constructor(
     fun markOutcomeUnknown(): JobExecution {
         check(!status.isTerminal) { "終端状態の実行は変更できない" }
         return transitionTo(ExecutionStatus.OUTCOME_UNKNOWN)
+    }
+
+    /**
+     * キャンセル要求を出した事実を記録する。処理の停止や利用者向け操作は行わない。
+     *
+     * @throws IllegalStateException 実行が既に終端状態の場合。
+     */
+    fun markCancellationRequested(): JobExecution {
+        check(!status.isTerminal) { "終端状態の実行へキャンセル要求は記録できない" }
+        if (cancellationRequested) return this
+        return transitionTo(status, nextCancellationRequested = true)
     }
 
     /**
@@ -113,13 +129,18 @@ class JobExecution private constructor(
         check(!status.isTerminal) { "終端状態の実行は変更できない" }
     }
 
-    private fun transitionTo(next: ExecutionStatus, nextResultId: ResultId? = null) = JobExecution(
+    private fun transitionTo(
+        next: ExecutionStatus,
+        nextResultId: ResultId? = null,
+        nextCancellationRequested: Boolean = !next.isTerminal && cancellationRequested
+    ) = JobExecution(
         id = id,
         jobId = jobId,
         input = input,
         processingKind = processingKind,
         status = next,
-        resultId = nextResultId
+        resultId = nextResultId,
+        cancellationRequested = nextCancellationRequested
     )
 
     companion object {
@@ -130,7 +151,8 @@ class JobExecution private constructor(
             input = job.input,
             processingKind = processingKind,
             status = ExecutionStatus.RUNNING,
-            resultId = null
+            resultId = null,
+            cancellationRequested = false
         )
     }
 }
@@ -147,11 +169,14 @@ interface JobExecutionRepository {
     /** 識別子で実行を取得する。記録がなければnullを返す。 */
     fun findExecutionById(id: ExecutionId): JobExecution?
 
-    /** ジョブに属する実行を返す。 */
+    /**
+     * ジョブに属する実行を開始時刻の古い順に返す。
+     * 画面に直近の失敗・中止を返すため、この順序を保つ。
+     */
     fun findExecutionsByJobId(jobId: JobId): List<JobExecution>
 
     /**
-     * 状態と結果を一体として記録する。
+     * 状態、キャンセル要求の記録、結果を一体として記録する。
      * expectedStatusが保存済み状態と一致し、保存済み状態が終端前の場合だけ更新する。
      * 成功時は同じ操作で結果を追加し、以前の結果を保持する。それ以外の状態ではresultをnullにする。
      *
