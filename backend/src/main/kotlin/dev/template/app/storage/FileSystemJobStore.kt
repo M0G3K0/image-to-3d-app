@@ -18,6 +18,10 @@ import dev.template.app.job.JobRepository
 import dev.template.app.job.JobWriteCoordinator
 import dev.template.app.job.ProcessingKind
 import dev.template.app.job.ResultId
+import dev.template.app.job.StartupSavedStateRepository
+import dev.template.app.job.StartupSavedStateSnapshot
+import dev.template.app.job.StartupStorageFinding
+import dev.template.app.job.StartupStoredJob
 import java.io.IOException
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
@@ -37,7 +41,8 @@ class FileSystemJobStore(
     private val mapper: ObjectMapper = jacksonObjectMapper(),
     private val atomicFileWriter: AtomicFileWriter = NioAtomicFileWriter(),
     private val atomicDirectoryRegistrar: AtomicDirectoryRegistrar = NioAtomicDirectoryRegistrar()
-) : JobRepository, JobExecutionRepository, CurrentVersionRepository, DraftMaskStateRepository {
+) : JobRepository, JobExecutionRepository, CurrentVersionRepository, DraftMaskStateRepository,
+    StartupSavedStateRepository {
     private val root = root.toAbsolutePath().normalize()
     private val jobsDirectory = this.root.resolve("jobs")
 
@@ -52,6 +57,77 @@ class FileSystemJobStore(
     }
 
     override fun findById(id: JobId): JobRecord? = readDocument(id)?.toJobRecord()
+
+    /** 読めるジョブ、読めないメタデータ、未登録ファイルを読み取り専用で列挙する。 */
+    override fun readStartupSnapshot(): StartupSavedStateSnapshot {
+        val jobsAttributes = try {
+            readAttributesOrNull(jobsDirectory)
+        } catch (_: Exception) {
+            return StartupSavedStateSnapshot(
+                emptyList(),
+                listOf(StartupStorageFinding.UnreadableStorageRoot(relativeStoragePath(jobsDirectory)))
+            )
+        } ?: return StartupSavedStateSnapshot(emptyList(), emptyList())
+        if (jobsAttributes.isSymbolicLink || !jobsAttributes.isDirectory) {
+            return StartupSavedStateSnapshot(
+                emptyList(),
+                listOf(StartupStorageFinding.UnreadableStorageRoot(relativeStoragePath(jobsDirectory)))
+            )
+        }
+
+        val readableJobs = mutableListOf<StartupStoredJob>()
+        val findings = mutableListOf<StartupStorageFinding>()
+        val entries = try {
+            Files.newDirectoryStream(jobsDirectory).use { it.toList() }
+        } catch (_: Exception) {
+            return StartupSavedStateSnapshot(
+                emptyList(),
+                listOf(StartupStorageFinding.UnreadableStorageRoot(relativeStoragePath(jobsDirectory)))
+            )
+        }
+
+        for (entry in entries) {
+            if (Files.isSymbolicLink(entry) || !Files.isDirectory(entry, NOFOLLOW_LINKS)) {
+                collectUnregistered(entry, findings)
+                continue
+            }
+
+            val jobId = runCatching { JobId(UUID.fromString(entry.fileName.toString())) }.getOrNull()
+            if (jobId == null) {
+                collectUnregistered(entry, findings)
+                continue
+            }
+
+            val metadata = metadataPath(jobId)
+            if (Files.isSymbolicLink(metadata) || !Files.isRegularFile(metadata, NOFOLLOW_LINKS)) {
+                findings += StartupStorageFinding.UnreadableJob(relativeStoragePath(entry))
+                continue
+            }
+
+            val document = try {
+                readDocument(jobId)
+            } catch (_: Exception) {
+                null
+            }
+            if (document == null) {
+                findings += StartupStorageFinding.UnreadableJob(relativeStoragePath(entry))
+                continue
+            }
+
+            val domainExecutions = try {
+                document.executions.map { it.toDomain() }.also {
+                    document.results.forEach { result -> resolveResultPath(jobId, FinalizedOutputReference(result.outputReference)) }
+                }
+            } catch (_: Exception) {
+                findings += StartupStorageFinding.UnreadableJob(relativeStoragePath(entry))
+                continue
+            }
+            readableJobs += StartupStoredJob(jobId, domainExecutions)
+            collectUnregisteredJobFiles(jobId, document, findings)
+        }
+
+        return StartupSavedStateSnapshot(readableJobs, findings)
+    }
 
     /** 確定マスクやジョブメタデータとは別に、形式不透明な未確定マスク状態を保存する。 */
     override fun saveDraftMaskState(jobId: JobId, bytes: ByteArray) {
@@ -463,6 +539,72 @@ class FileSystemJobStore(
         })
     }
 
+    private fun collectUnregisteredJobFiles(
+        jobId: JobId,
+        document: PersistedJobDocument,
+        findings: MutableList<StartupStorageFinding>
+    ) {
+        val directory = jobDirectory(jobId)
+        val expected = buildSet {
+            add("job.json")
+            add(CURRENT_VERSION_FILE_NAME)
+            add("$DRAFT_MASK_STATE_DIRECTORY/$DRAFT_MASK_STATE_FILE_NAME")
+            document.results.forEach { add(it.outputReference) }
+        }
+
+        try {
+            Files.walkFileTree(directory, object : SimpleFileVisitor<Path>() {
+                override fun visitFile(file: Path, attributes: BasicFileAttributes): FileVisitResult {
+                    val relative = directory.relativize(file).toString().replace('\\', '/')
+                    val knownSidecar = isGeneratedInputSidecar(relative) || isQualityComparisonRecord(relative)
+                    val registered = !attributes.isSymbolicLink && attributes.isRegularFile &&
+                        (relative in expected || knownSidecar)
+                    if (!registered) findings += StartupStorageFinding.UnregisteredFile(relativeStoragePath(file))
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun visitFileFailed(file: Path, failure: IOException): FileVisitResult {
+                    findings += StartupStorageFinding.UnreadableJob(relativeStoragePath(directory))
+                    return FileVisitResult.CONTINUE
+                }
+            })
+        } catch (_: Exception) {
+            findings += StartupStorageFinding.UnreadableJob(relativeStoragePath(directory))
+        }
+    }
+
+    private fun collectUnregistered(entry: Path, findings: MutableList<StartupStorageFinding>) {
+        if (Files.isSymbolicLink(entry) || !Files.isDirectory(entry, NOFOLLOW_LINKS)) {
+            findings += StartupStorageFinding.UnregisteredFile(relativeStoragePath(entry))
+            return
+        }
+        try {
+            Files.walkFileTree(entry, object : SimpleFileVisitor<Path>() {
+                override fun visitFile(file: Path, attributes: BasicFileAttributes): FileVisitResult {
+                    findings += StartupStorageFinding.UnregisteredFile(relativeStoragePath(file))
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun visitFileFailed(file: Path, failure: IOException): FileVisitResult {
+                    findings += StartupStorageFinding.UnregisteredFile(relativeStoragePath(file))
+                    return FileVisitResult.CONTINUE
+                }
+            })
+        } catch (_: Exception) {
+            findings += StartupStorageFinding.UnregisteredFile(relativeStoragePath(entry))
+        }
+    }
+
+    private fun isGeneratedInputSidecar(relative: String): Boolean =
+        GENERATED_INPUT_SIDECAR.matches(relative)
+
+    private fun isQualityComparisonRecord(relative: String): Boolean =
+        relative.startsWith("quality-comparisons/") && relative.endsWith(".json") &&
+            relative.count { it == '/' } == 1
+
+    private fun relativeStoragePath(path: Path): String =
+        root.relativize(path.toAbsolutePath().normalize()).toString().replace('\\', '/')
+
     private fun isPng(bytes: ByteArray): Boolean =
         bytes.size >= PNG_SIGNATURE.size && PNG_SIGNATURE.indices.all { bytes[it] == PNG_SIGNATURE[it] }
 
@@ -593,6 +735,9 @@ class FileSystemJobStore(
         const val CURRENT_VERSION_FILE_NAME = "current-version.json"
         const val DRAFT_MASK_STATE_DIRECTORY = "draft-mask"
         const val DRAFT_MASK_STATE_FILE_NAME = "state.bin"
+        val GENERATED_INPUT_SIDECAR = Regex(
+            "generated-inputs/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/(image\\.png|record\\.json)"
+        )
         val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
     }
 }
