@@ -155,6 +155,17 @@ class JobExecution private constructor(
             resultId = null,
             cancellationRequested = false
         )
+
+        /** 永続化された実行状態を読み戻す。フィールド間の不変条件は通常の生成時と同じく検証する。 */
+        internal fun restore(
+            id: ExecutionId,
+            jobId: JobId,
+            input: JobInputSnapshot,
+            processingKind: ProcessingKind,
+            status: ExecutionStatus,
+            resultId: ResultId?,
+            cancellationRequested: Boolean
+        ) = JobExecution(id, jobId, input, processingKind, status, resultId, cancellationRequested)
     }
 }
 
