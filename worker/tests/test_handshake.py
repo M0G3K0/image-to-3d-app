@@ -19,7 +19,7 @@ class HandshakeTest(unittest.TestCase):
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
 
-    def request(self, version='1', challenge='ab' * 32):
+    def request(self, version='2', challenge='ab' * 32):
         connection = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=2)
         self.addCleanup(connection.close)
         connection.request('GET', '/handshake', headers={'X-Contract-Version': version, 'X-Challenge': challenge})
@@ -28,12 +28,12 @@ class HandshakeTest(unittest.TestCase):
     def test_互換版に秘密値で署名した応答を返す(self):
         response = self.request()
         self.assertEqual(response.status, 200)
-        self.assertEqual(response.getheader('X-Contract-Version'), '1')
-        expected = hmac.new(self.secret, ('1:' + 'ab' * 32).encode(), hashlib.sha256).hexdigest()
+        self.assertEqual(response.getheader('X-Contract-Version'), '2')
+        expected = hmac.new(self.secret, ('2:' + 'ab' * 32).encode(), hashlib.sha256).hexdigest()
         self.assertEqual(response.getheader('X-Worker-Proof'), expected)
 
     def test_異なる契約版を拒否する(self):
-        self.assertEqual(self.request(version='2').status, 409)
+        self.assertEqual(self.request(version='1').status, 409)
 
     def test_不正なチャレンジを拒否する(self):
         self.assertEqual(self.request(challenge='bad').status, 400)

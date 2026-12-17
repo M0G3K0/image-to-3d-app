@@ -7,8 +7,13 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /** 自分で起動したプロセスの接続先を検証し、失敗時はそのプロセスを終了する。 */
-class WorkerProcess private constructor(val port: Int, private val process: Process) : AutoCloseable {
+class WorkerProcess private constructor(
+    val port: Int,
+    private val process: Process,
+    val executions: WorkerExecutionClient
+) : AutoCloseable {
     override fun close() {
+        executions.close()
         process.destroy()
         if (!process.waitFor(3, TimeUnit.SECONDS)) {
             process.destroyForcibly()
@@ -33,7 +38,7 @@ class WorkerProcess private constructor(val port: Int, private val process: Proc
                     .get(5, TimeUnit.SECONDS)?.toIntOrNull()
                     ?: throw WorkerConnectionException("Worker did not provide a port")
                 WorkerConnection(secret).verify(port)
-                return WorkerProcess(port, process)
+                return WorkerProcess(port, process, WorkerExecutionClient(port, secret))
             } catch (e: Exception) {
                 process.destroyForcibly()
                 process.waitFor(3, TimeUnit.SECONDS)

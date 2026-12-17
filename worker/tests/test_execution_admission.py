@@ -1,0 +1,167 @@
+"""Tests for single-flight admission and execution-ID re-query over local HTTP."""
+
+import http.client
+import json
+import socket
+import threading
+import time
+import unittest
+
+from worker.execution import Execution, ExecutionBusy, ExecutionIdConflict, ExecutionRegistry
+from worker.server import CONTRACT_VERSION, create_server
+
+
+class ExecutionRegistryTest(unittest.TestCase):
+    def test_only_one_task_runs_and_another_id_is_rejected_without_queueing(self):
+        entered = threading.Event()
+        release = threading.Event()
+        calls = []
+
+        def processor(execution):
+            calls.append(execution.execution_id)
+            entered.set()
+            release.wait(2)
+
+        registry = ExecutionRegistry(processor)
+        try:
+            created, first = registry.submit(Execution('run-1', 'generate'))
+            self.assertTrue(created)
+            self.assertTrue(entered.wait(1))
+            with self.assertRaises(ExecutionBusy):
+                registry.submit(Execution('run-2', 'generate'))
+            self.assertEqual(calls, ['run-1'])
+            self.assertEqual(registry.query('run-1').status.value, 'RUNNING')
+            self.assertIsNone(registry.query('run-2'))
+        finally:
+            release.set()
+
+    def test_same_id_and_request_returns_existing_state_without_second_execution(self):
+        entered = threading.Event()
+        release = threading.Event()
+        calls = []
+
+        def processor(execution):
+            calls.append(execution.execution_id)
+            entered.set()
+            release.wait(2)
+
+        registry = ExecutionRegistry(processor)
+        request = Execution('run-3', 'generate', {'input': 'job://1'}, {'quality': 'draft'})
+        try:
+            registry.submit(request)
+            self.assertTrue(entered.wait(1))
+            created, snapshot = registry.submit(request)
+            self.assertFalse(created)
+            self.assertEqual(snapshot.status.value, 'RUNNING')
+            with self.assertRaises(ExecutionIdConflict):
+                registry.submit(Execution('run-3', 'align'))
+            self.assertEqual(calls, ['run-3'])
+        finally:
+            release.set()
+
+
+class WorkerExecutionHttpTest(unittest.TestCase):
+    def setUp(self):
+        self.secret = bytes(range(32))
+        self.started = threading.Event()
+        self.release = threading.Event()
+        self.calls = []
+
+        def processor(execution):
+            self.calls.append(execution.execution_id)
+            self.started.set()
+            self.release.wait(2)
+
+        self.server = create_server(self.secret, processor)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self):
+        self.release.set()
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+
+    def _request(self, method, path, body=None):
+        connection = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=2)
+        headers = {
+            'X-Contract-Version': CONTRACT_VERSION,
+            'X-Worker-Token': self.secret.hex(),
+        }
+        encoded = None if body is None else json.dumps(body).encode('utf-8')
+        if encoded is not None:
+            headers['Content-Type'] = 'application/json'
+        connection.request(method, path, body=encoded, headers=headers)
+        response = connection.getresponse()
+        payload = json.loads(response.read().decode('utf-8')) if response.length else None
+        status = response.status
+        connection.close()
+        return status, payload
+
+    @staticmethod
+    def _body(execution_id):
+        return {
+            'executionId': execution_id,
+            'processingKind': 'generate',
+            'inputReferences': {'generatedImage': 'job://one/input.png'},
+            'operationConditions': {'quality': 'draft'},
+        }
+
+    def test_lost_acceptance_response_is_recovered_by_id_without_replaying_task(self):
+        body = json.dumps(self._body('run-lost-ack')).encode('utf-8')
+        request = (
+            b'POST /executions HTTP/1.1\r\n'
+            + b'Host: 127.0.0.1\r\n'
+            + f'X-Contract-Version: {CONTRACT_VERSION}\r\n'.encode('ascii')
+            + f'X-Worker-Token: {self.secret.hex()}\r\n'.encode('ascii')
+            + b'Content-Type: application/json\r\n'
+            + f'Content-Length: {len(body)}\r\n\r\n'.encode('ascii')
+            + body
+        )
+        client = socket.create_connection(('127.0.0.1', self.server.server_port), timeout=1)
+        client.sendall(request)
+        client.shutdown(socket.SHUT_WR)
+        client.close()  # The worker accepts the request, but the client discards the response.
+
+        self.assertTrue(self.started.wait(1))
+        status, snapshot = self._request('GET', '/executions/run-lost-ack')
+        self.assertEqual(status, 200)
+        self.assertEqual(snapshot, {'executionId': 'run-lost-ack', 'status': 'RUNNING'})
+
+        status, duplicate = self._request('POST', '/executions', self._body('run-lost-ack'))
+        self.assertEqual(status, 200)
+        self.assertEqual(duplicate, snapshot)
+        status, busy = self._request('POST', '/executions', self._body('run-second'))
+        self.assertEqual(status, 409)
+        self.assertEqual(busy, {'reason': 'busy'})
+        self.assertEqual(self.calls, ['run-lost-ack'])
+
+        self.release.set()
+        deadline = time.monotonic() + 1
+        while time.monotonic() < deadline:
+            status, finished = self._request('GET', '/executions/run-lost-ack')
+            if finished['status'] != 'RUNNING':
+                break
+            time.sleep(0.01)
+        self.assertEqual(finished['status'], 'SUCCEEDED')
+        self.assertEqual(self.calls, ['run-lost-ack'])
+
+    def test_missing_id_and_bad_credentials_are_rejected_before_execution(self):
+        status, _ = self._request('POST', '/executions', {'processingKind': 'generate'})
+        self.assertEqual(status, 400)
+        connection = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=2)
+        connection.request(
+            'POST',
+            '/executions',
+            body=json.dumps(self._body('run-unauthorized')),
+            headers={'X-Contract-Version': CONTRACT_VERSION, 'X-Worker-Token': 'wrong'},
+        )
+        response = connection.getresponse()
+        response.read()
+        connection.close()
+        self.assertEqual(response.status, 403)
+        self.assertEqual(self.calls, [])
+
+
+if __name__ == '__main__':
+    unittest.main()
