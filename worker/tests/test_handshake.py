@@ -50,5 +50,5 @@ class HandshakeTest(unittest.TestCase):
             text=True, capture_output=True, timeout=3,
         )
         self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(result.stdout, '')
+        self.assertEqual(result.stdout, 'STARTUP_FAILED invalid_worker_configuration\n')
         self.assertNotIn('not-a-secret', result.stderr)

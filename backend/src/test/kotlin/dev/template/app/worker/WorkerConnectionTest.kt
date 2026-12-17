@@ -1,7 +1,9 @@
 package dev.template.app.worker
 
 import com.sun.net.httpserver.HttpServer
+import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
@@ -18,6 +20,18 @@ class WorkerConnectionTest {
         WorkerProcess.start(Path.of("..", "worker")).use { worker ->
             kotlin.test.assertTrue(worker.port in 1..65535)
             kotlin.test.assertEquals(WorkerStopResult.STOPPED, worker.stop())
+        }
+    }
+
+    @Test
+    fun `選んだワーカーポートが競合したら理由を返して起動を失敗する`() {
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { occupied ->
+            val failure = assertFailsWith<WorkerConnectionException> {
+                WorkerProcess.start(Path.of("..", "worker"), requestedPort = occupied.localPort)
+            }
+
+            val messages = generateSequence(failure as Throwable?) { it.cause }.mapNotNull { it.message }.toList()
+            kotlin.test.assertTrue(messages.any { it.contains("ワーカー用ポートはすでに使用されています") })
         }
     }
 
