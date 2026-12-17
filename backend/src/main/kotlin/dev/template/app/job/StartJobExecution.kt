@@ -12,12 +12,25 @@ class StartJobExecution(
     /**
      * 指定ジョブの入力スナップショットを実行に結び付け、処理中として保存する。
      *
+     * @param inputVersionId 処理の入力にする既存版。初回生成など親版がない場合はnull。
+     * @param operationConditions 実行開始時に固定する操作条件。
      * @throws NoSuchElementException 指定ジョブが存在しない場合。
      */
-    fun execute(jobId: JobId, processingKind: ProcessingKind): JobExecution {
+    fun execute(
+        jobId: JobId,
+        processingKind: ProcessingKind,
+        inputVersionId: ResultId?,
+        operationConditions: Map<String, String> = emptyMap()
+    ): JobExecution {
         return writes.withJobWriteLock(jobId) {
             val job = jobs.findById(jobId) ?: throw NoSuchElementException("ジョブが見つからない: $jobId")
-            val execution = JobExecution.start(nextExecutionId(), job, processingKind)
+            val execution = JobExecution.start(
+                nextExecutionId(),
+                job,
+                processingKind,
+                inputVersionId,
+                operationConditions
+            )
             executions.saveStarted(execution)
             execution
         }

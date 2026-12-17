@@ -150,7 +150,7 @@ class GetJobDisplayStateTest {
 
         fun start(job: JobRecord, processingName: String) = StartJobExecution(jobs, executions) {
             ExecutionId(idFor(nextExecution++))
-        }.execute(job.id, ProcessingKind(processingName))
+        }.execute(job.id, ProcessingKind(processingName), inputVersionId = null)
 
         private fun idFor(number: Int) =
             UUID.fromString("00000000-0000-0000-0000-${number.toString().padStart(12, '0')}")
