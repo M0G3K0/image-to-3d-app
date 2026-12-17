@@ -158,14 +158,19 @@ class WorkerExecutionClient(
         val node = mapper.readTree(body)
         val actualId = ExecutionId(java.util.UUID.fromString(node.path("executionId").asString()))
         if (actualId != expectedId) return null
+        val referencesNode = node.path("outputReferences")
+        if (!referencesNode.isArray) return null
+        val outputReferences = mutableListOf<String>()
+        val referencesIterator = referencesNode.elements()
+        while (referencesIterator.hasNext()) {
+            val reference = referencesIterator.next()
+            if (!reference.isTextual) return null
+            outputReferences += reference.asString()
+        }
         WorkerExecutionSnapshot(
             executionId = actualId,
             state = WorkerExecutionState.valueOf(node.path("status").asString()),
-            outputReferences = node.path("outputReferences").takeIf { references ->
-                references.isArray && references.all { it.isTextual }
-            }
-                ?.map { it.asString() }
-                ?: return null
+            outputReferences = outputReferences
         )
     }.getOrNull()
 
