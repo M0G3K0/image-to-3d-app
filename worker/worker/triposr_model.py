@@ -1,8 +1,9 @@
 """TripoSR adapter for the model-neutral generation boundary.
 
-The upstream source tree and local model weights are prepared separately. The
-adapter deliberately accepts a local model directory so a missing setup can
-never trigger an implicit Hugging Face download.
+The adapter requires the TripoSR config and checkpoint in a local model
+directory before calling the upstream loader, so it does not fall back to
+downloading TripoSR weights. The upstream image tokenizer separately resolves
+its DINO config through Hugging Face Hub; its cache/setup belongs to #167.
 """
 
 from __future__ import annotations

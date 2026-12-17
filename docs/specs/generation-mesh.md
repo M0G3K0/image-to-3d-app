@@ -29,11 +29,11 @@ TripoSRはモデル・コードとも公式[README](https://github.com/VAST-AI-R
 | trimesh | `4.0.5`（上流固定） | MIT |
 | NumPy | `>=1.26,<2`（ワーカー側の互換範囲） | BSD-3-Clause |
 | imageio | 上流で版未固定。動画出力用の`ffmpeg`追加依存はこのアダプタで使わない | BSD-2-Clause |
-| huggingface-hub | 上流で版未固定 | Apache-2.0 |
+| huggingface-hub | 上流で版未固定。上流トークナイザーがDINO設定の解決に使う | Apache-2.0 |
 | rembg | 上流で版未固定。TripoSRのユーティリティ読み込みが必要とするが、除去処理は呼ばない | 未確認。#167の初回準備で確認する |
 | torchmcubes | 上流のGit URL。コミットは上流で未固定 | MPL-2.0 |
 
-上流のREADMEはPyTorchを環境に合わせて別途導入するよう案内し、requirements.txtには版を記載していない。そのため`triposr`任意依存にはPyTorchを含めず、OS・CUDAに合わせた初回準備を[#167](https://github.com/M0G3K0/image-to-3d-app/issues/167)で行う。上流のGradio画面、動画出力用`ffmpeg`追加依存、およびここで使わないテクスチャ焼き付け用依存はアダプタの任意依存に含めない。依存の実導入・版とライセンスの最終照合、モデルソースと重みの配置は#167の範囲とする。実装時の参照コミットは使用環境に実際に配置されたソース版を検証した証拠とは区別する。
+上流のREADMEはPyTorchを環境に合わせて別途導入するよう案内し、requirements.txtには版を記載していない。そのため`triposr`任意依存にはPyTorchを含めず、OS・CUDAに合わせた初回準備を[#167](https://github.com/M0G3K0/image-to-3d-app/issues/167)で行う。上流のGradio画面、動画出力用`ffmpeg`追加依存、およびここで使わないテクスチャ焼き付け用依存はアダプタの任意依存に含めない。依存の実導入・版とライセンスの最終照合、モデルソースと重みの配置は#167の範囲とする。TripoSRの設定と重みはローカルファイルを必須とし、アダプタから取得しない。上流の画像トークナイザーは`facebook/dino-vitb16`の設定をHugging Face Hubから解決するため、未キャッシュ時の取得を避けるための初回準備は#167で確認する。実装時の参照コミットは使用環境に実際に配置されたソース版を検証した証拠とは区別する。
 
 ## 試作と通常生成
 
@@ -487,7 +487,7 @@ TripoSRはモデル・コードとも公式[README](https://github.com/VAST-AI-R
 ### 未確定事項
 
 - TripoSRの未加工色付き結果は`obj`形式で保存する。これはモデル固有の暫定契約であり、他の生成モデルを採用・差し替えするときの保存形式はそのチケットで決める。結果の保存場所と履歴構成は[保存・履歴・復旧](storage-history-recovery.md)に従う。
-- 上流で版が固定されていない`imageio[ffmpeg]`、`huggingface-hub`、`rembg`、`torchmcubes`の実導入版、およびOmegaConfとrembgのライセンスは未確認である。PyTorchはプラットフォームに応じた別導入が必要である。実際に使う版・ライセンス・コードと重みの配置は[#167](https://github.com/M0G3K0/image-to-3d-app/issues/167)で確認し、重みはリポジトリへ含めず自動取得しない。
+- 上流で版が固定されていない`imageio`、`huggingface-hub`、`rembg`、`torchmcubes`の実導入版、およびOmegaConfとrembgのライセンスは未確認である。PyTorchはプラットフォームに応じた別導入が必要である。実際に使う版・ライセンス・コードと重みの配置は[#167](https://github.com/M0G3K0/image-to-3d-app/issues/167)で確認し、TripoSR重みはリポジトリへ含めずアダプタが自動取得しない。上流トークナイザーが参照するDINO設定の初回解決方法も#167で確認する。
 - 色を含むメッシュの実測サイズ、版数・容量の上限、警告しきい値、圧縮または削除の方針は未確定である。保存量は未測定であり、[#37の実測計画](https://github.com/M0G3K0/image-to-3d-app/issues/37#issuecomment-7339173933)で測定する。測定後の保存条件は[保存・履歴・復旧](storage-history-recovery.md)の未確定事項として扱い、必要な判断がある場合はPOに確認する。
 - OBJ法線を外部ソフトでどう表示するかはソフトの読込挙動に依存し、同一の陰影は保証しない。実機・外部ソフトでの照合は対応する実装後に行い、候補座標系と検証方法は[3D表示と画面操作](display-controls.md)に従う。
 
