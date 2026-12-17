@@ -17,6 +17,18 @@ test = [
     "numpy>=1.26,<2",
     "Pillow>=10,<13",
 ]
+triposr = [
+    "einops==0.7.0",
+    "huggingface-hub",
+    "imageio",
+    "numpy>=1.26,<2",
+    "omegaconf==2.3.0",
+    "Pillow==10.1.0",
+    "rembg",
+    "transformers==4.35.0",
+    "trimesh==4.0.5",
+    "torchmcubes @ git+https://github.com/tatsy/torchmcubes.git",
+]
 
 [build-system]
 requires = ["setuptools>=69"]

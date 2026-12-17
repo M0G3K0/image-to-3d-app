@@ -677,7 +677,9 @@ class FileSystemJobStore(
         resultId = id.value.toString(),
         jobId = jobId.value.toString(),
         executionId = executionId.value.toString(),
-        outputReference = output.value
+        outputReference = output.value,
+        outputFormatIdentifier = outputFormatIdentifier,
+        appliedConditions = appliedConditions.toMap()
     )
 
     private fun PersistedResult.toDomain(execution: PersistedExecution) = AvailableResult(
@@ -687,7 +689,9 @@ class FileSystemJobStore(
         output = FinalizedOutputReference(outputReference),
         inputVersionId = execution.inputVersionId?.let { ResultId(UUID.fromString(it)) },
         processingKind = ProcessingKind(execution.processingKind),
-        operationConditions = execution.operationConditions
+        operationConditions = execution.operationConditions,
+        outputFormatIdentifier = outputFormatIdentifier,
+        appliedConditions = appliedConditions
     )
 
     private data class PersistedJobDocument(
@@ -722,7 +726,9 @@ class FileSystemJobStore(
         val resultId: String,
         val jobId: String,
         val executionId: String,
-        val outputReference: String
+        val outputReference: String,
+        val outputFormatIdentifier: String? = null,
+        val appliedConditions: Map<String, String> = emptyMap()
     )
 
     private companion object {

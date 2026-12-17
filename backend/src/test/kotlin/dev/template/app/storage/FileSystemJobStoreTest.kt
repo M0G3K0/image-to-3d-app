@@ -43,13 +43,28 @@ class FileSystemJobStoreTest {
         val jobs = RecordJobInput(store, writes) { jobId(1) }
         val job = jobs.execute(JobInput(ImageReference("image-1"), ConfirmedMaskReference("mask-v1"), "注記"))
         val execution = StartJobExecution(store, store, writes) { executionId(1) }
-            .execute(job.id, ProcessingKind("generation"), inputVersionId = null)
+            .execute(
+                job.id,
+                ProcessingKind("generation"),
+                inputVersionId = null,
+                operationConditions = mapOf("quality" to "standard")
+            )
         val workOutput = temp.resolve("worker-output.mesh")
         Files.writeString(workOutput, "mesh bytes")
         val outcomes = RecordExecutionOutcome(store, writes) { ResultId(uuid(1)) }
         val finalized = FinalizeExecutionResult(store, outcomes, store, FileSystemResultFiles(temp), writes)
 
-        val completed = finalized.execute(execution.id, workOutput)
+        val adapterConditions = mapOf(
+            "model" to "TripoSR",
+            "marchingCubesResolution" to "256",
+            "vertexColor" to "true"
+        )
+        val completed = finalized.execute(
+            execution.id,
+            workOutput,
+            outputFormatIdentifier = "obj",
+            appliedConditions = adapterConditions
+        )
 
         assertEquals(ExecutionStatus.SUCCEEDED, completed.status)
         val restartedStore = FileSystemJobStore(temp, writes)
@@ -63,6 +78,11 @@ class FileSystemJobStoreTest {
         assertEquals(completed.resultId, result.id)
         assertEquals(result.id, restartedStore.findCurrentVersionByJobId(job.id))
         assertEquals(execution.id, result.executionId)
+        assertEquals("obj", result.outputFormatIdentifier)
+        assertEquals(adapterConditions, result.appliedConditions)
+        assertEquals(execution.input, restoredExecution.input)
+        assertEquals(execution.inputVersionId, result.inputVersionId)
+        assertEquals(mapOf("quality" to "standard"), result.operationConditions)
         assertTrue(result.output.value.matches(Regex("results/[0-9a-f-]{36}")))
         assertContentEquals(
             "mesh bytes".toByteArray(),
@@ -228,6 +248,8 @@ class FileSystemJobStoreTest {
         assertEquals(null, legacyResult.inputVersionId)
         assertEquals(ProcessingKind("generation"), legacyResult.processingKind)
         assertEquals(emptyMap(), legacyResult.operationConditions)
+        assertEquals(null, legacyResult.outputFormatIdentifier)
+        assertEquals(emptyMap(), legacyResult.appliedConditions)
         assertContentEquals("legacy mesh".toByteArray(), Files.readAllBytes(output))
 
         val existingJob = assertNotNull(store.findById(jobId))
