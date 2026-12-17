@@ -7,6 +7,7 @@ class StartJobExecution(
     private val jobs: JobRepository,
     private val executions: JobExecutionRepository,
     private val writes: JobWriteCoordinator = NoOpJobWriteCoordinator,
+    private val meshVersionUndoRedo: MeshVersionUndoRedo? = null,
     private val nextExecutionId: () -> ExecutionId = { ExecutionId(UUID.randomUUID()) }
 ) {
     /**
@@ -32,6 +33,8 @@ class StartJobExecution(
                 operationConditions
             )
             executions.saveStarted(execution)
+            // メッシュ版を入力にする実行は編集操作として扱う。初回生成など親版のない実行では候補を変えない。
+            if (inputVersionId != null) meshVersionUndoRedo?.clearAfterEditingStartedUnderWriteLock(jobId)
             execution
         }
     }

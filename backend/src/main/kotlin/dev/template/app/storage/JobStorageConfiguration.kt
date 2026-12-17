@@ -5,6 +5,7 @@ import dev.template.app.job.GetJobDisplayState
 import dev.template.app.job.JobExecutionRepository
 import dev.template.app.job.JobRepository
 import dev.template.app.job.JobWriteCoordinator
+import dev.template.app.job.MeshVersionUndoRedo
 import dev.template.app.job.RecordExecutionCancellationRequest
 import dev.template.app.job.RecordExecutionOutcome
 import dev.template.app.job.RecordJobInput
@@ -54,8 +55,9 @@ class JobStorageConfiguration {
     fun startJobExecution(
         jobs: JobRepository,
         executions: JobExecutionRepository,
-        writes: JobWriteCoordinator
-    ) = StartJobExecution(jobs, executions, writes = writes)
+        writes: JobWriteCoordinator,
+        meshVersionUndoRedo: MeshVersionUndoRedo
+    ) = StartJobExecution(jobs, executions, writes = writes, meshVersionUndoRedo = meshVersionUndoRedo)
 
     @Bean
     fun recordExecutionOutcome(executions: JobExecutionRepository, writes: JobWriteCoordinator) =
@@ -82,7 +84,18 @@ class JobStorageConfiguration {
     ) = GetJobDisplayState(jobs, executions, currentVersions)
 
     @Bean
-    fun selectCurrentVersion(currentVersions: CurrentVersionRepository) = SelectCurrentVersion(currentVersions)
+    fun meshVersionUndoRedo(
+        currentVersions: CurrentVersionRepository,
+        executions: JobExecutionRepository,
+        writes: JobWriteCoordinator
+    ) = MeshVersionUndoRedo(currentVersions, executions, writes)
+
+    @Bean
+    fun selectCurrentVersion(
+        currentVersions: CurrentVersionRepository,
+        meshVersionUndoRedo: MeshVersionUndoRedo,
+        writes: JobWriteCoordinator
+    ) = SelectCurrentVersion(currentVersions, meshVersionUndoRedo, writes)
 
     /** 実ワーカー照会は後続範囲。接続先がない間は停止・生存を推測せず確認不能にする。 */
     @Bean
