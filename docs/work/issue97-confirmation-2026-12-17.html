@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>確定マスクから生成用画像を作る</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    #requirement-coverage .dod-coverage { width: 100%; margin: .75rem 0; border-collapse: collapse; table-layout: fixed; }
+    #requirement-coverage .dod-coverage th, #requirement-coverage .dod-coverage td { padding: .5rem; border: 1px solid #d0d7de; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    #requirement-coverage .dod-coverage th:nth-child(2) { width: 5.5rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+  </style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title">
+      <span class="formal-title">確定マスクから生成用画像を作る</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/97">#97</a>）
+    </h1>
+  </header>
+
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>利用者の選んだマスク範囲と生成に使う範囲を一致させるため、確定マスクから生成用画像を作る必要があった。初回着手時に変換条件と入力境界が未確定で止まり、三者協議の決定を<a href="https://github.com/M0G3K0/image-to-3d-app/issues/97#issuecomment-7796166962">Issue #97</a>へ記録して<a href="https://github.com/M0G3K0/image-to-3d-app/pull/328">PR #328</a>で仕様に反映した後、保存口の不足も見つかり二度目に止まって保存境界を協議した。</p>
+    </section>
+
+    <section id="purpose">
+      <h2>目的</h2>
+      <p>三者協議で確定した変換契約と保存境界に従い、生成用PNGと版付き変換条件を所有ジョブへ登録し、後から追える形にする。</p>
+    </section>
+
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">変換条件と入力境界を決定記録へ残し、仕様へ反映して変換コアに実装した。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">所有ジョブ別の保存口を追加し、変換PNGと版付き条件記録の登録・取得、失敗時の保護を実装した。 <a href="#evidence-2">[証跡2]</a></li>
+      </ul>
+    </section>
+
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="tests-ci">変換結果と変換条件を生成し、保存後に読み戻せることをテストで確認した。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">空マスク・保存失敗時に成功扱いせず、入力と既存データを保護するテストが成功した。 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">両PRの最終コミットで関連テストとCIが成功し、Windows実機確認先を関連記録に対応付けた。 <a href="#evidence-3">[証跡3]</a></li>
+      </ul>
+    </section>
+
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/328">PR #328</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/329">PR #329</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/330">PR #330</a>はマージ済み。対象外: 画像参照の解決・デコード、入力形式と容量制限、モデル別最終リサイズ。未実施: Windows実機確認。</p>
+
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="tests-ci">変換契約と生成用画像の追跡</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>仕様反映後の変換テストと、生成用PNG・条件記録の保存後読み戻しテストを照合した。</dd>
+          <dt>結果</dt>
+          <dd>確定マスクから可変寸法のPNGを作り、使用入力と版付き変換条件を所有ジョブから追跡できた。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/328">PR #328</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/329">PR #329</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/330">PR #330</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="tests-ci">空マスク・保存失敗と入力保護</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>空マスク、保存途中の失敗、公開失敗、入力配列の前後を自動テストで確かめた。</dd>
+          <dt>結果</dt>
+          <dd>失敗は成功扱いにならず、部分成果物を残さず、元画像・確定マスク・既存データを変更しなかった。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/329">PR #329</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/330">PR #330</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-3" data-proof-kind="tests-ci">テストとCIの実行結果</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>両PRの最終コミットに対するGitHub ActionsのTests実行とCIゲートを確認した。</dd>
+          <dt>結果</dt>
+          <dd>両PRの関連テスト、バックエンド、フロントエンド、ワーカー、CIゲートが成功した。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49993085138">run 49993085138</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49996330145">run 49996330145</a>。<a href="https://github.com/M0G3K0/image-to-3d-app/pull/329">PR #329</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/330">PR #330</a></dd>
+        </dl>
+      </article>
+    </section>
+
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul>
+          <li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/328">PR #328</a>はマージ済み（93d2f8a849fc10ba1109e9df1ce02b28fad88fad）。</li>
+          <li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/329">PR #329</a>はマージ済み（405b0ab5ea02b6db9beddc6129519cb3e3184a7b）。</li>
+          <li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/330">PR #330</a>はマージ済み（30b8f6936a6f2054532159279b206caaf860554f）。</li>
+        </ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: 画像参照の解決とデコード、入力形式の最終確定と容量制限、モデル別最終リサイズ。Windows実機確認は未実施で、個別確認は<a href="https://github.com/M0G3K0/image-to-3d-app/issues/37">Issue #37</a>、V1全体の通し確認は<a href="https://github.com/M0G3K0/image-to-3d-app/issues/179">Issue #179</a>で行う。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <table id="dod-coverage-97" class="dod-coverage" data-issue-number="97">
+          <thead><tr><th scope="col">完了条件</th><th scope="col">判定</th><th scope="col">根拠</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="dod-condition">画像と確定マスクから、画像入力・前処理の仕様に沿う生成用画像を作り、使用した入力・変換条件とともに後から追える。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/330">PR #330の変換テスト</a>と<a href="https://github.com/M0G3K0/image-to-3d-app/pull/329">PR #329の保存・再読込テスト</a>。</td>
+            </tr>
+            <tr>
+              <td class="dod-condition">空マスク・保存失敗は成功扱いにせず、元画像と確定マスクを保護する。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/330">PR #330空マスクテスト</a>と<a href="https://github.com/M0G3K0/image-to-3d-app/pull/329">PR #329の保存失敗テスト</a>。</td>
+            </tr>
+            <tr>
+              <td class="dod-condition">切り出し、透明度、空マスク、元データ保護、変換条件の記録を自動テストで確認し、CI を通す。実機確認の実施先を<a href="https://github.com/M0G3K0/image-to-3d-app/issues/37">Issue #37</a>に対応付ける。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49993085138">run 49993085138</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49996330145">run 49996330145</a>とCIゲートが成功。実機確認先は<a href="https://github.com/M0G3K0/image-to-3d-app/issues/37">Issue #37</a>。</td>
+            </tr>
+          </tbody>
+        </table>
+        <ul>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/97#issuecomment-7796166962">Issue #97の変換決定</a>: 向き補正後の包含矩形（最大座標を含む）を切り出し、s=max(w,h)、N=int(s/0.85)の正方形に画素再標本化なしで配置する。オフセットはfloor((N−w)/2)とfloor((N−h)/2)、余り1画素は右・下。α=元画像α×マスク被覆率、RGB=元画像RGB×α+0.5×(1−α)、8bit切捨て、完全透明RGBは(127,127,127)。出力は可変寸法の正方形PNG。変換契約版と入力参照・矩形・寸法・合成条件を記録する。参照解決と実ファイル保存は変換コアの対象外。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/97#issuecomment-7796450180">Issue #97の配置追補</a>: オフセットは幅・高さごとに床関数を使い、余った1画素を右・下に置く。空マスクの拒否を変換コアの責務とした。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/pull/328">PR #328のTS反映</a>: 決定を仕様へ反映し、画像ライブラリ、入力形式、PNG容量とワーカー入力との整合は未確定に残した。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/97#issuecomment-7797015257">Issue #97の保存決定</a>: 既存の最終化処理を流用せず、所有ジョブに派生画像と版付き条件を登録する保存口を別PRで設けた。</li>
+        </ul>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>依頼者: シグマ（Muse）／受注者: Codex</dd>
+        <dt>HTML作成者</dt><dd>Codex</dd>
+        <dt>役割</dt><dd>シグマ: 作業依頼と一次資料の提示。Codex: 実装・検証記録の反映。PO: Done判断。</dd>
+        <dt>正本の版</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/328">PR #328</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/329">PR #329</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/330">PR #330</a>のマージコミットを記載。</dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/97">Issue #97</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/328">PR #328</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/329">PR #329</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/330">PR #330</a>。</dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none">
+        <li>指摘なし。</li>
+      </ul>
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li><time datetime="2026-12-17T05:09:29Z">2026-12-17 05:09 UTC</time> — 初回の着手時照合で、変換条件と入力供給境界が未確定であることを見つけ、実装を止めた。 <a href="https://github.com/M0G3K0/image-to-3d-app/issues/97#issuecomment-7795861031">Issue #97の停止記録</a></li>
+        <li><time datetime="2026-12-17T05:26:01Z">2026-12-17 05:26 UTC</time> — 三者協議で切り出し・余白・背景合成・変換契約版と入力境界を決めた。 <a href="https://github.com/M0G3K0/image-to-3d-app/issues/97#issuecomment-7796166962">Issue #97の決定</a></li>
+        <li><time datetime="2026-12-17T05:41:16Z">2026-12-17 05:41 UTC</time> — 配置オフセットの床関数と右・下への余り配置、空マスク拒否の責務を追補した。 <a href="https://github.com/M0G3K0/image-to-3d-app/issues/97#issuecomment-7796450180">Issue #97の追補</a></li>
+        <li><time datetime="2026-12-17T05:53:40Z">2026-12-17 05:53 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/328">PR #328</a>で決定をTSへ反映し、マージした。</li>
+        <li><time datetime="2026-12-17T06:09:35Z">2026-12-17 06:09 UTC</time> — 再開時に保存口がないことを確認し、保存層を既存最終化処理へ流用せず、二度目の停止をした。 <a href="https://github.com/M0G3K0/image-to-3d-app/issues/97#issuecomment-7796981375">Issue #97の停止記録</a></li>
+        <li><time datetime="2026-12-17T06:11:18Z">2026-12-17 06:11 UTC</time> — 三者協議でFileSystemJobStoreに派生入力の保存口を新設する方針を決めた。 <a href="https://github.com/M0G3K0/image-to-3d-app/issues/97#issuecomment-7797015257">Issue #97の保存決定</a></li>
+        <li><time datetime="2026-12-17T06:37:36Z">2026-12-17 06:37 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/329">PR #329</a>をマージした。</li>
+        <li><time datetime="2026-12-17T07:04:25Z">2026-12-17 07:04 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/330">PR #330</a>をマージし、Tests workflowとCIゲートの成功を確認した。</li>
+        <li><time datetime="2026-12-17T07:04:53Z">2026-12-17 07:04 UTC</time> — 別のボード同期実行は<a href="https://github.com/M0G3K0/image-to-3d-app/issues/329">Issue #329</a>へのコメント作成でHTTP 403となり失敗した。これはテスト・CI実行とは別で、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/97">Issue #97</a>はPO判断待ちでOpenのまま。 <a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/49997404341">同期実行記録</a></li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
