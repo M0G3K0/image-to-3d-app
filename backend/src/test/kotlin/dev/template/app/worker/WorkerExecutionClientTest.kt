@@ -11,19 +11,20 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import org.junit.jupiter.api.io.TempDir
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
 class WorkerExecutionClientTest {
     @Test
-    fun `Pythonワーカーが受付状態を実行IDで返す`() {
+    fun `Pythonワーカーが受付状態を実行IDで返す`(@TempDir directory: Path) {
         WorkerProcess.start(Path.of("..", "worker")).use { worker ->
             val executionId = ExecutionId(UUID.randomUUID())
-            val request = WorkerExecutionRequest(
-                executionId,
+            val workspace = WorkerExecutionWorkspaces(directory)
+                .create(executionId, emptyMap())
+            val request = workspace.request(
                 ProcessingKind("generation"),
-                inputReferences = mapOf("generatedImage" to "job://input/image.png"),
                 operationConditions = mapOf("quality" to "draft")
             )
 
@@ -46,7 +47,7 @@ class WorkerExecutionClientTest {
     }
 
     @Test
-    fun `受付応答が失われても同じIDを再照会しPOSTを再送しない`() {
+    fun `受付応答が失われても同じIDを再照会しPOSTを再送しない`(@TempDir directory: Path) {
         val secret = ByteArray(32) { it.toByte() }
         val posts = AtomicInteger()
         val releasePost = CountDownLatch(1)
@@ -60,7 +61,7 @@ class WorkerExecutionClientTest {
                 releasePost.await(2, TimeUnit.SECONDS)
                 runCatching { exchange.close() }
             } else if (exchange.requestMethod == "GET") {
-                val body = """{"executionId":"${UUID.nameUUIDFromBytes("lost-ack".toByteArray())}","status":"RUNNING"}""".toByteArray()
+                val body = """{"executionId":"${UUID.nameUUIDFromBytes("lost-ack".toByteArray())}","status":"RUNNING","outputReferences":[]}""".toByteArray()
                 exchange.responseHeaders.add("Content-Type", "application/json")
                 exchange.sendResponseHeaders(200, body.size.toLong())
                 exchange.responseBody.use { it.write(body) }
@@ -71,9 +72,10 @@ class WorkerExecutionClientTest {
         }
         server.start()
         val id = ExecutionId(UUID.nameUUIDFromBytes("lost-ack".toByteArray()))
+        val workspace = WorkerExecutionWorkspaces(directory).create(id, emptyMap())
         val client = WorkerExecutionClient(server.address.port, secret, Duration.ofMillis(150))
         try {
-            val request = WorkerExecutionRequest(id, ProcessingKind("generation"))
+            val request = workspace.request(ProcessingKind("generation"))
             assertIs<WorkerSubmission.AcceptanceUnknown>(client.submit(request))
             assertIs<WorkerInquiry.Found>(client.inquire(id))
             assertIs<WorkerSubmission.AlreadyAttempted>(client.submit(request))

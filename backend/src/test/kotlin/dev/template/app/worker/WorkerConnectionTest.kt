@@ -2,8 +2,8 @@ package dev.template.app.worker
 
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
-import java.nio.file.Path
 import java.nio.file.Files
+import java.nio.file.Path
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -38,7 +38,7 @@ class WorkerConnectionTest {
     fun `同じ契約版でも別の接続先を拒否する`() {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/handshake") { exchange ->
-            exchange.responseHeaders.add("X-Contract-Version", "2")
+            exchange.responseHeaders.add("X-Contract-Version", "3")
             exchange.responseHeaders.add("X-Worker-Proof", "wrong")
             exchange.sendResponseHeaders(200, -1)
             exchange.close()
@@ -54,7 +54,7 @@ class WorkerConnectionTest {
         val release = CountDownLatch(1)
         server.createContext("/handshake") { exchange ->
             try {
-                exchange.responseHeaders.add("X-Contract-Version", "2")
+                exchange.responseHeaders.add("X-Contract-Version", "3")
                 exchange.sendResponseHeaders(200, 1)
                 exchange.responseBody.flush()
                 release.await(15, TimeUnit.SECONDS)
@@ -86,7 +86,7 @@ class WorkerConnectionTest {
             class Handler(BaseHTTPRequestHandler):
                 def do_GET(self):
                     self.send_response(200)
-                    self.send_header('X-Contract-Version', '2')
+                    self.send_header('X-Contract-Version', '3')
                     self.send_header('Content-Length', '1')
                     self.end_headers()
                     self.wfile.flush()

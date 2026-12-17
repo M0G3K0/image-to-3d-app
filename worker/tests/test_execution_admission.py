@@ -4,8 +4,10 @@ import http.client
 import json
 import socket
 import threading
+import tempfile
 import time
 import unittest
+from pathlib import Path
 
 from worker.execution import Execution, ExecutionBusy, ExecutionIdConflict, ExecutionRegistry
 from worker.server import CONTRACT_VERSION, create_server
@@ -66,6 +68,7 @@ class WorkerExecutionHttpTest(unittest.TestCase):
         self.started = threading.Event()
         self.release = threading.Event()
         self.calls = []
+        self.workspace_root = tempfile.TemporaryDirectory()
 
         def processor(execution):
             self.calls.append(execution.execution_id)
@@ -81,9 +84,18 @@ class WorkerExecutionHttpTest(unittest.TestCase):
         self.server.shutdown()
         self.server.server_close()
         self.thread.join(timeout=2)
+        self.workspace_root.cleanup()
 
-    def _request(self, method, path, body=None):
-        connection = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=2)
+    def _workspace(self, execution_id):
+        directory = Path(self.workspace_root.name) / 'workspaces' / execution_id
+        (directory / 'inputs').mkdir(parents=True, exist_ok=True)
+        (directory / 'outputs').mkdir(exist_ok=True)
+        (directory / 'inputs' / 'image.png').write_bytes(b'image')
+        return str(directory)
+
+    def _request(self, method, path, body=None, server=None):
+        target = server or self.server
+        connection = http.client.HTTPConnection('127.0.0.1', target.server_port, timeout=2)
         headers = {
             'X-Contract-Version': CONTRACT_VERSION,
             'X-Worker-Token': self.secret.hex(),
@@ -98,12 +110,12 @@ class WorkerExecutionHttpTest(unittest.TestCase):
         connection.close()
         return status, payload
 
-    @staticmethod
-    def _body(execution_id):
+    def _body(self, execution_id):
         return {
             'executionId': execution_id,
             'processingKind': 'generate',
-            'inputReferences': {'generatedImage': 'job://one/input.png'},
+            'workspaceDirectory': self._workspace(execution_id),
+            'inputReferences': {'generatedImage': 'inputs/image.png'},
             'operationConditions': {'quality': 'draft'},
         }
 
@@ -126,7 +138,11 @@ class WorkerExecutionHttpTest(unittest.TestCase):
         self.assertTrue(self.started.wait(1))
         status, snapshot = self._request('GET', '/executions/run-lost-ack')
         self.assertEqual(status, 200)
-        self.assertEqual(snapshot, {'executionId': 'run-lost-ack', 'status': 'RUNNING'})
+        self.assertEqual(snapshot, {
+            'executionId': 'run-lost-ack',
+            'status': 'RUNNING',
+            'outputReferences': [],
+        })
 
         status, duplicate = self._request('POST', '/executions', self._body('run-lost-ack'))
         self.assertEqual(status, 200)
@@ -144,7 +160,86 @@ class WorkerExecutionHttpTest(unittest.TestCase):
                 break
             time.sleep(0.01)
         self.assertEqual(finished['status'], 'SUCCEEDED')
+        self.assertEqual(finished['outputReferences'], [])
         self.assertEqual(self.calls, ['run-lost-ack'])
+
+    def test_success_response_contains_only_outputs_published_by_the_worker(self):
+        self.release.set()
+        output_name = 'outputs/result.mesh'
+
+        def processor(execution):
+            execution.workspace.write_output('result.mesh', lambda stream: stream.write(b'complete'))
+            return [output_name]
+
+        server = create_server(self.secret, processor)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            status, accepted = self._request('POST', '/executions', self._body('run-output'), server)
+            self.assertEqual(status, 202)
+            deadline = time.monotonic() + 1
+            while time.monotonic() < deadline:
+                status, snapshot = self._request('GET', '/executions/run-output', server=server)
+                if snapshot['status'] != 'RUNNING':
+                    break
+                time.sleep(0.01)
+            self.assertEqual(snapshot, {
+                'executionId': 'run-output',
+                'status': 'SUCCEEDED',
+                'outputReferences': [output_name],
+            })
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+    def test_invalid_worker_output_reference_is_not_reported_as_success(self):
+        self.release.set()
+
+        def processor(execution):
+            execution.workspace.write_output('result.mesh', lambda stream: stream.write(b'complete'))
+            return ['../outside.mesh']
+
+        server = create_server(self.secret, processor)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            self._request('POST', '/executions', self._body('run-invalid-output'), server)
+            deadline = time.monotonic() + 1
+            while time.monotonic() < deadline:
+                _, snapshot = self._request('GET', '/executions/run-invalid-output', server=server)
+                if snapshot['status'] != 'RUNNING':
+                    break
+                time.sleep(0.01)
+            self.assertEqual(snapshot, {
+                'executionId': 'run-invalid-output',
+                'status': 'FAILED',
+                'outputReferences': [],
+            })
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+    def test_input_reference_outside_execution_workspace_is_rejected_before_acceptance(self):
+        body = self._body('run-outside-input')
+        body['inputReferences'] = {'image': '../outside.png'}
+
+        status, response = self._request('POST', '/executions', body)
+
+        self.assertEqual(status, 400)
+        self.assertEqual(response, {'reason': 'invalid_request'})
+        self.assertEqual(self.calls, [])
+
+    def test_workspace_must_match_execution_id(self):
+        body = self._body('run-workspace-mismatch')
+        body['workspaceDirectory'] = self._workspace('different-execution')
+
+        status, response = self._request('POST', '/executions', body)
+
+        self.assertEqual(status, 400)
+        self.assertEqual(response, {'reason': 'invalid_request'})
+        self.assertEqual(self.calls, [])
 
     def test_missing_id_and_bad_credentials_are_rejected_before_execution(self):
         status, _ = self._request('POST', '/executions', {'processingKind': 'generate'})

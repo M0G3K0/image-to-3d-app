@@ -8,6 +8,9 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.Path
 import java.time.Duration
 import java.util.HexFormat
 import java.util.concurrent.ConcurrentHashMap
@@ -19,11 +22,43 @@ enum class WorkerExecutionState { RUNNING, SUCCEEDED, FAILED }
 data class WorkerExecutionRequest(
     val executionId: ExecutionId,
     val processingKind: ProcessingKind,
+    val workspaceDirectory: Path,
     val inputReferences: Map<String, String> = emptyMap(),
     val operationConditions: Map<String, String> = emptyMap()
-)
+) {
+    init {
+        require(workspaceDirectory.isAbsolute) { "ワーカー作業領域は絶対パスで指定する" }
+        require(workspaceDirectory.fileName.toString() == executionId.value.toString()) {
+            "ワーカー作業領域は実行IDごとに分離する"
+        }
+        val directory = workspaceDirectory.toAbsolutePath().normalize()
+        require(directory.parent?.fileName?.toString() == "workspaces") {
+            "ワーカー作業領域はアプリ管理領域のworkspaces/直下に置く"
+        }
+        val inputsDirectory = directory.resolve("inputs")
+        val outputsDirectory = directory.resolve("outputs")
+        require(
+            !Files.isSymbolicLink(directory) &&
+                !Files.isSymbolicLink(inputsDirectory) &&
+                !Files.isSymbolicLink(outputsDirectory) &&
+                Files.isDirectory(inputsDirectory, NOFOLLOW_LINKS) &&
+                Files.isDirectory(outputsDirectory, NOFOLLOW_LINKS)
+        ) { "ワーカー作業領域のinputs/とoutputs/が通常フォルダでない" }
+        require(inputReferences.values.all { it.matches(Regex("inputs/[A-Za-z0-9][A-Za-z0-9._-]{0,127}")) }) {
+            "ワーカー入力参照はinputs直下の相対ファイル名に限る"
+        }
+        require(inputReferences.values.all { reference ->
+            val file = inputsDirectory.resolve(reference.substringAfter('/')).normalize()
+            file.parent == inputsDirectory && !Files.isSymbolicLink(file) && Files.isRegularFile(file, NOFOLLOW_LINKS)
+        }) { "ワーカー入力参照が作業領域内の通常ファイルでない" }
+    }
+}
 
-data class WorkerExecutionSnapshot(val executionId: ExecutionId, val state: WorkerExecutionState)
+data class WorkerExecutionSnapshot(
+    val executionId: ExecutionId,
+    val state: WorkerExecutionState,
+    val outputReferences: List<String> = emptyList()
+)
 
 sealed interface WorkerSubmission {
     data class Accepted(val execution: WorkerExecutionSnapshot) : WorkerSubmission
@@ -67,7 +102,8 @@ class WorkerExecutionClient(
                     executionId = request.executionId.value.toString(),
                     processingKind = request.processingKind.value,
                     inputReferences = request.inputReferences.toMap(),
-                    operationConditions = request.operationConditions.toMap()
+                    operationConditions = request.operationConditions.toMap(),
+                    workspaceDirectory = request.workspaceDirectory.toAbsolutePath().normalize().toString()
                 )
             )
         } catch (_: Exception) {
@@ -122,9 +158,18 @@ class WorkerExecutionClient(
         val node = mapper.readTree(body)
         val actualId = ExecutionId(java.util.UUID.fromString(node.path("executionId").asString()))
         if (actualId != expectedId) return null
+        val referencesNode = node.path("outputReferences")
+        if (!referencesNode.isArray) return null
+        val outputReferences = mutableListOf<String>()
+        for (index in 0 until referencesNode.size()) {
+            val reference = referencesNode.get(index)
+            if (!reference.isTextual) return null
+            outputReferences += reference.asString()
+        }
         WorkerExecutionSnapshot(
             executionId = actualId,
-            state = WorkerExecutionState.valueOf(node.path("status").asString())
+            state = WorkerExecutionState.valueOf(node.path("status").asString()),
+            outputReferences = outputReferences
         )
     }.getOrNull()
 
@@ -140,6 +185,7 @@ class WorkerExecutionClient(
         val executionId: String,
         val processingKind: String,
         val inputReferences: Map<String, String>,
-        val operationConditions: Map<String, String>
+        val operationConditions: Map<String, String>,
+        val workspaceDirectory: String
     )
 }
