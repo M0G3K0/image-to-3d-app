@@ -3,6 +3,8 @@ package dev.template.app.storage
 import dev.template.app.job.AvailableResult
 import dev.template.app.job.ConfirmedMaskReference
 import dev.template.app.job.CurrentVersionRepository
+import dev.template.app.job.DraftMaskStateRepository
+import dev.template.app.job.DraftMaskStateRestoreResult
 import dev.template.app.job.ExecutionId
 import dev.template.app.job.ExecutionStatus
 import dev.template.app.job.FinalizedOutputReference
@@ -19,6 +21,7 @@ import dev.template.app.job.ResultId
 import java.io.IOException
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
@@ -34,7 +37,7 @@ class FileSystemJobStore(
     private val mapper: ObjectMapper = jacksonObjectMapper(),
     private val atomicFileWriter: AtomicFileWriter = NioAtomicFileWriter(),
     private val atomicDirectoryRegistrar: AtomicDirectoryRegistrar = NioAtomicDirectoryRegistrar()
-) : JobRepository, JobExecutionRepository, CurrentVersionRepository {
+) : JobRepository, JobExecutionRepository, CurrentVersionRepository, DraftMaskStateRepository {
     private val root = root.toAbsolutePath().normalize()
     private val jobsDirectory = this.root.resolve("jobs")
 
@@ -49,6 +52,63 @@ class FileSystemJobStore(
     }
 
     override fun findById(id: JobId): JobRecord? = readDocument(id)?.toJobRecord()
+
+    /** 確定マスクやジョブメタデータとは別に、形式不透明な未確定マスク状態を保存する。 */
+    override fun saveDraftMaskState(jobId: JobId, bytes: ByteArray) {
+        require(bytes.isNotEmpty()) { "未確定マスクの保存状態を空にできない" }
+        val snapshot = bytes.copyOf()
+
+        writes.withJobWriteLock(jobId) {
+            if (readDocument(jobId) == null) throw NoSuchElementException("所有ジョブが見つからない: $jobId")
+
+            val directory = draftMaskStateDirectory(jobId)
+            rejectSymbolicLink(jobsDirectory, "ジョブ管理フォルダ")
+            rejectSymbolicLink(jobDirectory(jobId), "ジョブフォルダ")
+            rejectSymbolicLink(directory, "未確定マスクフォルダ")
+            if (Files.exists(directory, NOFOLLOW_LINKS) && !Files.isDirectory(directory, NOFOLLOW_LINKS)) {
+                throw IOException("未確定マスクの保存先が通常のフォルダではない: $directory")
+            }
+            Files.createDirectories(directory)
+            rejectSymbolicLink(directory, "未確定マスクフォルダ")
+
+            val stateFile = draftMaskStatePath(jobId)
+            rejectSymbolicLink(stateFile, "未確定マスク状態")
+            if (Files.exists(stateFile, NOFOLLOW_LINKS) && !Files.isRegularFile(stateFile, NOFOLLOW_LINKS)) {
+                throw IOException("未確定マスク状態が通常ファイルではない: $stateFile")
+            }
+            atomicFileWriter.replace(stateFile, snapshot)
+        }
+    }
+
+    /** バイト列を解釈・修復せずに読み戻す。 */
+    override fun restoreDraftMaskState(jobId: JobId): DraftMaskStateRestoreResult = writes.withJobWriteLock(jobId) {
+        if (readDocument(jobId) == null) throw NoSuchElementException("所有ジョブが見つからない: $jobId")
+
+        try {
+            val directory = draftMaskStateDirectory(jobId)
+            rejectSymbolicLink(jobsDirectory, "ジョブ管理フォルダ")
+            rejectSymbolicLink(jobDirectory(jobId), "ジョブフォルダ")
+            rejectSymbolicLink(directory, "未確定マスクフォルダ")
+            val directoryAttributes = readAttributesOrNull(directory)
+                ?: return@withJobWriteLock DraftMaskStateRestoreResult.NoSavedState
+            if (!directoryAttributes.isDirectory) return@withJobWriteLock DraftMaskStateRestoreResult.Unrestorable
+
+            val stateFile = draftMaskStatePath(jobId)
+            rejectSymbolicLink(stateFile, "未確定マスク状態")
+            val stateAttributes = readAttributesOrNull(stateFile)
+                ?: return@withJobWriteLock DraftMaskStateRestoreResult.NoSavedState
+            if (!stateAttributes.isRegularFile) return@withJobWriteLock DraftMaskStateRestoreResult.Unrestorable
+
+            val bytes = Files.readAllBytes(stateFile)
+            if (bytes.isEmpty()) return@withJobWriteLock DraftMaskStateRestoreResult.Unrestorable
+            DraftMaskStateRestoreResult.Restored(bytes)
+        } catch (_: IOException) {
+            // 保存データと確定マスクは変更せず、呼び出し側が読み取り不能として扱う。
+            DraftMaskStateRestoreResult.Unrestorable
+        } catch (_: SecurityException) {
+            DraftMaskStateRestoreResult.Unrestorable
+        }
+    }
 
     /** PNGと変換条件JSONを同じジョブに登録し、両方がそろった組だけを公開する。 */
     fun registerGeneratedInput(
@@ -373,7 +433,17 @@ class FileSystemJobStore(
         if (Files.isSymbolicLink(path)) throw IOException("${label}がシンボリックリンクのため処理を中止した: $path")
     }
 
+    private fun readAttributesOrNull(path: Path): BasicFileAttributes? = try {
+        Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+    } catch (_: NoSuchFileException) {
+        null
+    }
+
     private fun generatedInputsDirectory(jobId: JobId) = jobDirectory(jobId).resolve(GENERATED_INPUTS_DIRECTORY)
+
+    private fun draftMaskStateDirectory(jobId: JobId) = jobDirectory(jobId).resolve(DRAFT_MASK_STATE_DIRECTORY)
+
+    private fun draftMaskStatePath(jobId: JobId) = draftMaskStateDirectory(jobId).resolve(DRAFT_MASK_STATE_FILE_NAME)
 
     private fun currentVersionPath(jobId: JobId) = jobDirectory(jobId).resolve(CURRENT_VERSION_FILE_NAME)
 
@@ -521,6 +591,8 @@ class FileSystemJobStore(
         const val IMAGE_FILE_NAME = "image.png"
         const val RECORD_FILE_NAME = "record.json"
         const val CURRENT_VERSION_FILE_NAME = "current-version.json"
+        const val DRAFT_MASK_STATE_DIRECTORY = "draft-mask"
+        const val DRAFT_MASK_STATE_FILE_NAME = "state.bin"
         val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
     }
 }
