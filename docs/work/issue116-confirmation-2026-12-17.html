@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>メッシュの版を undo/redo する - 完了確認</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    #requirement-coverage .dod-coverage { width: 100%; margin: .75rem 0; border-collapse: collapse; table-layout: fixed; }
+    #requirement-coverage .dod-coverage th, #requirement-coverage .dod-coverage td { padding: .5rem; border: 1px solid #d0d7de; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    #requirement-coverage .dod-coverage th:nth-child(2) { width: 5.5rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+  </style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title"><span class="formal-title">メッシュの版を undo/redo する</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/116">#116</a>）</h1>
+  </header>
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>メッシュ編集を段階的に進めるには、編集で作った版を取り消したり、やり直したりできる必要がある。履歴から版を選ぶ機能だけでは編集操作を戻せないため、別の undo/redo の扱いが必要だった。</p>
+    </section>
+    <section id="purpose">
+      <h2>目的</h2>
+      <p>版を作る編集操作に対象を限った undo/redo を追加し、履歴選択と処理完了の扱いを分けて、既存の版履歴契約に沿って操作できるようにする。</p>
+    </section>
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">ジョブごとに redo 候補の親子をメモリで管理し、undo は現在版の親へ移動、redo は候補の親が現在版と一致するときだけ子へ移動するようにした。根の版と生成そのものはundo対象にせず、連続 undo は逆順に redo する。<a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">履歴選択と新しい編集実行の開始で redo 候補を破棄し、開始済み処理の完了だけでは破棄しないよう既存の選択・開始経路へ接続した。候補は再起動後に復元しない。<a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">連続操作、根の版、履歴選択、編集開始、生成開始、非同期完了、現在位置の保存失敗を自動テストに加えた。マスク履歴は変更していない。<a href="#evidence-2">[証跡2]</a></li>
+      </ul>
+    </section>
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="other">確定済みの版履歴契約と実装差分を照合し、候補管理と各破棄条件が範囲どおりであることを確認した。<a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">バックエンド自動テストと起動用 jar 作成、フロント、ワーカー、変更範囲検査、CIゲート、PRタイトル検査が成功した。<a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="other">自動レビューは実装コミット 2b77984 で完了し指摘なし。後のコンパイル修正 4c5ae71 は再レビューされていない。<a href="#evidence-3">[証跡3]</a></li>
+      </ul>
+    </section>
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/336">PR #336</a>はマージ済み。対象外: マスク編集履歴。未実施: Windows実機確認（<a href="https://github.com/M0G3K0/image-to-3d-app/issues/37">Issue #37</a>の後続確認）。</p>
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="other">undo/redo候補と破棄条件を実装</h3>
+        <dl>
+          <dt>やり方</dt><dd>共通契約・保存履歴TSと <a href="https://github.com/M0G3K0/image-to-3d-app/issues/116">Issue #116</a>をPR差分に照合した。</dd>
+          <dt>結果</dt><dd>候補はジョブごとにメモリ管理し、履歴選択・新しい編集開始で破棄する。非同期完了では破棄しない。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/336">PR #336</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/commit/1a63a39ae9635383e8a2142572329a441c0b3481">マージcommit</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="tests-ci">自動テストとCIを確認</h3>
+        <dl>
+          <dt>やり方</dt><dd>PRの最終変更に対するActionsのバックエンド、フロント、ワーカー、ゲートの結果を確認した。</dd>
+          <dt>結果</dt><dd>初回CIのテストコンパイルエラーを修正後、バックエンドテストと <code>bootJar</code>、フロント、ワーカー、paths、ゲート、タイトル検査が成功した。文書・デプロイ検査は変更対象外でスキップ。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50054018414">初回Actions run</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50054685503">最終Actions run</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/336">PR #336</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-3" data-proof-kind="other">自動レビューの対象コミットを確認</h3>
+        <dl>
+          <dt>やり方</dt><dd>PRの自動レビュー状態と対象コミットを確認した。</dd>
+          <dt>結果</dt><dd><code>2b77984</code> は指摘なしで完了。コンパイル修正 <code>4c5ae71</code> は再レビュー対象ではない。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/336#issuecomment-7806094407">レビュー記録</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/commit/4c5ae7186efbba3e04c9b2d9706c6cfe1c2df318">修正commit</a></dd>
+        </dl>
+      </article>
+    </section>
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul><li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/336">PR #336</a>はマージ済み。</li></ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: マスク編集履歴。Windows実機確認は未実施で、後続の<a href="https://github.com/M0G3K0/image-to-3d-app/issues/37">Issue #37</a>で追う。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <table id="dod-coverage-116" class="dod-coverage" data-issue-number="116">
+          <thead><tr><th scope="col">完了条件</th><th scope="col">判定</th><th scope="col">根拠</th></tr></thead>
+          <tbody>
+            <tr><td class="dod-condition">undo と redo の候補を仕様どおり扱い、連続操作と分岐後の候補破棄を自動テストする。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/336">PR #336 tests</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50054685503">CI</a></td></tr>
+            <tr><td class="dod-condition">履歴の選択は undo の対象にせず、裏での完了だけで redo 候補を破棄しない。CI を通す。Windows 実機確認は <a href="https://github.com/M0G3K0/image-to-3d-app/issues/37">Issue #37</a> の後続で追う。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/336">PR #336 tests</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50054685503">CI</a></td></tr>
+            <tr><td class="dod-condition">メッシュの版に限り、マスクの編集履歴は扱わない。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/336">PR #336 diff</a></td></tr>
+          </tbody>
+        </table>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>依頼者: シグマ（進行管理担当）。受注者: Codex（実装担当）。</dd>
+        <dt>HTML作成者</dt><dd>Codex</dd>
+        <dt>役割</dt><dd>シグマが依頼し、Codexが作成。POのDone判断はひかこが行う。</dd>
+        <dt>正本の版</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/commit/1a63a39ae9635383e8a2142572329a441c0b3481">マージcommit</a></dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/116">Issue #116</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/336">PR #336</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50054685503">Actions</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/blob/main/docs/technical-spec.md">共通契約</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/blob/main/docs/specs/storage-history-recovery.md">保存履歴TS</a></dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none"><li>自動レビューの指摘なし。</li></ul>
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li><time datetime="2026-12-02T09:26:29Z">2026-12-02</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/issues/116">Issue #116</a>を起票。編集で作ったメッシュ版を undo/redo できるようにする目的を記録した。</li>
+        <li><time datetime="2026-12-17T12:38:14Z">2026-12-17</time> — 初回CIのテストコンパイルエラーを型と引数順の修正で解消し、最終CIを通した。<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50054018414">初回run</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/commit/4c5ae7186efbba3e04c9b2d9706c6cfe1c2df318">修正commit</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50054685503">最終run</a></li>
+        <li><time datetime="2026-12-17T12:41:09Z">2026-12-17</time> — 実装PRの自動レビューが <code>2b77984</code> を対象に完了し、指摘なし。コンパイル修正 <code>4c5ae71</code> は再レビューされていない。<a href="https://github.com/M0G3K0/image-to-3d-app/pull/336#issuecomment-7806094407">レビュー記録</a></li>
+        <li><time datetime="2026-12-17T12:52:39Z">2026-12-17</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/336">PR #336</a>をsquashマージ。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/116">Issue #116</a>はOpenで、POのDone判断はまだ行われていない。<a href="https://github.com/M0G3K0/image-to-3d-app/commit/1a63a39ae9635383e8a2142572329a441c0b3481">マージcommit</a></li>
+      </ol>
+      <p>POからの差し戻しは0回。</p>
+    </section>
+  </main>
+</body>
+</html>
