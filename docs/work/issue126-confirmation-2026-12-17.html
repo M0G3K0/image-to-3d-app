@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ワーカーとのファイル受け渡しを実装する</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    #requirement-coverage .dod-coverage { width: 100%; margin: .75rem 0; border-collapse: collapse; table-layout: fixed; }
+    #requirement-coverage .dod-coverage th, #requirement-coverage .dod-coverage td { padding: .5rem; border: 1px solid #d0d7de; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    #requirement-coverage .dod-coverage th:nth-child(2) { width: 5.5rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+</style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title"><span class="formal-title">ワーカーとのファイル受け渡しを実装する</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/126">#126</a>）</h1>
+  </header>
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>生成系の後続実装へファイルを安全に渡すには、入力と出力を実行単位の作業領域で分けて扱う必要がある。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/126">Issue #126</a>の着手時点では、バックエンドとワーカーの間でこの分離、参照検証、成功確定の境界を実装する必要があった。</p>
+    </section>
+    <section id="purpose">
+      <h2>目的</h2>
+      <p>バックエンドが入力をアプリ管理領域内の実行別作業領域へ複製し、ワーカーが同じ領域に完成出力を公開し、返却参照を検証してから後続の保存契約へ渡せる境界を実装する。</p>
+    </section>
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">API契約をv3へ上げ、実行ID別の作業領域と相対パス参照を要求・応答に追加した。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">バックエンドは入力を実行別のinputs/へ複製し、ワーカーはoutputs/へ完成したファイルだけを公開する形にした。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">返却出力を成功状態・実行ID・許可範囲・通常ファイルで検証する境界と、worker-startup.mdの対応する契約を追加した。 <a href="#evidence-2">[証跡2]</a></li>
+      </ul>
+    </section>
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="tests-ci">ワーカーの22件のテストで、実行領域への入力複製、出力公開、部分書き込み失敗時に出力参照を返さないことを確認した。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">バックエンドのテストで、実行ID・SUCCEEDED・許可された出力参照・通常ファイルがそろった場合だけ検証済み出力にすることを確認した。 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">最終コミットに対するCIで、backend・worker・documentation・frontend・ci-gateが成功した。 <a href="#evidence-3">[証跡3]</a></li>
+        <li class="completion-item" data-proof-kind="other">自動レビューは初回実装コミットa22b86aを対象に指摘なしで完了した。後続修正は再レビューされず、独立したセキュリティレビューも未実施である。 <a href="#evidence-4">[証跡4]</a></li>
+      </ul>
+    </section>
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/338">PR #338</a>はマージ済み。対象外: 処理アルゴリズム、画面連携、ファイル形式ごとの内容検証。未実施: 独立したセキュリティレビュー。後続のCI修正コミットは自動レビューされていない。</p>
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="tests-ci">実行別作業領域と出力公開</h3>
+        <dl>
+          <dt>やり方</dt><dd>ワーカー側の単体・HTTP境界テスト22件とバックエンドの作業領域テストで、入力複製と出力ファイルの扱いを確かめた。</dd>
+          <dt>結果</dt><dd>入力は実行別に複製され、出力は完成後にだけ公開される。部分書き込み失敗時は一時出力を残さない。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/338">PR #338</a>のテスト差分と結果</dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="tests-ci">返却参照と確定境界</h3>
+        <dl>
+          <dt>やり方</dt><dd>バックエンド境界テストで、実行中・失敗・空参照・範囲外・一時ファイル・シンボリックリンクを検査した。</dd>
+          <dt>結果</dt><dd>成功状態と許可領域内の通常ファイルがそろう出力だけが検証済みとなり、それ以外は拒否される。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/commit/d0f09afefedd4a261b540883359e76615d7dd595">マージコミット</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/338">PR #338</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-3" data-proof-kind="tests-ci">最終コミットのCI</h3>
+        <dl>
+          <dt>やり方</dt><dd>PR最終コミット4e915203を対象にGitHub Actionsの選択ジョブとci-gateを確認した。</dd>
+          <dt>結果</dt><dd>backend、worker、documentation、frontend、ci-gate、タイトル検査が成功した。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50078818107">CI実行</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/338">PR #338</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-4" data-proof-kind="other">自動レビューの範囲</h3>
+        <dl>
+          <dt>やり方</dt><dd>PRに記録されたCodex自動レビューの対象コミットと結果を確認した。</dd>
+          <dt>結果</dt><dd>a22b86aは指摘なし。後続CI修正コミットは再レビューされず、独立したセキュリティレビューもない。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/338#issuecomment-7809364231">レビュー記録</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/338">PR #338</a></dd>
+        </dl>
+      </article>
+    </section>
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul><li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/338">PR #338</a>はマージ済み（squashコミット <a href="https://github.com/M0G3K0/image-to-3d-app/commit/d0f09afefedd4a261b540883359e76615d7dd595">d0f09af</a>）。</li></ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: 生成処理アルゴリズム、画面からの呼び出し、ファイル形式ごとの内容検証。出力形式の意味づけは個々の処理契約に委ねる。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <table id="dod-coverage-126" class="dod-coverage" data-issue-number="126">
+          <thead><tr><th scope="col">完了条件</th><th scope="col">判定</th><th scope="col">根拠</th></tr></thead>
+          <tbody>
+            <tr><td class="dod-condition">入出力が実行別の作業領域に置かれ、ワーカーはその範囲だけを書く。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/338">PR #338の実装・テスト</a></td></tr>
+            <tr><td class="dod-condition">返却されたパスが許可範囲内であることが検証される。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50078818107">バックエンド境界テストとCI</a></td></tr>
+            <tr><td class="dod-condition">部分的な出力は成功として確定されない（確定はバックエンド側）。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/commit/d0f09afefedd4a261b540883359e76615d7dd595">失敗時の出力検証テスト</a></td></tr>
+          </tbody>
+        </table>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>シグマ（Muse）からCodexへの実装依頼</dd>
+        <dt>HTML作成者</dt><dd>Codex</dd>
+        <dt>役割</dt><dd>進行管理担当: シグマ。実装担当: Codex。Done判断: PO。</dd>
+        <dt>正本の版</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/338">PR #338</a>のsquashコミット <a href="https://github.com/M0G3K0/image-to-3d-app/commit/d0f09afefedd4a261b540883359e76615d7dd595">d0f09af</a></dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/126">Issue #126</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/338">PR #338</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50078818107">CI実行</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/338#issuecomment-7809364231">自動レビュー記録</a></dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none"><li>指摘なし。自動レビューは初回実装コミットを対象に完了している。</li></ul>
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li><time datetime="2026-12-17">2026-12-17</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/338">PR #338</a>を作成し、API契約v3、実行別の入出力作業領域、バックエンドの参照検証を追加した。</li>
+        <li><time datetime="2026-12-17">2026-12-17</time> — 自動レビューは初回実装コミットa22b86aを確認し、指摘なしで完了した。後続CI修正コミットは再レビューされず、独立したセキュリティレビューは未実施。</li>
+        <li><time datetime="2026-12-17">2026-12-17</time> — CI修正後の最終コミット4e915203で選択ジョブとci-gateが成功し、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/338">PR #338</a>はsquashコミットd0f09afefedd4a261b540883359e76615d7dd595でマージされた。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/126">Issue #126</a>はOpenのままである。</li>
+        <li><time datetime="2026-12-17">2026-12-17</time> — PR上でPOからの差し戻しは記録されていない（0回）。</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
