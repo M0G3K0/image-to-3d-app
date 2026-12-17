@@ -123,11 +123,13 @@ class FileSystemStorageUsageReader(root: Path) : StorageUsageReader {
         private fun isJobsDirectory(path: Path): Boolean =
             root.relativize(path).let { it.nameCount == 1 && it.getName(0).toString() == JOBS_DIRECTORY }
 
-        private fun parseJobId(value: String): JobId? =
-            runCatching { UUID.fromString(value) }
+        private fun parseJobId(value: String): JobId? {
+            if (value.length != UUID_TEXT_LENGTH) return null
+            return runCatching { UUID.fromString(value) }
                 .getOrNull()
-                ?.takeIf { it.toString() == value }
+                ?.takeIf { it.toString().equals(value, ignoreCase = true) }
                 ?.let(::JobId)
+        }
     }
 
     private class MutableMeasurement {
@@ -152,5 +154,6 @@ class FileSystemStorageUsageReader(root: Path) : StorageUsageReader {
 
     private companion object {
         const val JOBS_DIRECTORY = "jobs"
+        const val UUID_TEXT_LENGTH = 36
     }
 }
