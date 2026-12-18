@@ -1,0 +1,36 @@
+<div class="viewport-controls">
+  <div class="mode-controls" role="group" aria-label="メッシュ表示方式">
+    <button
+      type="button"
+      [attr.aria-pressed]="displayMode() === 'shaded'"
+      (click)="selectDisplayMode('shaded')"
+    >
+      陰影
+    </button>
+    <button
+      type="button"
+      [attr.aria-pressed]="displayMode() === 'shaded-wire'"
+      (click)="selectDisplayMode('shaded-wire')"
+    >
+      陰影＋ワイヤー
+    </button>
+    <button
+      type="button"
+      [attr.aria-pressed]="displayMode() === 'wire-only'"
+      (click)="selectDisplayMode('wire-only')"
+    >
+      ワイヤーのみ
+    </button>
+  </div>
+  <label class="grid-toggle">
+    <input type="checkbox" [checked]="gridVisible()" (change)="setGridVisible($event)" />
+    参照グリッド
+  </label>
+</div>
+
+<div class="viewport-stage" [attr.data-state]="loadState()">
+  <canvas #canvas aria-label="3Dメッシュ表示"></canvas>
+  @if (message()) {
+    <p class="viewport-message" role="status" aria-live="polite">{{ message() }}</p>
+  }
+</div>

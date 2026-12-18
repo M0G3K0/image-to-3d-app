@@ -24,6 +24,7 @@
     "fast-png": "8.0.0",
     "rxjs": "~7.8.0",
     "tailwind-merge": "^3.5.0",
+    "three": "0.187.0",
     "tslib": "^2.3.0"
   },
   "devDependencies": {
@@ -32,6 +33,7 @@
     "@angular/compiler-cli": "^22.3.0",
     "@spartan-ng/cli": "^1.11.0",
     "@tailwindcss/postcss": "^4.3.5",
+    "@types/three": "0.187.0",
     "jsdom": "^31.0.0",
     "postcss": "^8.5.34",
     "prettier": "^3.8.1",
