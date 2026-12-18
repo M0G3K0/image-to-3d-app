@@ -17,6 +17,7 @@ import dev.template.app.job.WorkerExecutionStatusReader
 import dev.template.app.preprocessing.PrepareGeneratedInput
 import dev.template.app.worker.FinalizeAlignedMeshResult
 import dev.template.app.worker.FinalizeManualMeshAdjustmentResult
+import dev.template.app.worker.FinalizePolygonReductionResult
 import java.nio.file.Path
 import org.slf4j.LoggerFactory
 import org.springframework.boot.ApplicationRunner

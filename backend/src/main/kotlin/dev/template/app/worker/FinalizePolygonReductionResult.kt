@@ -105,7 +105,7 @@ class FinalizePolygonReductionResult(
 
     private fun resolveWorkspaceFile(workspace: WorkerExecutionWorkspace, reference: String, directory: String): Path {
         check(reference.matches(Regex("$directory/[A-Za-z0-9][A-Za-z0-9._-]{0,127}"))) {
-            "削減OBJ参照は$directory直下に限る"
+            "削減OBJ参照は${directory}直下に限る"
         }
         val root = workspace.directory.toAbsolutePath().normalize().resolve(directory)
         check(!Files.isSymbolicLink(root)) { "削減OBJの入力フォルダがシンボリックリンクである" }
