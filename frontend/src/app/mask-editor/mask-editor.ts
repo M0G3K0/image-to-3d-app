@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, ElementRef, OnDestroy, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, OnDestroy, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { decode as decodePng, encode as encodePng } from 'fast-png';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -53,6 +53,7 @@ export class MaskEditor implements OnDestroy {
   candidateAvailable = false;
   candidateExecutionId = '';
   cleanupPending = false;
+  retryableDraftId = '';
 
   private objectUrl = '';
   private inputImageBlob: Blob | undefined;
@@ -65,10 +66,13 @@ export class MaskEditor implements OnDestroy {
   private strokeBefore: Uint8Array | undefined;
   private lastStrokePoint: MaskPoint | undefined;
   private candidateTimer: ReturnType<typeof setTimeout> | undefined;
+  private draftLoadGeneration = 0;
+  private candidateGeneration = 0;
 
   constructor(
     private readonly api: MaskEditorApi,
     private readonly imageImport: ImageImportService,
+    private readonly changeDetector: ChangeDetectorRef,
   ) {
     this.restoreLastDraft();
   }
@@ -130,6 +134,7 @@ export class MaskEditor implements OnDestroy {
     } catch (failure) {
       this.message = this.imageImportFailureMessage(failure);
       this.importing = false;
+      this.notifyChange();
     }
   }
 
@@ -273,7 +278,8 @@ export class MaskEditor implements OnDestroy {
     )
       return;
     this.candidatePending = true;
-    this.inquireCandidate(this.draftId, this.candidateExecutionId, 0);
+    this.inquireCandidate(this.draftId, this.candidateExecutionId, 0, this.candidateGeneration);
+    this.notifyChange();
   }
 
   confirmMask(): void {
@@ -294,6 +300,7 @@ export class MaskEditor implements OnDestroy {
         this.message = result.cleanupPending
           ? `ジョブ ${result.jobId} を作成しました。下書きの後片付けは次回要求時に再試行されます。`
           : `ジョブ ${result.jobId} を作成し、確定しました。`;
+        this.notifyChange();
       },
       error: (failure: HttpErrorResponse) => {
         this.confirming = false;
@@ -301,6 +308,7 @@ export class MaskEditor implements OnDestroy {
           failure.status === 400
             ? '空または不正なマスクは確定できません。'
             : 'マスクを確定できませんでした。下書きは保持されています。';
+        this.notifyChange();
       },
     });
   }
@@ -318,34 +326,63 @@ export class MaskEditor implements OnDestroy {
         localStorage.setItem(CURRENT_DRAFT_KEY, created.draftId);
         this.importing = false;
         this.openDraft(created.draftId);
+        this.notifyChange();
       },
       error: () => {
         this.importing = false;
         this.message = '画像を下書きへ保存できませんでした。入力画像は変更していません。';
+        this.notifyChange();
       },
     });
   }
 
   private restoreLastDraft(): void {
-    const draftId = localStorage.getItem(CURRENT_DRAFT_KEY);
-    if (draftId) this.openDraft(draftId);
+    const fallbackDraftId = localStorage.getItem(CURRENT_DRAFT_KEY);
+    this.api.getCurrentDraft().subscribe({
+      next: (response) => {
+        const draftId = response.body?.draftId;
+        if (draftId) {
+          localStorage.setItem(CURRENT_DRAFT_KEY, draftId);
+          this.openDraft(draftId);
+        } else if (fallbackDraftId) {
+          // 旧版から残る同一OriginのIDは移行用の補助としてだけ試す。確定済みなら画像GETの404で除く。
+          this.openDraft(fallbackDraftId);
+        } else {
+          localStorage.removeItem(CURRENT_DRAFT_KEY);
+          this.notifyChange();
+        }
+      },
+      error: () => {
+        // サーバー照会が一時失敗した場合だけ、同じOriginに残る補助記録を使う。
+        if (fallbackDraftId) this.openDraft(fallbackDraftId);
+        else {
+          this.message =
+            '最後に開いた下書きを確認できません。画像を選ぶか、アプリを再読み込みしてください。';
+          this.notifyChange();
+        }
+      },
+    });
   }
 
   private openDraft(draftId: string): void {
+    const generation = ++this.draftLoadGeneration;
+    this.resetCandidateState();
+    this.retryableDraftId = '';
     this.loading = true;
     this.maskStateReady = false;
     this.draftId = draftId;
     this.message = '下書き画像を読み込んでいます。';
     this.api.getInputImage(draftId).subscribe({
       next: (response) => {
+        if (generation !== this.draftLoadGeneration) return;
         if (!response.body) {
-          this.failDraftLoad('下書き画像を読み込めませんでした。');
+          this.failDraftLoad('下書き画像を読み込めませんでした。もう一度試せます。', draftId, true);
           return;
         }
         this.width = Number(response.headers.get('X-Image-Width'));
         this.height = Number(response.headers.get('X-Image-Height'));
         if (!this.width || !this.height || this.width * this.height > MAX_IMAGE_PIXELS) {
-          this.failDraftLoad('下書き画像の寸法が不正です。');
+          this.failDraftLoad('下書き画像の寸法が不正です。もう一度取得できます。', draftId, true);
           return;
         }
         this.inputImageBlob = response.body;
@@ -358,63 +395,97 @@ export class MaskEditor implements OnDestroy {
         this.redoHistory = [];
         this.dirty = false;
         this.loading = false;
-        this.restoreMaskState(draftId);
+        this.restoreMaskState(draftId, generation);
+        this.notifyChange();
       },
       error: (failure: HttpErrorResponse) => {
-        this.failDraftLoad(
-          failure.status === 404
-            ? '下書きは既に確定または削除されています。画像を選び直してください。'
-            : '下書き画像を取得できませんでした。',
-        );
+        if (generation !== this.draftLoadGeneration) return;
+        if (failure.status === 404) {
+          if (localStorage.getItem(CURRENT_DRAFT_KEY) === draftId)
+            localStorage.removeItem(CURRENT_DRAFT_KEY);
+          this.failDraftLoad('下書きは既に確定または削除されています。画像を選び直してください。');
+        } else {
+          this.failDraftLoad(
+            '下書き画像を取得できませんでした。下書きIDを保持して再試行できます。',
+            draftId,
+            true,
+          );
+        }
       },
     });
   }
 
-  private restoreMaskState(draftId: string): void {
+  retryDraftLoad(): void {
+    if (!this.retryableDraftId || this.loading) return;
+    this.openDraft(this.retryableDraftId);
+  }
+
+  private restoreMaskState(draftId: string, generation: number): void {
+    const inputImageBlob = this.inputImageBlob;
+    const width = this.width;
+    const height = this.height;
     this.api.restoreMask(draftId).subscribe({
       next: async (response) => {
+        if (generation !== this.draftLoadGeneration) return;
         if (response.status === 204) {
-          const initialMask = await this.initialMaskFromInputImage();
+          const initialMask = await this.initialMaskFromInputImage(inputImageBlob, width, height);
+          if (generation !== this.draftLoadGeneration) return;
           this.setPixels(initialMask);
           this.maskStateReady = true;
           this.message = initialMask.some((sample) => sample > 0)
             ? '透明度から初期マスクを作りました。内容を確認して修正してください。'
             : '下書きを開きました。候補を求めるか、マスクを指定してください。';
           this.renderOverlays();
+          this.notifyChange();
           return;
         }
         if (!response.body) {
-          this.setPixels(await this.initialMaskFromInputImage());
+          const initialMask = await this.initialMaskFromInputImage(inputImageBlob, width, height);
+          if (generation !== this.draftLoadGeneration) return;
+          this.setPixels(initialMask);
           this.maskStateReady = true;
           this.message = '保存済みマスクを取得できませんでした。新しい編集を始めてください。';
+          this.notifyChange();
           return;
         }
         try {
-          const restored = this.decodeMask(new Uint8Array(await response.body.arrayBuffer()));
+          const bytes = new Uint8Array(await response.body.arrayBuffer());
+          if (generation !== this.draftLoadGeneration) return;
+          const restored = this.decodeMask(bytes);
           this.setPixels(restored);
           this.maskStateReady = true;
           this.message =
             response.headers.get('X-Unsaved-Edits-May-Have-Been-Lost') === 'true'
               ? '保存済みマスクを復元しました。保存後の編集が失われた可能性があります。'
               : '保存済みマスクを復元しました。';
+          this.notifyChange();
         } catch {
-          this.setPixels(await this.initialMaskFromInputImage());
+          if (generation !== this.draftLoadGeneration) return;
+          const initialMask = await this.initialMaskFromInputImage(inputImageBlob, width, height);
+          if (generation !== this.draftLoadGeneration) return;
+          this.setPixels(initialMask);
           this.maskStateReady = true;
           this.message =
             '保存済みマスクを復元できません。記録を変更せず、新しい編集を始められます。';
+          this.notifyChange();
         }
       },
       error: async (failure: HttpErrorResponse) => {
+        if (generation !== this.draftLoadGeneration) return;
         if (
           failure.status === 409 &&
           failure.headers.get('X-Draft-Mask-State') === 'unrestorable'
         ) {
-          this.setPixels(await this.initialMaskFromInputImage());
+          const initialMask = await this.initialMaskFromInputImage(inputImageBlob, width, height);
+          if (generation !== this.draftLoadGeneration) return;
+          this.setPixels(initialMask);
           this.maskStateReady = true;
           this.message =
             '保存済みマスクを復元できません。記録を変更せず、新しい編集を始められます。';
+          this.notifyChange();
         } else {
           this.message = 'マスクの保存状態を確認できません。安全のため編集を開始していません。';
+          this.notifyChange();
         }
       },
     });
@@ -427,30 +498,58 @@ export class MaskEditor implements OnDestroy {
       return;
     }
     this.candidatePending = true;
+    const generation = ++this.candidateGeneration;
+    const draftId = this.draftId;
+    const includePoints = this.includePoints.map((point) => ({ ...point }));
+    const excludePoints = this.excludePoints.map((point) => ({ ...point }));
     this.candidateAvailable = false;
     this.overlayView = 'edited';
     this.candidateMessage = '候補の推定を受け付けています。';
-    this.api.submitCandidate(this.draftId, this.includePoints, this.excludePoints).subscribe({
+    this.api.submitCandidate(draftId, includePoints, excludePoints).subscribe({
       next: (response) => {
+        if (!this.isCurrentCandidateRequest(draftId, generation)) return;
         this.candidateExecutionId = response.executionId;
-        this.handleCandidateResponse(this.draftId, response, 0);
+        this.handleCandidateResponse(draftId, response, 0, generation);
       },
       error: (failure: HttpErrorResponse) => {
+        if (!this.isCurrentCandidateRequest(draftId, generation)) return;
+        const acceptedSnapshot = this.candidateResponseFrom(failure.error);
+        if (failure.status === 409 && acceptedSnapshot) {
+          // 409でも実行スナップショットが含まれる場合は受付済みの照会応答として扱う。
+          this.candidateExecutionId = acceptedSnapshot.executionId;
+          this.candidatePending = true;
+          this.candidateMessage = '候補処理の状態を照会しています。';
+          this.inquireCandidate(draftId, acceptedSnapshot.executionId, 0, generation);
+          this.notifyChange();
+          return;
+        }
         this.candidatePending = false;
         this.candidateMessage =
           failure.status === 409
             ? 'ワーカーが処理中です。候補は上書きせず、同じ操作で再度依頼してください。'
             : '候補を依頼できませんでした。現在のブラシ編集は保持されています。';
+        this.notifyChange();
       },
     });
   }
 
-  private inquireCandidate(draftId: string, executionId: string, count: number): void {
+  private inquireCandidate(
+    draftId: string,
+    executionId: string,
+    count: number,
+    generation: number,
+  ): void {
+    if (!this.isCurrentCandidateRequest(draftId, generation)) return;
     this.api.inquireCandidate(draftId, executionId).subscribe({
-      next: (response) => this.handleCandidateResponse(draftId, response, count),
+      next: (response) => {
+        if (!this.isCurrentCandidateRequest(draftId, generation)) return;
+        this.handleCandidateResponse(draftId, response, count, generation);
+      },
       error: () => {
+        if (!this.isCurrentCandidateRequest(draftId, generation)) return;
         this.candidatePending = false;
         this.candidateMessage = '候補の状態を確認できません。同じ実行IDで再照会できます。';
+        this.notifyChange();
       },
     });
   }
@@ -459,13 +558,17 @@ export class MaskEditor implements OnDestroy {
     draftId: string,
     response: MaskCandidateResponse,
     count: number,
+    generation: number,
   ): void {
+    if (!this.isCurrentCandidateRequest(draftId, generation)) return;
     this.candidateExecutionId = response.executionId;
     if (response.state === 'succeeded' && response.candidateImageUrl) {
       this.api.getCandidateImage(draftId, response.executionId).subscribe({
         next: async (blob) => {
+          if (!this.isCurrentCandidateRequest(draftId, generation)) return;
           try {
             const decoded = decodePng(new Uint8Array(await blob.arrayBuffer()));
+            if (!this.isCurrentCandidateRequest(draftId, generation)) return;
             if (
               decoded.channels !== 1 ||
               decoded.width !== this.width ||
@@ -481,15 +584,20 @@ export class MaskEditor implements OnDestroy {
             this.candidateMessage =
               '候補を別表示に読み込みました。内容を確認して採用してください。';
             this.renderOverlays();
+            this.notifyChange();
           } catch {
+            if (!this.isCurrentCandidateRequest(draftId, generation)) return;
             this.candidatePending = false;
             this.candidateMessage =
               '候補画像を読み取れませんでした。現在の編集は保持されています。';
+            this.notifyChange();
           }
         },
         error: () => {
+          if (!this.isCurrentCandidateRequest(draftId, generation)) return;
           this.candidatePending = false;
           this.candidateMessage = '候補画像を取得できませんでした。現在の編集は保持されています。';
+          this.notifyChange();
         },
       });
       return;
@@ -497,21 +605,54 @@ export class MaskEditor implements OnDestroy {
     if (response.state === 'failed') {
       this.candidatePending = false;
       this.candidateMessage = `候補を作れませんでした${response.failureReason ? `: ${response.failureReason}` : '。ブラシで編集できます。'}`;
+      this.notifyChange();
       return;
     }
     if (count >= MAX_CANDIDATE_POLLS) {
       this.candidatePending = false;
       this.candidateMessage = '候補の状態を確認できません。再送せず、同じ実行IDで再照会できます。';
+      this.notifyChange();
       return;
     }
     this.candidateMessage =
       response.state === 'unknown'
         ? '候補状態を確認できません。同じ実行IDで再照会しています。'
         : '候補を推定しています。';
+    this.notifyChange();
     this.candidateTimer = setTimeout(
-      () => this.inquireCandidate(draftId, response.executionId, count + 1),
+      () => this.inquireCandidate(draftId, response.executionId, count + 1, generation),
       CANDIDATE_POLL_INTERVAL_MS,
     );
+  }
+
+  private candidateResponseFrom(value: unknown): MaskCandidateResponse | undefined {
+    if (typeof value !== 'object' || value === null) return undefined;
+    const response = value as Partial<MaskCandidateResponse>;
+    if (
+      typeof response.executionId !== 'string' ||
+      !['running', 'succeeded', 'failed', 'unknown'].includes(response.state ?? '')
+    )
+      return undefined;
+    return response as MaskCandidateResponse;
+  }
+
+  private isCurrentCandidateRequest(draftId: string, generation: number): boolean {
+    return this.draftId === draftId && this.candidateGeneration === generation;
+  }
+
+  private resetCandidateState(): void {
+    this.candidateGeneration++;
+    if (this.candidateTimer) clearTimeout(this.candidateTimer);
+    this.candidateTimer = undefined;
+    this.includePoints = [];
+    this.excludePoints = [];
+    this.candidatePixels = new Uint8Array();
+    this.candidateExecutionId = '';
+    this.candidatePending = false;
+    this.candidateAvailable = false;
+    this.candidateMessage = '';
+    this.overlayView = 'edited';
+    this.notifyChange();
   }
 
   private persistMask(): void {
@@ -525,11 +666,13 @@ export class MaskEditor implements OnDestroy {
         this.saving = false;
         this.dirty = false;
         this.message = 'マスクの編集状態を保存しました。';
+        this.notifyChange();
       },
       error: () => {
         this.saving = false;
         this.dirty = true;
         this.message = 'マスクの保存に失敗しました。確定前に保存状態を確認してください。';
+        this.notifyChange();
       },
     });
   }
@@ -554,12 +697,16 @@ export class MaskEditor implements OnDestroy {
     this.renderOverlays();
   }
 
-  private async initialMaskFromInputImage(): Promise<Uint8Array> {
-    const empty = new Uint8Array(this.width * this.height);
-    if (!this.inputImageBlob) return empty;
+  private async initialMaskFromInputImage(
+    inputImageBlob = this.inputImageBlob,
+    width = this.width,
+    height = this.height,
+  ): Promise<Uint8Array> {
+    const empty = new Uint8Array(width * height);
+    if (!inputImageBlob) return empty;
     try {
-      const decoded = decodePng(new Uint8Array(await this.inputImageBlob.arrayBuffer()));
-      if (decoded.width !== this.width || decoded.height !== this.height) return empty;
+      const decoded = decodePng(new Uint8Array(await inputImageBlob.arrayBuffer()));
+      if (decoded.width !== width || decoded.height !== height) return empty;
       const alphaChannel = decoded.channels === 4 ? 3 : decoded.channels === 2 ? 1 : -1;
       if (alphaChannel < 0) return empty;
       let containsTransparency = false;
@@ -570,7 +717,7 @@ export class MaskEditor implements OnDestroy {
         }
       }
       if (!containsTransparency) return empty;
-      const initial = new Uint8Array(this.width * this.height);
+      const initial = new Uint8Array(width * height);
       for (let pixel = 0; pixel < initial.length; pixel++) {
         initial[pixel] = decoded.data[pixel * decoded.channels + alphaChannel] > 0 ? 255 : 0;
       }
@@ -702,14 +849,19 @@ export class MaskEditor implements OnDestroy {
     return true;
   }
 
-  private failDraftLoad(message: string): void {
+  private failDraftLoad(message: string, draftId?: string, retryable = false): void {
     this.loading = false;
     this.draftId = '';
     this.imageUrl = '';
     this.width = 0;
     this.height = 0;
-    localStorage.removeItem(CURRENT_DRAFT_KEY);
+    this.retryableDraftId = retryable ? (draftId ?? '') : '';
     this.message = message;
+    this.notifyChange();
+  }
+
+  private notifyChange(): void {
+    this.changeDetector.markForCheck();
   }
 
   private imageImportFailureMessage(failure: unknown): string {

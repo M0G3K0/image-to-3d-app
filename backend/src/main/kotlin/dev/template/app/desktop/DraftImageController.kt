@@ -25,6 +25,8 @@ data class DraftImageCreatedResponse(
     val inputImageUrl: String
 )
 
+data class CurrentDraftResponse(val draftId: String)
+
 /** 画像の取り込みと、向き補正済みPNGの同一オリジン取得を提供する。 */
 @RestController
 @Profile("desktop")
@@ -33,6 +35,17 @@ class DraftImageController(
     private val drafts: DraftRepository,
     private val lifecycle: DesktopAppLifecycle
 ) {
+    @GetMapping("/current")
+    fun currentDraft(): ResponseEntity<Any> {
+        val draftId = drafts.currentDraftId()
+            ?: return ResponseEntity.status(HttpStatus.NO_CONTENT)
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .build()
+        return ResponseEntity.ok()
+            .header(HttpHeaders.CACHE_CONTROL, "no-store")
+            .body(CurrentDraftResponse(draftId.value.toString()))
+    }
+
     @PostMapping(consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
     fun create(
         @RequestParam("originalFile") originalFile: MultipartFile,

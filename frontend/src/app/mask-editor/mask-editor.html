@@ -25,6 +25,11 @@
     <div class="empty-editor">
       <p>画像を選択すると、下書きを作成してマスク編集を開始します。</p>
       <p>対応形式: PNG、JPEG、WebP。元画像は変更しません。</p>
+      @if (retryableDraftId) {
+        <button type="button" [disabled]="loading" (click)="retryDraftLoad()">
+          保存済み下書きの読み込みを再試行
+        </button>
+      }
     </div>
   } @else {
     <div class="editor-tools">

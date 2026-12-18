@@ -111,6 +111,9 @@ interface DraftRepository {
     /** 下書きIDで記録を返す。下書きがなければnull。 */
     fun findById(draftId: DraftId): DraftRecord?
 
+    /** 最後に開いた下書き。アプリ再起動後の復元にも使う。 */
+    fun currentDraftId(): DraftId?
+
     /** 確定済みジョブIDを返す。確定済み下書きの削除レシートも含む。 */
     fun findConfirmedJobId(draftId: DraftId): JobId?
 

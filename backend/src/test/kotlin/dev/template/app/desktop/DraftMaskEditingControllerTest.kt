@@ -310,6 +310,7 @@ class DraftMaskEditingControllerTest {
         override fun readInputAssets(draftId: DraftId) = assets[draftId]
         override fun readConfirmedMask(draftId: DraftId): ByteArray? = null
         override fun findById(draftId: DraftId) = records[draftId]
+        override fun currentDraftId(): DraftId? = null
         override fun findConfirmedJobId(draftId: DraftId) = confirmations[draftId] ?: records[draftId]?.confirmedJobId
         override fun reserveConfirmationJobId(draftId: DraftId, proposedJobId: JobId) =
             confirmations[draftId] ?: pendingConfirmations.getOrPut(draftId) { proposedJobId }

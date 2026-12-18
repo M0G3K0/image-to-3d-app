@@ -117,6 +117,20 @@ class DraftImageControllerTest {
             .andExpect(status().isNotFound)
     }
 
+    @Test
+    fun `最後に開いた下書きを照会できる`() {
+        val drafts = MemoryDraftRepository()
+        val mvc = MockMvcBuilders.standaloneSetup(DraftImageController(drafts, lifecycle())).build()
+        mvc.perform(get("/api/drafts/current"))
+            .andExpect(status().isNoContent)
+        val id = DraftId(UUID.randomUUID())
+        drafts.current = id
+        mvc.perform(get("/api/drafts/current"))
+            .andExpect(status().isOk)
+            .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+            .andExpect(content().string(org.hamcrest.Matchers.containsString(id.value.toString())))
+    }
+
     private fun lifecycle(): DesktopAppLifecycle {
         val lifecycle = DesktopAppLifecycle(OwnedWorkerStarter { object : OwnedWorker {
             override val port = 43218
@@ -146,6 +160,7 @@ class DraftImageControllerTest {
     private class MemoryDraftRepository : DraftRepository {
         var record: DraftRecord? = null
         var created: DraftImageImport? = null
+        var current: DraftId? = null
         override fun createFromImage(image: DraftImageImport): DraftRecord {
             created = image
             return DraftRecord(
@@ -163,6 +178,7 @@ class DraftImageControllerTest {
         override fun readInputAssets(draftId: DraftId): DraftInputAssets? = null
         override fun readConfirmedMask(draftId: DraftId): ByteArray? = null
         override fun findById(draftId: DraftId): DraftRecord? = record?.takeIf { it.id == draftId }
+        override fun currentDraftId(): DraftId? = current
         override fun findConfirmedJobId(draftId: DraftId): JobId? = null
         override fun reserveConfirmationJobId(draftId: DraftId, proposedJobId: JobId): JobId = error("not used")
         override fun recordConfirmedJobId(draftId: DraftId, jobId: JobId) = error("not used")

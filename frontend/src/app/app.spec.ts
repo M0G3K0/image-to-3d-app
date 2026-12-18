@@ -92,6 +92,9 @@ describe('App', () => {
     );
     maskButton?.click();
     fixture.detectChanges();
+    http.expectOne('/api/drafts/current').flush(null, { status: 204, statusText: 'No Content' });
+    await fixture.whenStable();
+    fixture.detectChanges();
 
     expect(root.querySelector('#mask-heading')?.textContent).toContain('マスク編集');
     expect(root.querySelector('.mask-canvas')).not.toBeNull();

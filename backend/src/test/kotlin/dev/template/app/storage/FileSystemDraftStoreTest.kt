@@ -51,8 +51,50 @@ class FileSystemDraftStoreTest {
         assertContentEquals(png(2, 3, BufferedImage.TYPE_INT_ARGB), restarted.readInputImage(draft.id)!!.png)
         assertNull(restarted.readConfirmedMask(draft.id))
         assertEquals(draft, restarted.findById(draft.id))
+        assertEquals(draft.id, restarted.currentDraftId())
         assertTrue(temp.resolve("drafts/${draft.id.value}").toFile().isDirectory)
         assertTrue(!temp.resolve("drafts/${draft.id.value}").startsWith(temp.resolve("jobs")))
+    }
+
+    @Test
+    fun `現在の下書きは再起動後に復元し古い下書きの削除では新しい選択を消さない`() {
+        val store = draftStore()
+        val first = store.createFromImage(DraftImageImport(byteArrayOf(1), png(1, 1, BufferedImage.TYPE_INT_RGB), 1, 1))
+        val latest = store.createFromImage(DraftImageImport(byteArrayOf(2), png(1, 1, BufferedImage.TYPE_INT_RGB), 1, 1))
+
+        store.delete(first.id)
+
+        val restarted = draftStore()
+        assertEquals(latest.id, restarted.currentDraftId())
+        restarted.delete(latest.id)
+        assertNull(draftStore().currentDraftId())
+    }
+
+    @Test
+    fun `現在の下書き記録の更新失敗では既存選択を保ち新しい下書きを公開しない`() {
+        val store = draftStore()
+        val existing = store.createFromImage(
+            DraftImageImport(byteArrayOf(1), png(1, 1, BufferedImage.TYPE_INT_RGB), 1, 1)
+        )
+        val atomicWriter = NioAtomicFileWriter()
+        val failing = FileSystemDraftStore(
+            root = temp,
+            jobs = FileSystemJobStore(temp),
+            jobInputAssets = FileSystemJobInputAssetStore(temp, FileSystemJobStore(temp)),
+            writes = DraftFileWriteCoordinator(temp),
+            atomicFileWriter = AtomicFileWriter { target, contents ->
+                if (target.fileName.toString() == ".current.json") throw IOException("selection write failed")
+                atomicWriter.replace(target, contents)
+            },
+            nextDraftId = { DraftId(uuid(2)) }
+        )
+
+        assertFailsWith<IOException> {
+            failing.createFromImage(DraftImageImport(byteArrayOf(2), png(1, 1, BufferedImage.TYPE_INT_RGB), 1, 1))
+        }
+
+        assertEquals(existing.id, draftStore().currentDraftId())
+        assertNull(draftStore().findById(DraftId(uuid(2))))
     }
 
     @Test

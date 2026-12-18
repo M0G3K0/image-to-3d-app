@@ -10,6 +10,10 @@ export interface DraftImageCreated {
   inputImageUrl: string;
 }
 
+export interface CurrentDraftResponse {
+  draftId: string;
+}
+
 export interface MaskPoint {
   x: number;
   y: number;
@@ -38,6 +42,10 @@ export class MaskEditorApi {
     form.append('width', String(prepared.width));
     form.append('height', String(prepared.height));
     return this.http.post<DraftImageCreated>('/api/drafts', form);
+  }
+
+  getCurrentDraft(): Observable<HttpResponse<CurrentDraftResponse>> {
+    return this.http.get<CurrentDraftResponse>('/api/drafts/current', { observe: 'response' });
   }
 
   getInputImage(draftId: string): Observable<HttpResponse<Blob>> {

@@ -1,14 +1,15 @@
 import { HttpErrorResponse, HttpHeaders, HttpResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { decode, encode } from 'fast-png';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { ImageImportService, PreparedDraftImage } from './image-import';
-import { MaskEditorApi } from './mask-editor-api';
+import { MaskCandidateResponse, MaskEditorApi } from './mask-editor-api';
 import { MaskEditor } from './mask-editor';
 
 describe('MaskEditor', () => {
   type ApiMethod =
     | 'createDraft'
+    | 'getCurrentDraft'
     | 'getInputImage'
     | 'restoreMask'
     | 'saveMask'
@@ -48,6 +49,7 @@ describe('MaskEditor', () => {
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
 
     api = {
+      getCurrentDraft: vi.fn().mockReturnValue(of(new HttpResponse({ body: null }))),
       createDraft: vi.fn().mockReturnValue(
         of({
           draftId: 'draft-1',
@@ -261,6 +263,104 @@ describe('MaskEditor', () => {
     expect(component.canConfirm).toBe(true);
     component.confirmMask();
     expect(api.confirm).toHaveBeenCalledOnce();
+  });
+
+  it('下書き切替時に候補点を破棄し、前の受付応答を新しい下書きへ適用しない', async () => {
+    await importImage(fixture);
+    const oldCandidate = new Subject<MaskCandidateResponse>();
+    api.submitCandidate.mockReturnValueOnce(oldCandidate);
+    const component = fixture.componentInstance;
+    component.selectTool('candidate-include');
+    component.startPointer(pointerEvent(editedCanvas(fixture), 0.5, 0.5));
+    expect(api.submitCandidate).toHaveBeenCalledWith('draft-1', [{ x: 0, y: 0 }], []);
+
+    api.createDraft.mockReturnValueOnce(
+      of({
+        draftId: 'draft-2',
+        width: 2,
+        height: 2,
+        inputImageUrl: '/api/drafts/draft-2/input-image',
+      }),
+    );
+    await component.onFileSelected({
+      target: { files: [preparedImage().originalFile], value: 'selected.png' },
+    } as unknown as Event);
+    await waitForRestore(fixture);
+    oldCandidate.next({
+      executionId: 'old-exec',
+      state: 'succeeded',
+      failureReason: null,
+      candidateImageUrl: '/old-candidate.png',
+    });
+
+    component.selectTool('candidate-include');
+    component.startPointer(pointerEvent(editedCanvas(fixture), 1.5, 1.5));
+    expect(api.submitCandidate).toHaveBeenLastCalledWith('draft-2', [{ x: 1, y: 1 }], []);
+    expect(component.candidateExecutionId).toBe('exec-1');
+    expect(api.getCandidateImage).not.toHaveBeenCalledWith('draft-2', 'old-exec');
+  });
+
+  it('サーバーへ永続化された現在の下書きIDを画面起動時に使う', async () => {
+    fixture.destroy();
+    api.getCurrentDraft.mockReturnValueOnce(
+      of(new HttpResponse({ body: { draftId: 'persisted-draft' } })),
+    );
+    fixture = TestBed.createComponent(MaskEditor);
+    fixture.detectChanges();
+    await waitForRestore(fixture);
+
+    expect(api.getInputImage).toHaveBeenCalledWith('persisted-draft');
+    expect(fixture.componentInstance.draftId).toBe('persisted-draft');
+  });
+
+  it('候補受付の409に実行スナップショットがあれば同じ実行IDを照会する', async () => {
+    await importImage(fixture);
+    api.submitCandidate.mockReturnValueOnce(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 409,
+            error: {
+              executionId: 'existing-exec',
+              state: 'succeeded',
+              failureReason: null,
+              candidateImageUrl: '/existing-candidate.png',
+            },
+          }),
+      ),
+    );
+    api.inquireCandidate.mockReturnValueOnce(
+      of({
+        executionId: 'existing-exec',
+        state: 'succeeded',
+        failureReason: null,
+        candidateImageUrl: '/existing-candidate.png',
+      }),
+    );
+    fixture.componentInstance.selectTool('candidate-include');
+    fixture.componentInstance.startPointer(pointerEvent(editedCanvas(fixture), 0.5, 0.5));
+    await settle();
+
+    expect(api.inquireCandidate).toHaveBeenCalledWith('draft-1', 'existing-exec');
+    expect(fixture.componentInstance.candidateExecutionId).toBe('existing-exec');
+    expect(fixture.componentInstance.candidateAvailable).toBe(true);
+    expect(fixture.componentInstance.candidatePending).toBe(false);
+  });
+
+  it('画像GETの一時失敗では下書きIDを残し同じIDで再試行できる', async () => {
+    localStorage.setItem('image-to-3d.mask-editor.current-draft', 'retry-draft');
+    api.getInputImage.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })));
+    const component = fixture.componentInstance as unknown as {
+      openDraft: (id: string) => void;
+    };
+    component.openDraft('retry-draft');
+    expect(localStorage.getItem('image-to-3d.mask-editor.current-draft')).toBe('retry-draft');
+    expect(fixture.componentInstance.retryableDraftId).toBe('retry-draft');
+
+    fixture.componentInstance.retryDraftLoad();
+    await waitForRestore(fixture);
+    expect(api.getInputImage).toHaveBeenLastCalledWith('retry-draft');
+    expect(fixture.componentInstance.maskStateReady).toBe(true);
   });
 });
 
