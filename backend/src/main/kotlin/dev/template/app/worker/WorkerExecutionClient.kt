@@ -59,7 +59,8 @@ data class WorkerExecutionSnapshot(
     val state: WorkerExecutionState,
     val outputReferences: List<String> = emptyList(),
     val outputFormatIdentifier: String? = null,
-    val appliedConditions: Map<String, String> = emptyMap()
+    val appliedConditions: Map<String, String> = emptyMap(),
+    val failureReason: String? = null
 )
 
 sealed interface WorkerSubmission {
@@ -205,12 +206,21 @@ class WorkerExecutionClient(
             if (!field.value.isTextual) return null
             appliedConditions[field.key] = field.value.asString()
         }
+        val state = WorkerExecutionState.valueOf(node.path("status").asString())
+        val failureReasonNode = node.get("failureReason") ?: return null
+        val failureReason = when {
+            failureReasonNode.isNull -> null
+            failureReasonNode.isTextual && failureReasonNode.asString().matches(Regex("[a-z][a-z0-9_]*")) -> failureReasonNode.asString()
+            else -> return null
+        }
+        if (failureReason != null && state != WorkerExecutionState.FAILED) return null
         WorkerExecutionSnapshot(
             executionId = actualId,
-            state = WorkerExecutionState.valueOf(node.path("status").asString()),
+            state = state,
             outputReferences = outputReferences,
             outputFormatIdentifier = outputFormatIdentifier,
-            appliedConditions = appliedConditions
+            appliedConditions = appliedConditions,
+            failureReason = failureReason
         )
     }.getOrNull()
 

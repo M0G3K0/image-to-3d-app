@@ -15,6 +15,7 @@ import org.junit.jupiter.api.io.TempDir
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 
 class WorkerExecutionClientTest {
     @Test
@@ -78,7 +79,7 @@ class WorkerExecutionClientTest {
                 releasePost.await(2, TimeUnit.SECONDS)
                 runCatching { exchange.close() }
             } else if (exchange.requestMethod == "GET") {
-                val body = """{"executionId":"${UUID.nameUUIDFromBytes("lost-ack".toByteArray())}","status":"RUNNING","outputReferences":[],"outputFormatIdentifier":null,"appliedConditions":{}}""".toByteArray()
+                val body = """{"executionId":"${UUID.nameUUIDFromBytes("lost-ack".toByteArray())}","status":"RUNNING","outputReferences":[],"outputFormatIdentifier":null,"appliedConditions":{},"failureReason":null}""".toByteArray()
                 exchange.responseHeaders.add("Content-Type", "application/json")
                 exchange.sendResponseHeaders(200, body.size.toLong())
                 exchange.responseBody.use { it.write(body) }
@@ -102,6 +103,31 @@ class WorkerExecutionClientTest {
             client.close()
             server.stop(0)
             executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `失敗理由コードを実行結果から取得する`(@TempDir directory: Path) {
+        val secret = ByteArray(32) { it.toByte() }
+        val id = ExecutionId(UUID.nameUUIDFromBytes("normal-undetermined".toByteArray()))
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/executions/${id.value}") { exchange ->
+            val body = """{"executionId":"${id.value}","status":"FAILED","outputReferences":[],"outputFormatIdentifier":null,"appliedConditions":{},"failureReason":"normal_undetermined"}""".toByteArray()
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        val client = WorkerExecutionClient(server.address.port, secret)
+        try {
+            val found = assertIs<WorkerInquiry.Found>(client.inquire(id))
+            assertEquals(WorkerExecutionState.FAILED, found.execution.state)
+            assertEquals("normal_undetermined", found.execution.failureReason)
+            assertNull(found.execution.outputFormatIdentifier)
+            assertEquals(emptyList(), found.execution.outputReferences)
+        } finally {
+            client.close()
+            server.stop(0)
         }
     }
 }

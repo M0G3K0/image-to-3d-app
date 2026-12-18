@@ -37,7 +37,10 @@ class RecordExecutionOutcome(
     }
 
     /** 当該実行の実際の失敗を記録する。過去の成功結果は置き換えない。 */
-    fun fail(executionId: ExecutionId): JobExecution = update(executionId) { it.fail() }
+    fun fail(
+        executionId: ExecutionId,
+        failureReason: ExecutionFailureReason? = null
+    ): JobExecution = update(executionId) { it.fail(failureReason) }
 
     /**
      * 要求を記録した当該実行について、停止確認後に中止を確定する。

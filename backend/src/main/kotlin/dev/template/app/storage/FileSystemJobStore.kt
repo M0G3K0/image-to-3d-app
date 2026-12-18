@@ -6,6 +6,7 @@ import dev.template.app.job.CurrentVersionRepository
 import dev.template.app.job.DraftMaskStateRepository
 import dev.template.app.job.DraftMaskStateRestoreResult
 import dev.template.app.job.ExecutionId
+import dev.template.app.job.ExecutionFailureReason
 import dev.template.app.job.ExecutionStatus
 import dev.template.app.job.FinalizedOutputReference
 import dev.template.app.job.ImageReference
@@ -658,7 +659,8 @@ class FileSystemJobStore(
         operationConditions = operationConditions,
         status = status.name,
         resultId = resultId?.value?.toString(),
-        cancellationRequested = cancellationRequested
+        cancellationRequested = cancellationRequested,
+        failureReason = failureReason?.code
     )
 
     private fun PersistedExecution.toDomain() = JobExecution.restore(
@@ -670,7 +672,8 @@ class FileSystemJobStore(
         operationConditions = operationConditions,
         status = ExecutionStatus.valueOf(status),
         resultId = resultId?.let { ResultId(UUID.fromString(it)) },
-        cancellationRequested = cancellationRequested
+        cancellationRequested = cancellationRequested,
+        failureReason = ExecutionFailureReason.fromCode(failureReason)
     )
 
     private fun AvailableResult.toPersisted() = PersistedResult(
@@ -719,7 +722,8 @@ class FileSystemJobStore(
         val operationConditions: Map<String, String> = emptyMap(),
         val status: String,
         val resultId: String?,
-        val cancellationRequested: Boolean
+        val cancellationRequested: Boolean,
+        val failureReason: String? = null
     )
 
     private data class PersistedResult(

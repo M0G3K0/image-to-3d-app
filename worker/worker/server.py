@@ -20,7 +20,7 @@ from worker.execution import (
 )
 from worker.processing import create_processing_handler
 
-CONTRACT_VERSION = '5'
+CONTRACT_VERSION = '6'
 MAX_REQUEST_BYTES = 1024 * 1024
 
 
@@ -183,6 +183,7 @@ def create_server(secret, processor=None, port=0):
                 'outputReferences': list(snapshot.output_references),
                 'outputFormatIdentifier': snapshot.output_format_identifier,
                 'appliedConditions': dict(snapshot.applied_conditions or {}),
+                'failureReason': snapshot.failure_reason,
             }
 
         def _json_response(self, status, payload, headers=None):

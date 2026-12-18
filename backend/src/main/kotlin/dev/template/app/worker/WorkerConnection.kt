@@ -50,7 +50,7 @@ class WorkerConnection(private val secret: ByteArray) {
         }
     }
 
-    companion object { const val VERSION = "5" }
+    companion object { const val VERSION = "6" }
 }
 
 class WorkerConnectionException(message: String, cause: Throwable? = null) : Exception(message, cause)
