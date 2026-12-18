@@ -59,12 +59,12 @@ export class App implements OnInit {
 
   showMeshView(): void {
     this.workspaceView.set('mesh');
-    this.activeArea.set('workspace');
+    this.activeArea.set('application');
   }
 
   showMaskView(): void {
     this.workspaceView.set('mask');
-    this.activeArea.set('workspace');
+    this.activeArea.set('application');
   }
 
   setActiveArea(area: ActiveArea): void {

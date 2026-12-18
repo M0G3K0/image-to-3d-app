@@ -111,9 +111,15 @@ describe('App', () => {
     fixture.detectChanges();
 
     const root: HTMLElement = fixture.nativeElement;
-    const maskButton = Array.from(root.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('マスク編集'),
+    const maskButton = Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find(
+      (button) => button.textContent?.includes('マスク編集'),
     );
+    const maskEditor = fixture.debugElement.query(By.directive(MaskEditor))
+      .componentInstance as MaskEditor;
+    maskEditor.maskStateReady = true;
+    (maskEditor as unknown as { undoHistory: Uint8Array[] }).undoHistory = [new Uint8Array()];
+    const undo = vi.spyOn(maskEditor, 'undo').mockImplementation(() => {});
+    maskButton?.focus();
     maskButton?.click();
     fixture.detectChanges();
     await fixture.whenStable();
@@ -127,19 +133,45 @@ describe('App', () => {
     expect(root.querySelector('input[type="file"]')?.getAttribute('accept')).toBe(
       'image/png,image/jpeg,image/webp',
     );
-    expect(root.querySelector('.workspace-panel.is-active')?.classList).toContain('viewport-panel');
-    expect(root.textContent).toContain('操作対象: マスク編集');
+    expect(fixture.componentInstance.activeArea()).toBe('application');
+    expect(root.textContent).toContain('操作対象: アプリ全体');
 
-    const meshButton = Array.from(root.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('3D表示'),
+    const undoWhileToolbarFocused = new KeyboardEvent('keydown', {
+      key: 'z',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(undoWhileToolbarFocused);
+    expect(undoWhileToolbarFocused.defaultPrevented).toBe(false);
+    expect(undo).not.toHaveBeenCalled();
+
+    const meshButton = Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find(
+      (button) => button.textContent?.includes('3D表示'),
     );
+    const viewport = fixture.debugElement.query(By.directive(MeshViewport))
+      .componentInstance as MeshViewport;
+    viewport.loadState.set('ready');
+    const setFixedView = vi.spyOn(viewport, 'setFixedView');
+    meshButton?.focus();
     meshButton?.click();
     fixture.detectChanges();
 
     expect(root.querySelector('#mesh-heading')?.textContent).toContain('3D表示');
     expect(root.querySelector<HTMLElement>('.mask-canvas')?.hidden).toBe(true);
     expect(root.querySelector<HTMLElement>('.preview-canvas')?.hidden).toBe(false);
-    expect(root.textContent).toContain('操作対象: 3D表示');
+    expect(fixture.componentInstance.activeArea()).toBe('application');
+    expect(root.textContent).toContain('操作対象: アプリ全体');
+
+    const viewWhileToolbarFocused = new KeyboardEvent('keydown', {
+      key: '1',
+      code: 'Digit1',
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(viewWhileToolbarFocused);
+    expect(viewWhileToolbarFocused.defaultPrevented).toBe(false);
+    expect(setFixedView).not.toHaveBeenCalled();
   });
 
   it('ビュー切替時もマスク編集状態を保持する', async () => {
@@ -260,6 +292,8 @@ describe('App', () => {
     expect(toolbarKey.defaultPrevented).toBe(false);
 
     fixture.componentInstance.showMeshView();
+    root.querySelector<HTMLElement>('.viewport-panel')?.focus();
+    fixture.detectChanges();
     viewport.loadState.set('ready');
     const meshUndo = new KeyboardEvent('keydown', {
       key: 'z',
