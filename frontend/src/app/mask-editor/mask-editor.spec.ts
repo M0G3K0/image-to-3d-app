@@ -244,6 +244,24 @@ describe('MaskEditor', () => {
     expect(api.saveMask).not.toHaveBeenCalled();
     expect(api.confirm).not.toHaveBeenCalled();
   });
+
+  it('マスク保存失敗後に編集を再保存してから確定できる', async () => {
+    api.saveMask.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500 })));
+    await importImage(fixture);
+    const component = fixture.componentInstance;
+    component.selectTool('brush-add');
+    const canvas = editedCanvas(fixture);
+    component.startPointer(pointerEvent(canvas, 0.5, 0.5));
+    component.finishPointer(pointerEvent(canvas, 0.5, 0.5));
+
+    expect(component.dirty).toBe(true);
+    expect(component.canConfirm).toBe(false);
+    component.retrySaveMask();
+    expect(component.dirty).toBe(false);
+    expect(component.canConfirm).toBe(true);
+    component.confirmMask();
+    expect(api.confirm).toHaveBeenCalledOnce();
+  });
 });
 
 async function importImage(fixture: ComponentFixture<MaskEditor>): Promise<void> {

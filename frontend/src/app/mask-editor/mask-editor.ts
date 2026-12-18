@@ -305,6 +305,12 @@ export class MaskEditor implements OnDestroy {
     });
   }
 
+  retrySaveMask(): void {
+    if (!this.draftId || !this.maskStateReady || !this.dirty || this.saving || this.confirming)
+      return;
+    this.persistMask();
+  }
+
   private createDraft(prepared: PreparedDraftImage): void {
     this.api.createDraft(prepared).subscribe({
       next: (created) => {

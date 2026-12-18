@@ -190,6 +190,11 @@
 
     <footer class="confirm-row">
       <p>候補は別表示で確認できます。確定すると新しいジョブ入力を作ります。</p>
+      @if (dirty && !saving) {
+        <button type="button" [disabled]="confirming" (click)="retrySaveMask()">
+          未保存の編集を再保存
+        </button>
+      }
       <button type="button" class="confirm-button" [disabled]="!canConfirm" (click)="confirmMask()">
         このマスクを確定
       </button>
