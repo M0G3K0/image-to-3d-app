@@ -5,14 +5,11 @@
 
 @import '@spartan-ng/brain/hlm-tailwind-preset.css';
 body {
-  font-family: system-ui, sans-serif;
+  min-width: 320px;
+  min-height: 100vh;
+  font-family: var(--font-sans);
   margin: 0;
-  color: #222;
-}
-main {
-  max-width: 40rem;
-  margin: 3rem auto;
-  padding: 0 1rem;
+  color: var(--foreground);
 }
 form {
   display: grid;

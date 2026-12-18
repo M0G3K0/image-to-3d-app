@@ -1,16 +1,146 @@
-<main>
-  <h1>Image to 3D</h1>
-  <p role="status" aria-live="polite">{{ message() }}</p>
+<main class="app-shell">
+  <header class="app-header">
+    <div class="app-heading">
+      <p class="eyebrow">LOCAL WORKSPACE</p>
+      <h1>Image to 3D</h1>
+    </div>
 
-  @if (status(); as current) {
-    <dl>
-      <dt>画面・バックエンド</dt>
-      <dd>{{ current.backendAddress }}</dd>
-      <dt>ワーカー</dt>
-      <dd>{{ current.workerAddress }}</dd>
-    </dl>
-    <button hlmBtn type="button" [disabled]="busy()" (click)="requestShutdown()">
-      アプリを終了
-    </button>
-  }
+    <div class="application-status">
+      <p class="status-message" role="status" aria-live="polite">{{ message() }}</p>
+      @if (status(); as current) {
+        <dl class="endpoint-list" aria-label="接続先">
+          <div>
+            <dt>画面・バックエンド</dt>
+            <dd>{{ current.backendAddress }}</dd>
+          </div>
+          <div>
+            <dt>ワーカー</dt>
+            <dd>{{ current.workerAddress }}</dd>
+          </div>
+        </dl>
+      }
+    </div>
+
+    @if (status()) {
+      <button
+        hlmBtn
+        type="button"
+        class="shutdown-button"
+        [disabled]="busy()"
+        (click)="requestShutdown()"
+      >
+        アプリを終了
+      </button>
+    }
+  </header>
+
+  <nav class="workspace-toolbar" aria-label="作業表示">
+    <div class="view-switch" role="group" aria-label="中央領域の表示">
+      <button
+        hlmBtn
+        type="button"
+        class="view-button"
+        [class.is-selected]="workspaceView() === 'mesh'"
+        [attr.aria-pressed]="workspaceView() === 'mesh'"
+        (click)="showMeshView()"
+      >
+        3D表示
+      </button>
+      <button
+        hlmBtn
+        type="button"
+        class="view-button"
+        [class.is-selected]="workspaceView() === 'mask'"
+        [attr.aria-pressed]="workspaceView() === 'mask'"
+        (click)="showMaskView()"
+      >
+        マスク編集
+      </button>
+    </div>
+    <p class="active-area-note" aria-live="polite">
+      操作対象:
+      {{
+        activeArea() === 'jobs'
+          ? 'ジョブ一覧'
+          : activeArea() === 'details'
+            ? 'ジョブ詳細'
+            : workspaceView() === 'mask'
+              ? 'マスク編集'
+              : '3D表示'
+      }}
+    </p>
+  </nav>
+
+  <div class="workspace-grid" aria-label="ジョブ作業画面">
+    <section
+      class="workspace-panel jobs-panel"
+      [class.is-active]="activeArea() === 'jobs'"
+      [attr.aria-current]="activeArea() === 'jobs' ? 'true' : null"
+      tabindex="0"
+      aria-labelledby="jobs-heading"
+      (focus)="setActiveArea('jobs')"
+      (click)="setActiveArea('jobs')"
+    >
+      <div class="panel-heading">
+        <div>
+          <p class="eyebrow">WORKSPACE</p>
+          <h2 id="jobs-heading">ジョブ一覧</h2>
+        </div>
+      </div>
+      <div class="empty-state">
+        <p>ジョブ一覧の接続は後続作業です。</p>
+      </div>
+    </section>
+
+    <section
+      class="workspace-panel viewport-panel"
+      [class.is-active]="activeArea() === 'workspace'"
+      [attr.aria-current]="activeArea() === 'workspace' ? 'true' : null"
+      tabindex="0"
+      [attr.aria-labelledby]="workspaceView() === 'mesh' ? 'mesh-heading' : 'mask-heading'"
+      (focus)="setActiveArea('workspace')"
+      (click)="setActiveArea('workspace')"
+    >
+      <div class="panel-heading">
+        <div>
+          <p class="eyebrow">{{ workspaceView() === 'mesh' ? 'VIEWPORT' : 'EDITOR' }}</p>
+          @if (workspaceView() === 'mesh') {
+            <h2 id="mesh-heading">3D表示</h2>
+          } @else {
+            <h2 id="mask-heading">マスク編集</h2>
+          }
+        </div>
+      </div>
+
+      @if (workspaceView() === 'mesh') {
+        <div class="preview-canvas" aria-label="3D表示領域">
+          <p class="preview-caption">3D表示の接続は後続作業です。</p>
+        </div>
+      } @else {
+        <div class="preview-canvas mask-canvas" aria-label="マスク編集領域">
+          <p class="preview-caption">マスク編集機能は後続作業です。</p>
+        </div>
+      }
+    </section>
+
+    <section
+      class="workspace-panel details-panel"
+      [class.is-active]="activeArea() === 'details'"
+      [attr.aria-current]="activeArea() === 'details' ? 'true' : null"
+      tabindex="0"
+      aria-labelledby="details-heading"
+      (focus)="setActiveArea('details')"
+      (click)="setActiveArea('details')"
+    >
+      <div class="panel-heading">
+        <div>
+          <p class="eyebrow">SELECTION</p>
+          <h2 id="details-heading">ジョブ詳細</h2>
+        </div>
+      </div>
+      <div class="empty-state details-empty-state">
+        <p>選択中のジョブはありません。</p>
+      </div>
+    </section>
+  </div>
 </main>
