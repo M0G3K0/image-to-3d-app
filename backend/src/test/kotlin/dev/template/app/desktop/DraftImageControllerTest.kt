@@ -72,15 +72,9 @@ class DraftImageControllerTest {
         val drafts = MemoryDraftRepository()
         val lifecycle = lifecycle()
         val mvc = MockMvcBuilders.standaloneSetup(DraftImageController(drafts, lifecycle)).build()
-        val request = multipart("/api/drafts")
-            .file(MockMultipartFile("originalFile", "file.gif", "image/gif", "GIF89a".toByteArray()))
-            .file(MockMultipartFile("orientedImagePng", "oriented.png", "image/png", png(1, 1)))
-            .param("width", "1")
-            .param("height", "1")
-
-        mvc.perform(request.header(HttpHeaders.ORIGIN, "http://other.example"))
+        mvc.perform(request("http://other.example"))
             .andExpect(status().isForbidden)
-        mvc.perform(request.header(HttpHeaders.ORIGIN, lifecycle.status()!!.backendAddress))
+        mvc.perform(request(lifecycle.status()!!.backendAddress))
             .andExpect(status().isBadRequest)
         assertEquals(null, drafts.record)
     }
@@ -134,6 +128,13 @@ class DraftImageControllerTest {
         lifecycle.start(43217)
         return lifecycle
     }
+
+    private fun request(origin: String) = multipart("/api/drafts")
+        .file(MockMultipartFile("originalFile", "file.gif", "image/gif", "GIF89a".toByteArray()))
+        .file(MockMultipartFile("orientedImagePng", "oriented.png", "image/png", png(1, 1)))
+        .param("width", "1")
+        .param("height", "1")
+        .header(HttpHeaders.ORIGIN, origin)
 
     private fun png(width: Int, height: Int): ByteArray {
         val image = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
