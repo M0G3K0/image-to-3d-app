@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>読まれない文書がたまらない仕組みを作る（スキル化とアーカイブ）</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    #requirement-coverage .dod-coverage { width: 100%; margin: .75rem 0; border-collapse: collapse; table-layout: fixed; }
+    #requirement-coverage .dod-coverage th, #requirement-coverage .dod-coverage td { padding: .5rem; border: 1px solid #d0d7de; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    #requirement-coverage .dod-coverage th:nth-child(2) { width: 5.5rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+</style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title"><span class="formal-title">読まれない文書がたまらない仕組みを作る（スキル化とアーカイブ）</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/177">#177</a>）</h1>
+  </header>
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>文書を使って作業を安定して進めるには、必要な情報へ読者が手戻りなくたどり着ける必要がある。しかし、いつ読むか決まらない文書が残り続けると、正本の探索と判断のコストが静かに上がる。</p>
+    </section>
+    <section id="purpose">
+      <h2>目的</h2>
+      <p><a href="https://github.com/M0G3K0/image-to-3d-app/issues/73">Issue #73</a> へのPO回答を起点に、新しいスキルを作る条件、文書監査、アーカイブ・消去の進め方と観察記録先を定め、初回監査から試行を始める。</p>
+    </section>
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">新しいスキルの条件を「繰り返し使う手順で、ワークフローから実際に呼ばれる場合」に限定し、正本へ記録。<a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">文書監査では用途・読む契機・参照導線と役割を確認し、未参照だけで不要としない手順を追加。<a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">候補は `docs/archive/` へ移し元に行き先を残す。消去は週次点検4回分（試行中の仮置き）の観察後に限り、結果は週次点検へ集約。<a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">初回監査を実施し、新規スキル候補なし、確認候補2件と理由を記録。<a href="#evidence-2">[証跡2]</a></li>
+      </ul>
+    </section>
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="other">三者判断と正本の差分を照合し、スキル作成条件と文書監査・処分の手順を確認。<a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="other">初回監査の結果に新規スキル候補がなく、確認候補2件が記録されていることを確認。<a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">CIのTests・PR titleが成功。PR本文記録の文書 lint・関連テスト106件と差分検査も成功。<a href="#evidence-3">[証跡3]</a></li>
+        <li class="completion-item" data-proof-kind="other">最終コミット `93e102e` のCodex自動レビューは指摘なし。独立したセキュリティレビューは未実施。<a href="#evidence-4">[証跡4]</a></li>
+      </ul>
+    </section>
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/363">PR #363</a>はマージ済み。対象外: 確認候補2件の移動・消去（利用実績と読む契機を観察中）。未実施: 独立したセキュリティレビュー。</p>
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="other">正本への手順反映</h3>
+        <dl>
+          <dt>やり方</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/177#issuecomment-7855971347">三者判断</a>と<a href="https://github.com/M0G3K0/image-to-3d-app/pull/363">PR #363</a>の差分を照合。</dd>
+          <dt>結果</dt><dd>スキル作成条件、監査基準、`docs/archive/` と元の場所の案内、4回の週次観察（試行中の仮置き）、既存記録先を記載。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/363">PR #363</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/177#issuecomment-7855971347">判断記録</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="other">初回監査と候補の記録</h3>
+        <dl>
+          <dt>やり方</dt><dd>追跡対象の正本と既存手順を確認し、用途・読む契機・参照導線・資料の役割を照合。</dd>
+          <dt>結果</dt><dd>新規スキル候補なし。履歴要約と画面証拠は未使用とせず確認候補に記録し、移動・削除はしていない。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/301#issuecomment-7856299304">初回監査記録</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-3" data-proof-kind="tests-ci">CIと文書検査</h3>
+        <dl>
+          <dt>やり方</dt><dd>checksとPR本文に記録された文書 lint・差分検査を確認。</dd>
+          <dt>結果</dt><dd>GitHub ActionsのTests・PR titleが成功。`npm run lint`（関連テスト106件）と `git diff --check` も成功。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/363/checks">PR #363のCI</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/363">PR本文</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-4" data-proof-kind="other">自動レビュー</h3>
+        <dl>
+          <dt>やり方</dt><dd>PRのレビュー状態とCodexの結果を確認。</dd>
+          <dt>結果</dt><dd>最終コミット `93e102e` を対象にレビュー完了、指摘なし。独立したセキュリティレビューは未実施。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/363#issuecomment-7856394213">Codex状態</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/363#issuecomment-7856432418">レビュー結果</a></dd>
+        </dl>
+      </article>
+    </section>
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul><li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/363">PR #363</a>はマージ済み（`156f43c9958d85c636377ab5e708ab06142fc037`）。</li></ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: 確認候補2件の移動・消去とIssueのDone判断。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <table id="dod-coverage-177" class="dod-coverage" data-issue-number="177">
+          <thead><tr><th scope="col">完了条件</th><th scope="col">判定</th><th scope="col">根拠</th></tr></thead>
+          <tbody>
+            <tr><td class="dod-condition">スキル化の進め方とアーカイブ・消去の進め方が決まり、試行が始まっている。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/363">PR #363</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/301#issuecomment-7856299304">Issue #301</a></td></tr>
+            <tr><td class="dod-condition">試行の観察結果を記録する先が決まっている。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/363">PR #363</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/301#issuecomment-7856299304">Issue #301</a></td></tr>
+          </tbody>
+        </table>
+        <ul>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/177#issuecomment-7855971347">Issue #177</a>: 新規スキルは繰り返し使う手順でワークフローから実際に呼ばれる場合に限る。それ以外は既存スキルへ統合するか導線を整える。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/177#issuecomment-7855971347">Issue #177</a>: `docs/archive/` は仮置き。元の場所に移動先を残し、週次点検4回分で利用実績と読む契機がない場合に限って消去する。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/301#issuecomment-7856299304">Issue #301</a>: 履歴要約と画面証拠は参照なし。扱いと理由: 未使用とは判定せず確認候補に残し、利用実績と読む契機を今後の点検で確かめる。</li>
+        </ul>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/177">シグマ（Muse）</a> → Codex</dd>
+        <dt>HTML作成者</dt><dd>Codex</dd>
+        <dt>役割</dt><dd>シグマ: 要件確定・依頼 / Codex: 正本改訂・監査 / PO: Done判断</dd>
+        <dt>正本の版</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/commit/156f43c9958d85c636377ab5e708ab06142fc037">156f43c</a>（マージコミット）</dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/177">Issue #177</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/177#issuecomment-7855971347">三者判断</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/363">PR #363</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/301#issuecomment-7856299304">初回監査</a></dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none"><li>Codex自動レビューに指摘なし。初見チェックは未実施。</li></ul>
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li><time datetime="2026-12-02T12:11:39Z">2026-12-02 21:11 JST</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/issues/177">Issue #177</a>を起票し、文書が読まれず蓄積する問題と仕組みの試行を設定。</li>
+        <li><time datetime="2026-12-18T23:11:04Z">2026-12-19 08:11 JST</time> — 三者でスキル条件、監査、アーカイブ・消去、観察先を確定。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/177#issuecomment-7855971347">判断記録</a></li>
+        <li><time datetime="2026-12-18T23:29:27Z">2026-12-19 08:29 JST</time> — 初回監査の結果と2件の確認候補を<a href="https://github.com/M0G3K0/image-to-3d-app/issues/301#issuecomment-7856299304">Issue #301</a>へ記録。POからの修正依頼は0回。</li>
+        <li><time datetime="2026-12-18T23:42:16Z">2026-12-19 08:42 JST</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/363">PR #363</a>を `156f43c` でsquashマージ。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/177">Issue #177</a>はOpenのまま。</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
