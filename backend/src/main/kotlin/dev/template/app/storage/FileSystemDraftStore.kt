@@ -31,7 +31,10 @@ class FileSystemDraftStore(
     private val mapper: ObjectMapper = jacksonObjectMapper(),
     private val atomicFileWriter: AtomicFileWriter = NioAtomicFileWriter(),
     private val atomicDirectoryRegistrar: AtomicDirectoryRegistrar = NioAtomicDirectoryRegistrar(),
-    private val nextDraftId: () -> DraftId = { DraftId(UUID.randomUUID()) }
+    private val nextDraftId: () -> DraftId = { DraftId(UUID.randomUUID()) },
+    private val deleteConfirmedDraftDirectory: (Path) -> Unit = { directory ->
+        Files.walk(directory).use { paths -> paths.sorted(Comparator.reverseOrder()).forEach(Files::delete) }
+    }
 ) : DraftRepository {
     private val root = root.toAbsolutePath().normalize()
     private val draftsDirectory = this.root.resolve(DRAFTS_DIRECTORY)
@@ -102,6 +105,44 @@ class FileSystemDraftStore(
 
     override fun findById(draftId: DraftId): DraftRecord? = writes.withDraftWriteLock(draftId) { readDraft(draftId) }
 
+    override fun findConfirmedJobId(draftId: DraftId): JobId? = writes.withDraftWriteLock(draftId) {
+        readConfirmationReceipt(draftId)?.let { return@withDraftWriteLock it }
+        readDraftMetadata(draftId)?.confirmedJobId?.let(::parseJobId)
+    }
+
+    override fun recordConfirmedJobId(draftId: DraftId, jobId: JobId) = writes.withDraftWriteLock(draftId) {
+        val receipt = readConfirmationReceipt(draftId)
+        if (receipt != null) {
+            if (receipt != jobId) throw IOException("下書きの確定済みジョブIDが一致しない: $draftId")
+            return@withDraftWriteLock
+        }
+        val metadata = readDraftMetadata(draftId) ?: throw NoSuchElementException("下書きが見つからない: $draftId")
+        val existing = metadata.confirmedJobId?.let(::parseJobId)
+        if (existing != null) {
+            if (existing != jobId) throw IOException("下書きの確定済みジョブIDが一致しない: $draftId")
+            return@withDraftWriteLock
+        }
+        atomicFileWriter.replace(
+            draftDirectory(draftId).resolve(DRAFT_RECORD_FILE),
+            mapper.writeValueAsBytes(metadata.copy(confirmedJobId = jobId.value.toString()))
+        )
+    }
+
+    override fun deleteConfirmedDraft(draftId: DraftId, jobId: JobId) = writes.withDraftWriteLock(draftId) {
+        val receipt = readConfirmationReceipt(draftId)
+        val metadata = if (receipt == null) readDraftMetadata(draftId) else null
+        val recordedId = receipt ?: metadata?.confirmedJobId?.let(::parseJobId)
+        if (recordedId != jobId) throw IOException("下書きの確定済みジョブIDが一致しない: $draftId")
+
+        // 下書き本体の削除が途中で失敗しても、再試行で同じジョブIDを返せるよう先に記録する。
+        writeConfirmationReceipt(draftId, jobId)
+        val directory = draftDirectory(draftId)
+        rejectSymbolicLink(directory, "下書きフォルダ")
+        if (!Files.exists(directory, NOFOLLOW_LINKS)) return@withDraftWriteLock
+        if (!Files.isDirectory(directory, NOFOLLOW_LINKS)) throw IOException("下書き保存先が通常フォルダではない: $directory")
+        deleteConfirmedDraftDirectory(directory)
+    }
+
     override fun delete(draftId: DraftId) = writes.withDraftWriteLock(draftId) {
         prepareDraftsDirectory()
         val directory = draftDirectory(draftId)
@@ -135,6 +176,7 @@ class FileSystemDraftStore(
 
         return writes.withDraftWriteLock(draftId) {
             prepareDraftsDirectory()
+            if (readConfirmationReceipt(draftId) != null) throw IOException("確定済み下書きIDは再利用できない: $draftId")
             val staging = Files.createTempDirectory(draftsDirectory, ".pending-")
             val destination = draftDirectory(draftId)
             try {
@@ -153,6 +195,14 @@ class FileSystemDraftStore(
     }
 
     private fun readDraft(draftId: DraftId): DraftRecord? {
+        // 確定済み下書きは、削除処理中も編集対象として公開しない。
+        if (readConfirmationReceipt(draftId) != null) return null
+        val metadata = readDraftMetadata(draftId) ?: return null
+        if (metadata.confirmedJobId != null) return null
+        return metadata.toDraftRecord(draftId)
+    }
+
+    private fun readDraftMetadata(draftId: DraftId): PersistedDraft? {
         val directory = draftDirectory(draftId)
         rejectSymbolicLink(draftsDirectory, "下書き管理フォルダ")
         rejectSymbolicLink(directory, "下書きフォルダ")
@@ -170,15 +220,59 @@ class FileSystemDraftStore(
             throw IOException("下書き記録と保存先が一致しない: $metadataPath")
         }
         if (metadata.width <= 0 || metadata.height <= 0) throw IOException("下書き画像寸法が不正: $metadataPath")
-        return DraftRecord(
-            id = draftId,
-            image = ImageReference("$DRAFTS_DIRECTORY/${draftId.value}/$ORIGINAL_FILE"),
-            confirmedMask = if (metadata.hasConfirmedMask) {
-                ConfirmedMaskReference("$DRAFTS_DIRECTORY/${draftId.value}/$CONFIRMED_MASK_FILE")
-            } else null,
-            width = metadata.width,
-            height = metadata.height
-        )
+        metadata.confirmedJobId?.let { parseJobId(it) }
+        return metadata
+    }
+
+    private fun PersistedDraft.toDraftRecord(draftId: DraftId) = DraftRecord(
+        id = draftId,
+        image = ImageReference("$DRAFTS_DIRECTORY/${draftId.value}/$ORIGINAL_FILE"),
+        confirmedMask = if (hasConfirmedMask) {
+            ConfirmedMaskReference("$DRAFTS_DIRECTORY/${draftId.value}/$CONFIRMED_MASK_FILE")
+        } else null,
+        width = width,
+        height = height,
+        confirmedJobId = confirmedJobId?.let(::parseJobId)
+    )
+
+    private fun writeConfirmationReceipt(draftId: DraftId, jobId: JobId) {
+        val current = readConfirmationReceipt(draftId)
+        if (current != null) {
+            if (current != jobId) throw IOException("下書きの確定レシートが一致しない: $draftId")
+            return
+        }
+        prepareDraftsDirectory()
+        val receiptDirectory = confirmationReceiptsDirectory
+        rejectSymbolicLink(receiptDirectory, "下書き確定レシートフォルダ")
+        Files.createDirectories(receiptDirectory)
+        rejectSymbolicLink(receiptDirectory, "下書き確定レシートフォルダ")
+        val receipt = PersistedConfirmationReceipt(SCHEMA_VERSION, draftId.value.toString(), jobId.value.toString())
+        atomicFileWriter.replace(confirmationReceiptPath(draftId), mapper.writeValueAsBytes(receipt))
+    }
+
+    private fun readConfirmationReceipt(draftId: DraftId): JobId? {
+        val receiptDirectory = confirmationReceiptsDirectory
+        rejectSymbolicLink(draftsDirectory, "下書き管理フォルダ")
+        rejectSymbolicLink(receiptDirectory, "下書き確定レシートフォルダ")
+        val path = confirmationReceiptPath(draftId)
+        rejectSymbolicLink(path, "下書き確定レシート")
+        if (!Files.exists(path, NOFOLLOW_LINKS)) return null
+        if (!Files.isRegularFile(path, NOFOLLOW_LINKS)) throw IOException("下書き確定レシートが通常ファイルではない: $path")
+        val receipt = try {
+            mapper.readValue(Files.readAllBytes(path), PersistedConfirmationReceipt::class.java)
+        } catch (failure: Exception) {
+            throw IOException("下書き確定レシートを読み取れない: $path", failure)
+        }
+        if (receipt.schemaVersion != SCHEMA_VERSION || receipt.draftId != draftId.value.toString()) {
+            throw IOException("下書き確定レシートと保存先が一致しない: $path")
+        }
+        return parseJobId(receipt.jobId)
+    }
+
+    private fun parseJobId(value: String): JobId = try {
+        JobId(UUID.fromString(value))
+    } catch (failure: IllegalArgumentException) {
+        throw IOException("下書きの確定済みジョブIDが不正である", failure)
     }
 
     private fun prepareDraftsDirectory() {
@@ -218,13 +312,22 @@ class FileSystemDraftStore(
     }
 
     private fun draftDirectory(draftId: DraftId) = draftsDirectory.resolve(draftId.value.toString())
+    private val confirmationReceiptsDirectory get() = draftsDirectory.resolve(CONFIRMATION_RECEIPTS_DIRECTORY)
+    private fun confirmationReceiptPath(draftId: DraftId) = confirmationReceiptsDirectory.resolve("${draftId.value}.json")
 
     private data class PersistedDraft(
         val schemaVersion: Int,
         val draftId: String,
         val width: Int,
         val height: Int,
-        val hasConfirmedMask: Boolean
+        val hasConfirmedMask: Boolean,
+        val confirmedJobId: String? = null
+    )
+
+    private data class PersistedConfirmationReceipt(
+        val schemaVersion: Int,
+        val draftId: String,
+        val jobId: String
     )
 
     private companion object {
@@ -233,6 +336,7 @@ class FileSystemDraftStore(
         const val ORIGINAL_FILE = "original.bin"
         const val ORIENTED_IMAGE_FILE = "oriented-image.png"
         const val CONFIRMED_MASK_FILE = "confirmed-mask.png"
+        const val CONFIRMATION_RECEIPTS_DIRECTORY = ".confirmed"
         const val SCHEMA_VERSION = 1
         val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
     }

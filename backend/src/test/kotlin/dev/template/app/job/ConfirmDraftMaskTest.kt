@@ -14,6 +14,7 @@ import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -37,19 +38,24 @@ class ConfirmDraftMaskTest {
             RecordJobInput(jobs) { JobId(uuid(10)) },
             assets,
             jobs,
+            jobs,
             DraftFileWriteCoordinator(temp)
         )
 
-        val job = useCase.execute(draft.id, png(2, 2, BufferedImage.TYPE_BYTE_GRAY, 2))
-        val stored = assets.findByJobId(job.id)!!
+        val result = useCase.execute(draft.id, png(2, 2, BufferedImage.TYPE_BYTE_GRAY, 2))
+        val stored = assets.findByJobId(result.job.id)!!
 
-        assertEquals(JobId(uuid(10)), job.id)
-        assertTrue(job.input.image.value.startsWith("jobs/${job.id.value}/input-assets/"))
-        assertTrue(job.input.confirmedMask.value.startsWith("jobs/${job.id.value}/input-assets/"))
+        assertEquals(JobId(uuid(10)), result.job.id)
+        assertFalse(result.cleanupPending)
+        assertTrue(result.created)
+        assertTrue(result.job.input.image.value.startsWith("jobs/${result.job.id.value}/input-assets/"))
+        assertTrue(result.job.input.confirmedMask.value.startsWith("jobs/${result.job.id.value}/input-assets/"))
         assertContentEquals(original, stored.originalFile)
         assertContentEquals(oriented, stored.orientedImagePng)
         assertContentEquals(png(2, 2, BufferedImage.TYPE_BYTE_GRAY, 2), stored.confirmedMaskPng)
         assertNull(drafts.findById(draft.id))
+        assertEquals(result.job.id, drafts.findConfirmedJobId(draft.id))
+        assertTrue(Files.isRegularFile(temp.resolve("drafts/.confirmed/${draft.id.value}.json")))
         assertTrue(!Files.exists(temp.resolve("drafts/${draft.id.value}/draft-mask/state.bin")))
     }
 
@@ -82,6 +88,7 @@ class ConfirmDraftMaskTest {
             RecordJobInput(jobs) { JobId(uuid(10)) },
             failingAssets,
             jobs,
+            jobs,
             DraftFileWriteCoordinator(temp)
         )
 
@@ -91,10 +98,51 @@ class ConfirmDraftMaskTest {
         assertEquals(draft, drafts.findById(draft.id))
     }
 
+    @Test
+    fun `確定ID記録後の削除失敗は成功応答にし再要求で同じジョブを返して削除を完了する`() {
+        val jobs = FileSystemJobStore(temp)
+        val baseDrafts = draftStore(jobs)
+        val draft = baseDrafts.createFromImage(
+            DraftImageImport(byteArrayOf(1, 2), png(1, 1, BufferedImage.TYPE_INT_RGB), 1, 1)
+        )
+        val flakyDrafts = object : DraftRepository by baseDrafts {
+            var failCleanupOnce = true
+            override fun deleteConfirmedDraft(draftId: DraftId, jobId: JobId) {
+                if (failCleanupOnce) {
+                    failCleanupOnce = false
+                    throw IOException("cleanup temporarily unavailable")
+                }
+                baseDrafts.deleteConfirmedDraft(draftId, jobId)
+            }
+        }
+        var idRequests = 0
+        val useCase = ConfirmDraftMask(
+            flakyDrafts,
+            RecordJobInput(jobs) { idRequests++; JobId(uuid(10)) },
+            FileSystemJobInputAssetStore(temp, jobs),
+            jobs,
+            jobs,
+            DraftFileWriteCoordinator(temp)
+        )
+
+        val first = useCase.execute(draft.id, png(1, 1, BufferedImage.TYPE_BYTE_GRAY, 2))
+        val retry = useCase.execute(draft.id, byteArrayOf())
+
+        assertTrue(first.cleanupPending)
+        assertTrue(first.created)
+        assertFalse(retry.cleanupPending)
+        assertFalse(retry.created)
+        assertEquals(first.job.id, retry.job.id)
+        assertEquals(1, idRequests)
+        assertNull(baseDrafts.findById(draft.id))
+        assertEquals(first.job.id, baseDrafts.findConfirmedJobId(draft.id))
+    }
+
     private fun confirm(drafts: DraftRepository, jobs: FileSystemJobStore): ConfirmDraftMask = ConfirmDraftMask(
         drafts,
         RecordJobInput(jobs) { JobId(uuid(10)) },
         FileSystemJobInputAssetStore(temp, jobs),
+        jobs,
         jobs,
         DraftFileWriteCoordinator(temp)
     )

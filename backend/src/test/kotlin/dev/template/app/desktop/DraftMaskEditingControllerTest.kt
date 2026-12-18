@@ -214,9 +214,39 @@ class DraftMaskEditingControllerTest {
                 .contentType(MediaType.IMAGE_PNG)
                 .content(png(2, 1, BufferedImage.TYPE_BYTE_GRAY, 3))
         ).andExpect(status().isCreated)
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("\"cleanupPending\":false")))
 
         assertEquals(1, fixture.jobs.records.size)
         assertEquals(null, fixture.drafts.findById(DraftId(fixture.draftId)))
+        assertEquals(JobId(uuid(60)), fixture.drafts.findConfirmedJobId(DraftId(fixture.draftId)))
+    }
+
+    @Test
+    fun `後片付け失敗を成功と返しDraftIdの再要求で後片付けを完了する`() {
+        val fixture = fixture()
+        fixture.drafts.failCleanupOnce = true
+        val firstBody = fixture.mvc.perform(
+            post("/api/drafts/${fixture.draftId}/confirm")
+                .header(HttpHeaders.ORIGIN, fixture.origin)
+                .contentType(MediaType.IMAGE_PNG)
+                .content(png(2, 1, BufferedImage.TYPE_BYTE_GRAY, 4))
+        ).andExpect(status().isCreated)
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("\"cleanupPending\":true")))
+            .andReturn().response.contentAsString
+        val first = jacksonObjectMapper().readValue(firstBody, ConfirmDraftResponse::class.java)
+
+        val retryBody = fixture.mvc.perform(
+            post("/api/drafts/${fixture.draftId}/confirm")
+                .header(HttpHeaders.ORIGIN, fixture.origin)
+                .contentType(MediaType.IMAGE_PNG)
+                .content(byteArrayOf(1))
+        ).andExpect(status().isOk)
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("\"cleanupPending\":false")))
+            .andReturn().response.contentAsString
+        val retry = jacksonObjectMapper().readValue(retryBody, ConfirmDraftResponse::class.java)
+
+        assertEquals(first.jobId, retry.jobId)
+        assertEquals(1, fixture.jobs.records.size)
     }
 
     @Test
@@ -258,6 +288,7 @@ class DraftMaskEditingControllerTest {
                 drafts,
                 RecordJobInput(jobs, NoOpJobWriteCoordinator) { JobId(uuid(60)) },
                 assetRepository,
+                jobs,
                 DiscardUnstartedJob { id -> jobs.records.remove(id) },
                 NoOpDraftWriteCoordinator
             ),
@@ -269,12 +300,29 @@ class DraftMaskEditingControllerTest {
     private class MemoryDraftRepository : DraftRepository {
         val records = mutableMapOf<DraftId, DraftRecord>()
         val assets = mutableMapOf<DraftId, DraftInputAssets>()
+        val confirmations = mutableMapOf<DraftId, JobId>()
+        var failCleanupOnce = false
         override fun createFromImage(image: DraftImageImport): DraftRecord = error("not used")
         override fun createFromJob(jobId: JobId): DraftRecord = error("not used")
         override fun readInputImage(draftId: DraftId) = assets[draftId]?.let { DraftInputImage(it.orientedImagePng, it.width, it.height) }
         override fun readInputAssets(draftId: DraftId) = assets[draftId]
         override fun readConfirmedMask(draftId: DraftId): ByteArray? = null
         override fun findById(draftId: DraftId) = records[draftId]
+        override fun findConfirmedJobId(draftId: DraftId) = confirmations[draftId] ?: records[draftId]?.confirmedJobId
+        override fun recordConfirmedJobId(draftId: DraftId, jobId: JobId) {
+            val record = records[draftId] ?: throw NoSuchElementException()
+            require(record.confirmedJobId == null || record.confirmedJobId == jobId)
+            records[draftId] = record.copy(confirmedJobId = jobId)
+        }
+        override fun deleteConfirmedDraft(draftId: DraftId, jobId: JobId) {
+            require(findConfirmedJobId(draftId) == jobId)
+            if (failCleanupOnce) {
+                failCleanupOnce = false
+                throw java.io.IOException("cleanup temporarily unavailable")
+            }
+            confirmations[draftId] = jobId
+            delete(draftId)
+        }
         override fun delete(draftId: DraftId) { records.remove(draftId); assets.remove(draftId) }
     }
 

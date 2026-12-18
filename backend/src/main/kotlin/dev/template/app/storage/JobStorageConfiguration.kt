@@ -86,9 +86,10 @@ class JobStorageConfiguration {
         drafts: DraftRepository,
         recordJobInput: RecordJobInput,
         inputAssets: JobInputAssetRepository,
+        jobs: JobRepository,
         discardUnstartedJob: DiscardUnstartedJob,
         draftWrites: DraftWriteCoordinator
-    ) = ConfirmDraftMask(drafts, recordJobInput, inputAssets, discardUnstartedJob, draftWrites)
+    ) = ConfirmDraftMask(drafts, recordJobInput, inputAssets, jobs, discardUnstartedJob, draftWrites)
 
     @Bean
     fun startJobExecution(

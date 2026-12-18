@@ -44,7 +44,7 @@ data class MaskCandidateResponse(
 )
 
 data class MaskApiError(val reason: String)
-data class ConfirmDraftResponse(val jobId: String)
+data class ConfirmDraftResponse(val jobId: String, val cleanupPending: Boolean)
 
 /** 下書き単位のマスク編集API。画面操作や表示は扱わない。 */
 @RestController
@@ -154,8 +154,11 @@ class DraftMaskEditingController(
     ): ResponseEntity<Any> {
         if (!sameOrigin(servletRequest)) return error(HttpStatus.FORBIDDEN, "same_origin_required")
         return try {
-            val job = confirmDraftMask.execute(DraftId(draftId), confirmedMaskPng)
-            ResponseEntity.status(HttpStatus.CREATED).body(ConfirmDraftResponse(job.id.value.toString()))
+            val result = confirmDraftMask.execute(DraftId(draftId), confirmedMaskPng)
+            val status = if (result.created) HttpStatus.CREATED else HttpStatus.OK
+            ResponseEntity.status(status).body(
+                ConfirmDraftResponse(result.job.id.value.toString(), result.cleanupPending)
+            )
         } catch (failure: NoSuchElementException) {
             error(HttpStatus.NOT_FOUND, "draft_not_found")
         } catch (failure: IllegalArgumentException) {

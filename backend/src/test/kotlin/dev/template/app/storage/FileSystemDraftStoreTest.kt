@@ -78,6 +78,55 @@ class FileSystemDraftStoreTest {
     }
 
     @Test
+    fun `確定済みジョブIDを下書き記録へ永続化して再起動後に読み戻す`() {
+        val store = draftStore()
+        val draft = store.createFromImage(DraftImageImport(byteArrayOf(1), png(1, 1, BufferedImage.TYPE_INT_RGB), 1, 1))
+        val jobId = JobId(uuid(31))
+
+        store.recordConfirmedJobId(draft.id, jobId)
+
+        val restarted = draftStore()
+        assertEquals(jobId, restarted.findConfirmedJobId(draft.id))
+        assertTrue(Files.readString(temp.resolve("drafts/${draft.id.value}/draft.json")).contains(jobId.value.toString()))
+    }
+
+    @Test
+    fun `下書きの部分削除後も確定レシートから再試行して残りを削除する`() {
+        val jobs = FileSystemJobStore(temp)
+        val draft = draftStore(jobs).createFromImage(
+            DraftImageImport(byteArrayOf(2), png(1, 1, BufferedImage.TYPE_INT_RGB), 1, 1)
+        )
+        val jobId = JobId(uuid(32))
+        draftStore(jobs).recordConfirmedJobId(draft.id, jobId)
+        var failOnce = true
+        val failingStore = FileSystemDraftStore(
+            root = temp,
+            jobs = jobs,
+            jobInputAssets = FileSystemJobInputAssetStore(temp, jobs),
+            writes = DraftFileWriteCoordinator(temp),
+            nextDraftId = { DraftId(uuid(33)) },
+            deleteConfirmedDraftDirectory = { directory ->
+                if (failOnce) {
+                    failOnce = false
+                    Files.delete(directory.resolve("draft.json"))
+                    throw IOException("partial cleanup")
+                }
+                Files.walk(directory).use { paths -> paths.sorted(Comparator.reverseOrder()).forEach(Files::delete) }
+            }
+        )
+
+        assertFailsWith<IOException> { failingStore.deleteConfirmedDraft(draft.id, jobId) }
+        assertEquals(jobId, failingStore.findConfirmedJobId(draft.id))
+
+        val restarted = draftStore(jobs)
+        restarted.deleteConfirmedDraft(draft.id, jobId)
+
+        assertEquals(jobId, restarted.findConfirmedJobId(draft.id))
+        assertTrue(!Files.exists(temp.resolve("drafts/${draft.id.value}")))
+        assertTrue(Files.isRegularFile(temp.resolve("drafts/.confirmed/${draft.id.value}.json")))
+    }
+
+    @Test
     fun `確定済みジョブから画像とマスクの実体を独立コピーする`() {
         val jobs = FileSystemJobStore(temp)
         val job = RecordJobInput(jobs) { JobId(uuid(10)) }

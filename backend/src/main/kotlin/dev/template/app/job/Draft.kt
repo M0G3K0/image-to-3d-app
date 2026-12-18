@@ -56,7 +56,8 @@ data class DraftRecord(
     val image: ImageReference,
     val confirmedMask: ConfirmedMaskReference?,
     val width: Int,
-    val height: Int
+    val height: Int,
+    val confirmedJobId: JobId? = null
 )
 
 /** 向き補正後の座標を持つ下書き入力画像。 */
@@ -108,6 +109,15 @@ interface DraftRepository {
 
     /** 下書きIDで記録を返す。下書きがなければnull。 */
     fun findById(draftId: DraftId): DraftRecord?
+
+    /** 確定済みジョブIDを返す。確定済み下書きの削除レシートも含む。 */
+    fun findConfirmedJobId(draftId: DraftId): JobId?
+
+    /** ジョブ入力の保存後に、確定済みジョブIDを下書き記録へ原子的に記録する。 */
+    fun recordConfirmedJobId(draftId: DraftId, jobId: JobId)
+
+    /** 下書き本体を削除する前に削除レシートを永続化し、失敗時の再試行を可能にする。 */
+    fun deleteConfirmedDraft(draftId: DraftId, jobId: JobId)
 
     /** 確定登録が成功した下書きと、その編集中状態を削除する。 */
     fun delete(draftId: DraftId)
