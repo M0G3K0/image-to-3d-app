@@ -12,6 +12,9 @@ interface ShutdownResponse {
   state: 'STOPPED' | 'CONFIRMATION_UNKNOWN';
 }
 
+type WorkspaceView = 'mesh' | 'mask';
+type ActiveArea = 'jobs' | 'workspace' | 'details';
+
 @Component({
   selector: 'app-root',
   imports: [HlmButton],
@@ -22,6 +25,8 @@ export class App implements OnInit {
   status = signal<LocalApplicationStatus | undefined>(undefined);
   message = signal('起動状態を確認しています。');
   busy = signal(true);
+  workspaceView = signal<WorkspaceView>('mesh');
+  activeArea = signal<ActiveArea>('workspace');
 
   constructor(private readonly http: HttpClient) {}
 
@@ -37,6 +42,20 @@ export class App implements OnInit {
         this.busy.set(false);
       },
     });
+  }
+
+  showMeshView(): void {
+    this.workspaceView.set('mesh');
+    this.activeArea.set('workspace');
+  }
+
+  showMaskView(): void {
+    this.workspaceView.set('mask');
+    this.activeArea.set('workspace');
+  }
+
+  setActiveArea(area: ActiveArea): void {
+    this.activeArea.set(area);
   }
 
   requestShutdown(): void {

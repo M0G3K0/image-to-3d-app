@@ -53,4 +53,80 @@ describe('App', () => {
 
     expect(fixture.nativeElement.textContent).toContain('停止確認不能');
   });
+
+  it('lays out a job list, a larger central viewport, and selected-job details', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    http.expectOne('/api/app/status').flush({
+      state: 'RUNNING',
+      backendAddress: 'http://127.0.0.1:49152',
+      workerAddress: 'http://127.0.0.1:49153',
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('#jobs-heading')?.textContent).toContain('ジョブ一覧');
+    expect(root.querySelector('#mesh-heading')?.textContent).toContain('3D表示');
+    expect(root.querySelector('#details-heading')?.textContent).toContain('ジョブ詳細');
+    expect(root.querySelector('.viewport-panel')).not.toBeNull();
+    expect(root.querySelector('.preview-canvas')?.getAttribute('aria-label')).toBe('3D表示領域');
+    expect(root.textContent).toContain('3D表示の接続は後続作業です。');
+    expect(root.querySelector('.workspace-grid')?.children.length).toBe(3);
+  });
+
+  it('switches the central workspace between 3D display and mask-edit views', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    http.expectOne('/api/app/status').flush({
+      state: 'RUNNING',
+      backendAddress: 'http://127.0.0.1:49152',
+      workerAddress: 'http://127.0.0.1:49153',
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root: HTMLElement = fixture.nativeElement;
+    const maskButton = Array.from(root.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('マスク編集'),
+    );
+    maskButton?.click();
+    fixture.detectChanges();
+
+    expect(root.querySelector('#mask-heading')?.textContent).toContain('マスク編集');
+    expect(root.querySelector('.mask-canvas')?.getAttribute('aria-label')).toBe('マスク編集領域');
+    expect(root.textContent).toContain('マスク編集機能は後続作業です。');
+    expect(root.querySelector('.workspace-panel.is-active')?.classList).toContain('viewport-panel');
+    expect(root.textContent).toContain('操作対象: マスク編集');
+
+    const meshButton = Array.from(root.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('3D表示'),
+    );
+    meshButton?.click();
+    fixture.detectChanges();
+
+    expect(root.querySelector('#mesh-heading')?.textContent).toContain('3D表示');
+    expect(root.textContent).toContain('操作対象: 3D表示');
+  });
+
+  it('visually marks the region that receives interaction as active', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    http.expectOne('/api/app/status').flush({
+      state: 'RUNNING',
+      backendAddress: 'http://127.0.0.1:49152',
+      workerAddress: 'http://127.0.0.1:49153',
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root: HTMLElement = fixture.nativeElement;
+    const detailsPanel = root.querySelector<HTMLElement>('.details-panel');
+    detailsPanel?.click();
+    fixture.detectChanges();
+
+    expect(detailsPanel?.classList).toContain('is-active');
+    expect(root.querySelector('.jobs-panel')?.classList).not.toContain('is-active');
+    expect(root.textContent).toContain('操作対象: ジョブ詳細');
+  });
 });
