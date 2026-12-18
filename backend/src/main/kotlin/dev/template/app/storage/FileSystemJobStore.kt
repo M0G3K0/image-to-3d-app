@@ -285,6 +285,41 @@ class FileSystemJobStore(
         return StoredGeneratedInput(id, jobId, png, record.toConditions())
     }
 
+    /** 品質比較記録を所有ジョブの管理領域へ原子的に保存する。 */
+    fun saveQualityComparison(jobId: JobId, comparisonId: String, contents: ByteArray): String =
+        writes.withJobWriteLock(jobId) {
+            if (readDocument(jobId) == null) throw NoSuchElementException("所有ジョブが見つからない: $jobId")
+            validateQualityComparison(comparisonId, jobId, contents)
+            val directory = qualityComparisonsDirectory(jobId)
+            rejectSymbolicLink(directory, "品質比較記録フォルダ")
+            if (Files.exists(directory, NOFOLLOW_LINKS) && !Files.isDirectory(directory, NOFOLLOW_LINKS)) {
+                throw IOException("品質比較記録の保存先が通常のフォルダではない: $directory")
+            }
+            Files.createDirectories(directory)
+            rejectSymbolicLink(directory, "品質比較記録フォルダ")
+            val target = qualityComparisonPath(jobId, comparisonId)
+            rejectSymbolicLink(target, "品質比較記録")
+            if (Files.exists(target, NOFOLLOW_LINKS) && !Files.isRegularFile(target, NOFOLLOW_LINKS)) {
+                throw IOException("品質比較記録が通常ファイルではない: $target")
+            }
+            atomicFileWriter.replace(target, contents)
+            "$QUALITY_COMPARISONS_DIRECTORY/$comparisonId.json"
+        }
+
+    /** 品質比較記録は所有ジョブのIDとJSON内の識別子を照合して読み戻す。 */
+    fun findQualityComparison(jobId: JobId, comparisonId: String): ByteArray? = writes.withJobWriteLock(jobId) {
+        if (readDocument(jobId) == null) return@withJobWriteLock null
+        val directory = qualityComparisonsDirectory(jobId)
+        rejectSymbolicLink(directory, "品質比較記録フォルダ")
+        if (!Files.exists(directory, NOFOLLOW_LINKS)) return@withJobWriteLock null
+        if (!Files.isDirectory(directory, NOFOLLOW_LINKS)) throw IOException("品質比較記録フォルダが通常のフォルダではない: $directory")
+        val target = qualityComparisonPath(jobId, comparisonId)
+        rejectSymbolicLink(target, "品質比較記録")
+        if (!Files.exists(target, NOFOLLOW_LINKS)) return@withJobWriteLock null
+        if (!Files.isRegularFile(target, NOFOLLOW_LINKS)) throw IOException("品質比較記録が通常ファイルではない: $target")
+        Files.readAllBytes(target).also { validateQualityComparison(comparisonId, jobId, it) }
+    }
+
     override fun saveStarted(execution: JobExecution) = writes.withJobWriteLock(execution.jobId) {
         require(execution.status == ExecutionStatus.RUNNING && !execution.cancellationRequested) {
             "開始時の実行記録は処理中でなければならない"
@@ -533,6 +568,38 @@ class FileSystemJobStore(
 
     private fun generatedInputsDirectory(jobId: JobId) = jobDirectory(jobId).resolve(GENERATED_INPUTS_DIRECTORY)
 
+    private fun qualityComparisonsDirectory(jobId: JobId) = jobDirectory(jobId).resolve(QUALITY_COMPARISONS_DIRECTORY)
+
+    private fun qualityComparisonPath(jobId: JobId, comparisonId: String): Path {
+        require(COMPARISON_ID.matches(comparisonId)) { "比較IDは安全なファイル名要素でなければならない" }
+        return qualityComparisonsDirectory(jobId).resolve("$comparisonId.json")
+    }
+
+    private fun validateQualityComparison(comparisonId: String, jobId: JobId, contents: ByteArray) {
+        require(COMPARISON_ID.matches(comparisonId)) { "比較IDは安全なファイル名要素でなければならない" }
+        val node = try {
+            mapper.readTree(contents)
+        } catch (failure: Exception) {
+            throw IOException("品質比較記録JSONを読み取れない", failure)
+        }
+        if (!node.isObject || node.path("schemaVersion").asInt(-1) != QUALITY_COMPARISON_SCHEMA_VERSION ||
+            node.path("comparisonId").asString() != comparisonId || node.path("ownerJobId").asString() != jobId.value.toString() ||
+            !node.path("recordedAt").isString || !node.path("evaluation").isObject ||
+            !node.path("observedDeficiency").isObject || !node.path("baseline").isObject ||
+            !node.path("trialFrame").isObject || !node.path("trials").isArray
+        ) {
+            throw IOException("品質比較記録の必須項目または所有情報が保存先と一致しない")
+        }
+        for (trial in node.path("trials")) {
+            if (!trial.isObject || !trial.path("changedConditions").isArray ||
+                trial.path("executionStatus").asString() !in QUALITY_COMPARISON_STATUSES ||
+                !trial.path("measurements").isObject
+            ) {
+                throw IOException("品質比較記録の試行項目が不正である")
+            }
+        }
+    }
+
     private fun draftMaskStateDirectory(jobId: JobId) = jobDirectory(jobId).resolve(DRAFT_MASK_STATE_DIRECTORY)
 
     private fun draftMaskStatePath(jobId: JobId) = draftMaskStateDirectory(jobId).resolve(DRAFT_MASK_STATE_FILE_NAME)
@@ -756,6 +823,10 @@ class FileSystemJobStore(
         const val GENERATED_INPUT_SCHEMA_VERSION = 1
         const val GENERATED_INPUTS_DIRECTORY = "generated-inputs"
         const val IMAGE_FILE_NAME = "image.png"
+        const val QUALITY_COMPARISONS_DIRECTORY = "quality-comparisons"
+        const val QUALITY_COMPARISON_SCHEMA_VERSION = 1
+        private val COMPARISON_ID = Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+        private val QUALITY_COMPARISON_STATUSES = setOf("completed", "failed", "cancelled", "not_reached", "unconfirmed")
         const val RECORD_FILE_NAME = "record.json"
         const val CURRENT_VERSION_FILE_NAME = "current-version.json"
         const val DRAFT_MASK_STATE_DIRECTORY = "draft-mask"

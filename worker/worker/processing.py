@@ -1,6 +1,7 @@
 """Select the processing implementation exposed by the worker boundary."""
 
 from worker.execution import Execution, ProcessingResult
+from worker.generation import GenerationProcessor
 from worker.mask_candidate import MaskCandidateProcessor
 from worker.manual_mesh_adjustment import ManualMeshAdjustmentProcessor
 from worker.mesh_alignment import MeshAlignmentProcessor
@@ -9,7 +10,8 @@ from worker.smooth_shading import SmoothShadingProcessor
 
 
 class ProcessingHandler:
-    def __init__(self):
+    def __init__(self, generation: GenerationProcessor | None = None):
+        self._generation = generation or GenerationProcessor()
         self._mask_candidate = MaskCandidateProcessor()
         self._mesh_alignment = MeshAlignmentProcessor()
         self._manual_mesh_adjustment = ManualMeshAdjustmentProcessor()
@@ -17,6 +19,8 @@ class ProcessingHandler:
         self._smooth_shading = SmoothShadingProcessor()
 
     def __call__(self, execution: Execution) -> ProcessingResult | list[str]:
+        if execution.processing_kind == "generation":
+            return self._generation(execution)
         if execution.processing_kind == "mask_candidate":
             return self._mask_candidate(execution)
         if execution.processing_kind == "alignment":

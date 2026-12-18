@@ -101,7 +101,7 @@ class TripoSRGenerationModelTest(unittest.TestCase):
 
         result = GenerationBoundary(adapter).generate(
             self.generated_image,
-            {"quality": "standard"},
+            {},
         )
 
         self.assertEqual(load_calls, [(self.model_directory, "auto")])
@@ -128,6 +128,39 @@ class TripoSRGenerationModelTest(unittest.TestCase):
                 "adapterPreprocessing": "none",
             },
         )
+
+    def test_requested_extraction_resolution_reaches_model_and_is_reported_as_applied(self):
+        image = FakeImage()
+        model = FakeTripoSR(FakeMesh(b"obj"))
+        adapter = TripoSRGenerationModel(
+            self.model_directory,
+            runtime_loader=lambda *_args: (model, "cpu", nullcontext),
+            image_opener=lambda path: self._open_expected_image(path, image),
+        )
+
+        result = adapter.generate(
+            GenerationModelRequest(self.generated_image, {"marchingCubesResolution": "128"})
+        )
+
+        self.assertEqual(model.extract_arguments[0][2], 128)
+        self.assertEqual(result.applied_conditions["marchingCubesResolution"], "128")
+
+    def test_unknown_or_invalid_extraction_condition_fails_before_loading_model(self):
+        calls = []
+        adapter = TripoSRGenerationModel(
+            self.model_directory,
+            runtime_loader=lambda *_args: calls.append("loaded"),
+            image_opener=lambda path: nullcontext(FakeImage()),
+        )
+
+        for conditions in (
+            {"quality": "candidate"},
+            {"marchingCubesResolution": "0"},
+            {"marchingCubesResolution": "1.5"},
+        ):
+            with self.subTest(conditions=conditions), self.assertRaises(ValueError):
+                adapter.generate(GenerationModelRequest(self.generated_image, conditions))
+        self.assertEqual(calls, [])
 
     def test_missing_local_weights_fail_before_runtime_loader_without_download_fallback(self):
         (self.model_directory / MODEL_WEIGHT_NAME).unlink()

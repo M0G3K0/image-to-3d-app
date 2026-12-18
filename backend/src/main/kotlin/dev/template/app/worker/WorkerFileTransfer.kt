@@ -15,7 +15,29 @@ class WorkerExecutionWorkspaces(private val appDataRoot: Path) {
     private val normalizedAppDataRoot = appDataRoot.toAbsolutePath().normalize()
     private val workspacesRoot = normalizedAppDataRoot.resolve("workspaces")
 
-    fun create(executionId: ExecutionId, inputFiles: Map<String, Path>): WorkerExecutionWorkspace {
+    fun create(executionId: ExecutionId, inputFiles: Map<String, Path>): WorkerExecutionWorkspace =
+        createInternal(inputFiles.mapValues { (_, source) ->
+            val normalized = source.toAbsolutePath().normalize()
+            require(Files.isRegularFile(normalized, NOFOLLOW_LINKS)) {
+                "ワーカー入力はシンボリックリンクでない通常ファイルに限る: $source"
+            }
+            WorkspaceInput(
+                extension = normalized.fileName.toString().substringAfterLast('.', "")
+                    .takeIf { INPUT_EXTENSION.matches(it) },
+                copyTo = { destination -> Files.copy(normalized, destination) }
+            )
+        }, executionId)
+
+    /** 保存済み入力の読取スナップショットを、同じ内容のまま実行領域へ複製する。 */
+    fun createFromBytes(executionId: ExecutionId, inputFiles: Map<String, ByteArray>): WorkerExecutionWorkspace =
+        createInternal(inputFiles.mapValues { (_, bytes) ->
+            val snapshot = bytes.copyOf()
+            WorkspaceInput(extension = null) { destination ->
+                Files.write(destination, snapshot, java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE)
+            }
+        }, executionId)
+
+    private fun createInternal(inputFiles: Map<String, WorkspaceInput>, executionId: ExecutionId): WorkerExecutionWorkspace {
         require(inputFiles.keys.all(INPUT_NAME::matches)) { "入力名は1階層の安全な識別子に限る" }
         if (Files.isSymbolicLink(normalizedAppDataRoot) || Files.isSymbolicLink(workspacesRoot)) {
             throw IOException("ワーカー作業領域の親フォルダがシンボリックリンクのため作成を中止した")
@@ -31,16 +53,11 @@ class WorkerExecutionWorkspaces(private val appDataRoot: Path) {
             val inputsDirectory = Files.createDirectory(directory.resolve("inputs"))
             Files.createDirectory(directory.resolve("outputs"))
             val references = inputFiles.mapValues { (name, source) ->
-                val normalizedSource = source.toAbsolutePath().normalize()
-                require(Files.isRegularFile(normalizedSource, NOFOLLOW_LINKS)) {
-                    "ワーカー入力はシンボリックリンクでない通常ファイルに限る: $source"
-                }
-                val suffix = normalizedSource.fileName.toString().substringAfterLast('.', "")
-                    .takeIf { INPUT_EXTENSION.matches(it) }
+                val suffix = source.extension
                     ?.let { ".$it" }
                     .orEmpty()
                 val fileName = "$name$suffix"
-                Files.copy(normalizedSource, inputsDirectory.resolve(fileName))
+                source.copyTo(inputsDirectory.resolve(fileName))
                 "inputs/$fileName"
             }
             return WorkerExecutionWorkspace(executionId, directory, references, workspacesRoot)
@@ -70,6 +87,8 @@ class WorkerExecutionWorkspaces(private val appDataRoot: Path) {
         private val INPUT_NAME = Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
         private val INPUT_EXTENSION = Regex("[A-Za-z0-9]{1,12}")
     }
+
+    private data class WorkspaceInput(val extension: String?, val copyTo: (Path) -> Unit)
 }
 
 data class WorkerExecutionWorkspace internal constructor(

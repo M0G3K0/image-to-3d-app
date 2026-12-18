@@ -8,9 +8,25 @@ import java.util.UUID
 import org.junit.jupiter.api.io.TempDir
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertContentEquals
 import kotlin.test.assertFailsWith
 
 class WorkerFileTransferTest {
+    @Test
+    fun `保存済み入力のバイトスナップショットを実行領域へ複製する`(@TempDir root: Path) {
+        val executionId = ExecutionId(UUID.randomUUID())
+        val source = byteArrayOf(1, 2, 3, 4)
+
+        val workspace = WorkerExecutionWorkspaces(root).createFromBytes(
+            executionId,
+            mapOf("generatedImage" to source)
+        )
+        source[0] = 9
+
+        assertEquals("inputs/generatedImage", workspace.inputReferences.getValue("generatedImage"))
+        assertContentEquals(byteArrayOf(1, 2, 3, 4), Files.readAllBytes(workspace.directory.resolve("inputs/generatedImage")))
+    }
+
     @Test
     fun `入力を実行別作業領域へ複製し既存領域を再利用しない`(@TempDir root: Path) {
         val input = root.resolve("generated-image.png")
