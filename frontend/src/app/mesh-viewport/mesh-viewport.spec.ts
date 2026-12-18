@@ -40,7 +40,7 @@ describe('MeshViewport', () => {
     fixture.detectChanges();
 
     const buttons = Array.from(
-      fixture.nativeElement.querySelectorAll('button'),
+      fixture.nativeElement.querySelectorAll('[aria-label="メッシュ表示方式"] button'),
     ) as HTMLButtonElement[];
     expect(buttons.map((button) => button.textContent?.trim())).toEqual([
       '陰影',
@@ -49,6 +49,12 @@ describe('MeshViewport', () => {
     ]);
     expect(buttons[0].getAttribute('aria-pressed')).toBe('true');
     expect(fixture.nativeElement.querySelector('input[type="checkbox"]').checked).toBe(true);
+    expect(
+      fixture.nativeElement.querySelectorAll('[aria-label="視点操作"] button:disabled'),
+    ).toHaveLength(8);
+    expect(
+      fixture.nativeElement.querySelectorAll('[aria-label="投影"] button:disabled'),
+    ).toHaveLength(2);
     expect(fixture.nativeElement.textContent).toContain(
       '表示対象のメッシュ版が選択されていません。',
     );
@@ -85,6 +91,54 @@ describe('MeshViewport', () => {
     expect(fixture.componentInstance.loadState()).toBe('ready');
     expect(fixture.nativeElement.textContent).not.toContain('読み込めません');
     expect(renderer.render).toHaveBeenCalled();
+    expect(
+      fixture.nativeElement.querySelectorAll('[aria-label="視点操作"] button:not(:disabled)'),
+    ).toHaveLength(8);
+    expect(
+      fixture.nativeElement.querySelectorAll('[aria-label="投影"] button:not(:disabled)'),
+    ).toHaveLength(2);
+  });
+
+  it('定点・フィット・ホームと投影のボタンを同じビューポートで提供する', () => {
+    fixture = TestBed.createComponent(MeshViewport);
+    fixture.componentRef.setInput('jobId', 'job-a');
+    fixture.componentRef.setInput('versionId', 'version-b');
+    fixture.detectChanges();
+    http.expectOne('/api/jobs/job-a/versions/version-b/mesh').flush(testObj);
+    fixture.detectChanges();
+
+    const cameraControls = fixture.nativeElement.querySelector(
+      '[aria-label="視点操作"]',
+    ) as HTMLElement;
+    const buttons = Array.from(cameraControls.querySelectorAll('button')) as HTMLButtonElement[];
+    expect(buttons.map((button) => button.textContent?.trim())).toEqual([
+      '正面',
+      '背面',
+      '左',
+      '右',
+      '上面',
+      '下面',
+      'フィット',
+      'ホーム',
+    ]);
+    buttons.forEach((button) => button.click());
+    fixture.detectChanges();
+
+    const projectionButtons = Array.from(
+      fixture.nativeElement.querySelectorAll('[aria-label="投影"] button'),
+    ) as HTMLButtonElement[];
+    expect(projectionButtons.map((button) => button.textContent?.trim())).toEqual([
+      '透視投影',
+      '正射影',
+    ]);
+    expect(projectionButtons[0].getAttribute('aria-pressed')).toBe('true');
+    projectionButtons[1].click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.projection()).toBe('orthographic');
+    expect(projectionButtons[1].getAttribute('aria-pressed')).toBe('true');
+    projectionButtons[0].click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.projection()).toBe('perspective');
   });
 
   it('存在しないメッシュ版は説明付きの空状態として扱う', () => {

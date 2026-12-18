@@ -22,7 +22,16 @@
   gap: 0.25rem;
 }
 
-.mode-controls button {
+.camera-controls,
+.projection-controls {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.mode-controls button,
+.camera-controls button,
+.projection-controls button {
   min-height: 2.25rem;
   padding: 0.4rem 0.65rem;
   border: 1px solid var(--border);
@@ -34,12 +43,15 @@
   cursor: pointer;
 }
 
-.mode-controls button[aria-pressed='true'] {
+.mode-controls button[aria-pressed='true'],
+.projection-controls button[aria-pressed='true'] {
   border-color: var(--primary);
   background: color-mix(in oklch, var(--card), var(--accent) 24%);
 }
 
 .mode-controls button:focus-visible,
+.camera-controls button:focus-visible,
+.projection-controls button:focus-visible,
 .grid-toggle input:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
@@ -52,6 +64,12 @@
   color: var(--foreground);
   font-size: 0.8rem;
   white-space: nowrap;
+}
+
+.camera-controls button:disabled,
+.projection-controls button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .viewport-stage {
@@ -91,7 +109,9 @@ canvas {
     flex-direction: column;
   }
 
-  .mode-controls button {
+  .mode-controls button,
+  .camera-controls button,
+  .projection-controls button {
     padding-inline: 0.5rem;
     font-size: 0.72rem;
   }

@@ -22,6 +22,48 @@
       ワイヤーのみ
     </button>
   </div>
+  <div class="camera-controls" role="group" aria-label="視点操作">
+    <button type="button" (click)="setFixedView('front')" [disabled]="loadState() !== 'ready'">
+      正面
+    </button>
+    <button type="button" (click)="setFixedView('back')" [disabled]="loadState() !== 'ready'">
+      背面
+    </button>
+    <button type="button" (click)="setFixedView('left')" [disabled]="loadState() !== 'ready'">
+      左
+    </button>
+    <button type="button" (click)="setFixedView('right')" [disabled]="loadState() !== 'ready'">
+      右
+    </button>
+    <button type="button" (click)="setFixedView('top')" [disabled]="loadState() !== 'ready'">
+      上面
+    </button>
+    <button type="button" (click)="setFixedView('bottom')" [disabled]="loadState() !== 'ready'">
+      下面
+    </button>
+    <button type="button" (click)="fitView()" [disabled]="loadState() !== 'ready'">フィット</button>
+    <button type="button" (click)="setHomeView()" [disabled]="loadState() !== 'ready'">
+      ホーム
+    </button>
+  </div>
+  <div class="projection-controls" role="group" aria-label="投影">
+    <button
+      type="button"
+      [attr.aria-pressed]="projection() === 'perspective'"
+      [disabled]="loadState() !== 'ready'"
+      (click)="setProjection('perspective')"
+    >
+      透視投影
+    </button>
+    <button
+      type="button"
+      [attr.aria-pressed]="projection() === 'orthographic'"
+      [disabled]="loadState() !== 'ready'"
+      (click)="setProjection('orthographic')"
+    >
+      正射影
+    </button>
+  </div>
   <label class="grid-toggle">
     <input type="checkbox" [checked]="gridVisible()" (change)="setGridVisible($event)" />
     参照グリッド
