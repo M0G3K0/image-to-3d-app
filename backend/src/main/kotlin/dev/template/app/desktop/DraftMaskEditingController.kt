@@ -45,6 +45,7 @@ data class MaskCandidateResponse(
 
 data class MaskApiError(val reason: String)
 data class ConfirmDraftResponse(val jobId: String, val cleanupPending: Boolean)
+data class DraftConfirmationResponse(val state: String, val jobId: String?)
 
 /** 下書き単位のマスク編集API。画面操作や表示は扱わない。 */
 @RestController
@@ -58,6 +59,19 @@ class DraftMaskEditingController(
     private val confirmDraftMask: ConfirmDraftMask,
     private val lifecycle: DesktopAppLifecycle
 ) {
+    @GetMapping("/{draftId}/confirmation")
+    fun confirmation(@PathVariable draftId: UUID): ResponseEntity<DraftConfirmationResponse> {
+        val confirmedJobId = drafts.findConfirmedJobId(DraftId(draftId))
+        val response = if (confirmedJobId == null) {
+            DraftConfirmationResponse(state = "unconfirmed", jobId = null)
+        } else {
+            DraftConfirmationResponse(state = "confirmed", jobId = confirmedJobId.value.toString())
+        }
+        return ResponseEntity.ok()
+            .header(HttpHeaders.CACHE_CONTROL, "no-store")
+            .body(response)
+    }
+
     @PostMapping("/{draftId}/mask-candidates", consumes = [MediaType.APPLICATION_JSON_VALUE])
     fun submitCandidate(
         @PathVariable draftId: UUID,

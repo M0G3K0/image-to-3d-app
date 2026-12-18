@@ -184,6 +184,42 @@ class DraftMaskEditingControllerTest {
     }
 
     @Test
+    fun `確定前のDraftId照会は未確定を返す`() {
+        val fixture = fixture()
+
+        val responseBody = fixture.mvc.perform(get("/api/drafts/${fixture.draftId}/confirmation"))
+            .andExpect(status().isOk)
+            .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+            .andReturn().response.contentAsString
+
+        assertEquals(
+            DraftConfirmationResponse(state = "unconfirmed", jobId = null),
+            jacksonObjectMapper().readValue(responseBody, DraftConfirmationResponse::class.java)
+        )
+    }
+
+    @Test
+    fun `下書き削除後もDraftIdから確定済みJobIdを照会できる`() {
+        val fixture = fixture()
+        fixture.mvc.perform(
+            post("/api/drafts/${fixture.draftId}/confirm")
+                .header(HttpHeaders.ORIGIN, fixture.origin)
+                .contentType(MediaType.IMAGE_PNG)
+                .content(png(2, 1, BufferedImage.TYPE_BYTE_GRAY, 5))
+        ).andExpect(status().isCreated)
+
+        assertEquals(null, fixture.drafts.findById(DraftId(fixture.draftId)))
+        val responseBody = fixture.mvc.perform(get("/api/drafts/${fixture.draftId}/confirmation"))
+            .andExpect(status().isOk)
+            .andReturn().response.contentAsString
+
+        assertEquals(
+            DraftConfirmationResponse(state = "confirmed", jobId = JobId(uuid(60)).value.toString()),
+            jacksonObjectMapper().readValue(responseBody, DraftConfirmationResponse::class.java)
+        )
+    }
+
+    @Test
     fun `編集状態APIは寸法不一致とカラーPNGを拒否する`() {
         val fixture = fixture()
 
