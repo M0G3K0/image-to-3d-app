@@ -58,7 +58,8 @@ class FileSystemDraftStoreTest {
 
     @Test
     fun `現在の下書きは再起動後に復元し古い下書きの削除では新しい選択を消さない`() {
-        val store = draftStore()
+        var nextId = 0
+        val store = draftStore(nextDraftId = { DraftId(uuid(++nextId)) })
         val first = store.createFromImage(DraftImageImport(byteArrayOf(1), png(1, 1, BufferedImage.TYPE_INT_RGB), 1, 1))
         val latest = store.createFromImage(DraftImageImport(byteArrayOf(2), png(1, 1, BufferedImage.TYPE_INT_RGB), 1, 1))
 
@@ -272,12 +273,15 @@ class FileSystemDraftStoreTest {
         Files.list(assetDirectory).use { entries -> assertTrue(entries.findAny().isEmpty) }
     }
 
-    private fun draftStore(jobs: FileSystemJobStore = FileSystemJobStore(temp)) = FileSystemDraftStore(
+    private fun draftStore(
+        jobs: FileSystemJobStore = FileSystemJobStore(temp),
+        nextDraftId: () -> DraftId = { DraftId(uuid(1)) }
+    ) = FileSystemDraftStore(
         root = temp,
         jobs = jobs,
         jobInputAssets = FileSystemJobInputAssetStore(temp, jobs),
         writes = DraftFileWriteCoordinator(temp),
-        nextDraftId = { DraftId(uuid(1)) }
+        nextDraftId = nextDraftId
     )
 
     private fun png(width: Int, height: Int, imageType: Int): ByteArray {
