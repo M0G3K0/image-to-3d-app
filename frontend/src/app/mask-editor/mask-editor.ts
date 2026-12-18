@@ -1,0 +1,724 @@
+import { CommonModule } from '@angular/common';
+import { Component, ElementRef, OnDestroy, ViewChild } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { decode as decodePng, encode as encodePng } from 'fast-png';
+import { HttpErrorResponse } from '@angular/common/http';
+import { MaskCandidateResponse, MaskEditorApi, MaskPoint } from './mask-editor-api';
+import {
+  ImageImportError,
+  ImageImportService,
+  MAX_IMAGE_FILE_BYTES,
+  MAX_IMAGE_PIXELS,
+  PreparedDraftImage,
+} from './image-import';
+
+type MaskTool = 'candidate-include' | 'candidate-exclude' | 'brush-add' | 'brush-remove';
+type OverlayView = 'edited' | 'candidate';
+
+const CURRENT_DRAFT_KEY = 'image-to-3d.mask-editor.current-draft';
+const MAX_HISTORY_ENTRIES = 8;
+const CANDIDATE_POLL_INTERVAL_MS = 500;
+const MAX_CANDIDATE_POLLS = 40;
+
+@Component({
+  selector: 'app-mask-editor',
+  standalone: true,
+  imports: [CommonModule, FormsModule],
+  templateUrl: './mask-editor.html',
+  styleUrl: './mask-editor.scss',
+})
+export class MaskEditor implements OnDestroy {
+  @ViewChild('editedCanvas') private editedCanvas?: ElementRef<HTMLCanvasElement>;
+  @ViewChild('candidateCanvas') private candidateCanvas?: ElementRef<HTMLCanvasElement>;
+
+  draftId = '';
+  imageUrl = '';
+  width = 0;
+  height = 0;
+  zoom = 1;
+  overlayOpacity = 0.5;
+  brushSize = 24;
+  tool: MaskTool = 'candidate-include';
+  overlayView: OverlayView = 'edited';
+  message = 'PNG、JPEG、WebPの画像を選択してください。';
+  candidateMessage = '';
+  animatedImageNotice = false;
+  importing = false;
+  loading = false;
+  maskStateReady = false;
+  saving = false;
+  confirming = false;
+  dirty = false;
+  candidatePending = false;
+  candidateAvailable = false;
+  candidateExecutionId = '';
+  cleanupPending = false;
+
+  private objectUrl = '';
+  private inputImageBlob: Blob | undefined;
+  private pixels: Uint8Array<ArrayBufferLike> = new Uint8Array();
+  private candidatePixels = new Uint8Array();
+  private includePoints: MaskPoint[] = [];
+  private excludePoints: MaskPoint[] = [];
+  private undoHistory: Uint8Array[] = [];
+  private redoHistory: Uint8Array[] = [];
+  private strokeBefore: Uint8Array | undefined;
+  private lastStrokePoint: MaskPoint | undefined;
+  private candidateTimer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(
+    private readonly api: MaskEditorApi,
+    private readonly imageImport: ImageImportService,
+  ) {
+    this.restoreLastDraft();
+  }
+
+  ngOnDestroy(): void {
+    if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
+    if (this.candidateTimer) clearTimeout(this.candidateTimer);
+  }
+
+  get maxFileBytes(): number {
+    return MAX_IMAGE_FILE_BYTES;
+  }
+
+  get undoAvailable(): boolean {
+    return this.maskStateReady && this.undoHistory.length > 0 && !this.saving;
+  }
+
+  get redoAvailable(): boolean {
+    return this.maskStateReady && this.redoHistory.length > 0 && !this.saving;
+  }
+
+  get canConfirm(): boolean {
+    return (
+      Boolean(this.draftId) &&
+      this.maskStateReady &&
+      this.hasNonEmptyMask() &&
+      !this.dirty &&
+      !this.saving &&
+      !this.confirming
+    );
+  }
+
+  get baseWidth(): number {
+    return this.width > 0 ? Math.min(800, this.width) : 0;
+  }
+
+  get baseHeight(): number {
+    return this.width > 0 ? (this.height * this.baseWidth) / this.width : 0;
+  }
+
+  get stageWidth(): number {
+    return this.baseWidth * this.zoom;
+  }
+
+  get stageHeight(): number {
+    return this.baseHeight * this.zoom;
+  }
+
+  async onFileSelected(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    this.importing = true;
+    this.message = '画像の形式、寸法、向きを確認しています。';
+    try {
+      const prepared = await this.imageImport.prepare(file);
+      this.createDraft(prepared);
+    } catch (failure) {
+      this.message = this.imageImportFailureMessage(failure);
+      this.importing = false;
+    }
+  }
+
+  selectTool(tool: MaskTool): void {
+    if (
+      !this.maskStateReady ||
+      this.saving ||
+      this.confirming ||
+      (tool.startsWith('candidate-') && this.candidatePending)
+    )
+      return;
+    this.tool = tool;
+  }
+
+  setZoom(value: string): void {
+    this.zoom = Number(value);
+  }
+
+  setOpacity(value: string): void {
+    this.overlayOpacity = Number(value) / 100;
+    this.renderOverlays();
+  }
+
+  setBrushSize(value: string): void {
+    this.brushSize = Number(value);
+  }
+
+  startPointer(event: PointerEvent): void {
+    if (
+      !this.draftId ||
+      !this.maskStateReady ||
+      this.loading ||
+      this.importing ||
+      this.saving ||
+      this.confirming
+    )
+      return;
+    const point = this.imagePoint(event);
+    if (!point) return;
+    if (this.tool === 'candidate-include' || this.tool === 'candidate-exclude') {
+      if (this.candidatePending) return;
+      if (this.tool === 'candidate-include') this.includePoints = [...this.includePoints, point];
+      else this.excludePoints = [...this.excludePoints, point];
+      this.requestCandidate();
+      return;
+    }
+    this.strokeBefore = this.pixels.slice();
+    this.lastStrokePoint = point;
+    this.stamp(point, this.tool === 'brush-add' ? 255 : 0);
+    (event.currentTarget as HTMLCanvasElement).setPointerCapture?.(event.pointerId);
+    event.preventDefault();
+    this.renderOverlays();
+  }
+
+  movePointer(event: PointerEvent): void {
+    if (!this.strokeBefore || !this.lastStrokePoint) return;
+    const point = this.imagePoint(event);
+    if (!point) return;
+    this.paintSegment(this.lastStrokePoint, point, this.tool === 'brush-add' ? 255 : 0);
+    this.lastStrokePoint = point;
+    event.preventDefault();
+    this.renderOverlays();
+  }
+
+  finishPointer(event: PointerEvent): void {
+    if (!this.strokeBefore) return;
+    const before = this.strokeBefore;
+    this.strokeBefore = undefined;
+    this.lastStrokePoint = undefined;
+    if (!this.samePixels(before, this.pixels)) {
+      this.rememberUndo(before);
+      this.redoHistory = [];
+      this.persistMask();
+    }
+    (event.currentTarget as HTMLCanvasElement).releasePointerCapture?.(event.pointerId);
+  }
+
+  clearMask(): void {
+    if (!this.maskStateReady) return;
+    this.replaceMask(new Uint8Array(this.width * this.height));
+  }
+
+  selectAll(): void {
+    if (!this.maskStateReady) return;
+    this.replaceMask(new Uint8Array(this.width * this.height).fill(255));
+  }
+
+  undo(): void {
+    if (!this.maskStateReady) return;
+    const previous = this.undoHistory.pop();
+    if (!previous || this.saving) return;
+    this.redoHistory.push(this.encodeMask(this.pixels));
+    this.setPixels(this.decodeMask(previous));
+    this.persistMask();
+  }
+
+  redo(): void {
+    if (!this.maskStateReady) return;
+    const next = this.redoHistory.pop();
+    if (!next || this.saving) return;
+    this.rememberUndo(this.pixels);
+    this.setPixels(this.decodeMask(next));
+    this.persistMask();
+  }
+
+  adoptCandidate(): void {
+    if (
+      !this.maskStateReady ||
+      !this.candidateAvailable ||
+      !this.candidatePixels.length ||
+      this.saving
+    )
+      return;
+    this.rememberUndo(this.pixels);
+    this.redoHistory = [];
+    this.setPixels(this.candidatePixels.slice());
+    this.candidateAvailable = false;
+    this.overlayView = 'edited';
+    this.candidateMessage = '候補を一つの編集として採用しました。';
+    this.persistMask();
+  }
+
+  showCandidate(): void {
+    if (this.candidateAvailable) {
+      this.overlayView = 'candidate';
+      this.renderOverlays();
+    }
+  }
+
+  showEditedMask(): void {
+    this.overlayView = 'edited';
+    this.renderOverlays();
+  }
+
+  retryCandidateInquiry(): void {
+    if (
+      !this.maskStateReady ||
+      !this.draftId ||
+      !this.candidateExecutionId ||
+      this.candidatePending
+    )
+      return;
+    this.candidatePending = true;
+    this.inquireCandidate(this.draftId, this.candidateExecutionId, 0);
+  }
+
+  confirmMask(): void {
+    if (!this.draftId || !this.maskStateReady || this.saving || this.dirty || this.confirming)
+      return;
+    if (!this.hasNonEmptyMask()) {
+      this.message = 'マスクが空です。範囲を選択してから確定してください。';
+      return;
+    }
+    this.confirming = true;
+    this.message = '確定マスクをジョブ入力へ登録しています。';
+    this.api.confirm(this.draftId, this.encodeMaskBlob(this.pixels)).subscribe({
+      next: (result) => {
+        this.confirming = false;
+        this.cleanupPending = result.cleanupPending;
+        localStorage.removeItem(CURRENT_DRAFT_KEY);
+        this.draftId = '';
+        this.message = result.cleanupPending
+          ? `ジョブ ${result.jobId} を作成しました。下書きの後片付けは次回要求時に再試行されます。`
+          : `ジョブ ${result.jobId} を作成し、確定しました。`;
+      },
+      error: (failure: HttpErrorResponse) => {
+        this.confirming = false;
+        this.message =
+          failure.status === 400
+            ? '空または不正なマスクは確定できません。'
+            : 'マスクを確定できませんでした。下書きは保持されています。';
+      },
+    });
+  }
+
+  private createDraft(prepared: PreparedDraftImage): void {
+    this.api.createDraft(prepared).subscribe({
+      next: (created) => {
+        this.animatedImageNotice = prepared.animated;
+        localStorage.setItem(CURRENT_DRAFT_KEY, created.draftId);
+        this.importing = false;
+        this.openDraft(created.draftId);
+      },
+      error: () => {
+        this.importing = false;
+        this.message = '画像を下書きへ保存できませんでした。入力画像は変更していません。';
+      },
+    });
+  }
+
+  private restoreLastDraft(): void {
+    const draftId = localStorage.getItem(CURRENT_DRAFT_KEY);
+    if (draftId) this.openDraft(draftId);
+  }
+
+  private openDraft(draftId: string): void {
+    this.loading = true;
+    this.maskStateReady = false;
+    this.draftId = draftId;
+    this.message = '下書き画像を読み込んでいます。';
+    this.api.getInputImage(draftId).subscribe({
+      next: (response) => {
+        if (!response.body) {
+          this.failDraftLoad('下書き画像を読み込めませんでした。');
+          return;
+        }
+        this.width = Number(response.headers.get('X-Image-Width'));
+        this.height = Number(response.headers.get('X-Image-Height'));
+        if (!this.width || !this.height || this.width * this.height > MAX_IMAGE_PIXELS) {
+          this.failDraftLoad('下書き画像の寸法が不正です。');
+          return;
+        }
+        this.inputImageBlob = response.body;
+        if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
+        this.objectUrl = URL.createObjectURL(response.body);
+        this.imageUrl = this.objectUrl;
+        this.pixels = new Uint8Array(this.width * this.height);
+        this.candidatePixels = new Uint8Array();
+        this.undoHistory = [];
+        this.redoHistory = [];
+        this.dirty = false;
+        this.loading = false;
+        this.restoreMaskState(draftId);
+      },
+      error: (failure: HttpErrorResponse) => {
+        this.failDraftLoad(
+          failure.status === 404
+            ? '下書きは既に確定または削除されています。画像を選び直してください。'
+            : '下書き画像を取得できませんでした。',
+        );
+      },
+    });
+  }
+
+  private restoreMaskState(draftId: string): void {
+    this.api.restoreMask(draftId).subscribe({
+      next: async (response) => {
+        if (response.status === 204) {
+          const initialMask = await this.initialMaskFromInputImage();
+          this.setPixels(initialMask);
+          this.maskStateReady = true;
+          this.message = initialMask.some((sample) => sample > 0)
+            ? '透明度から初期マスクを作りました。内容を確認して修正してください。'
+            : '下書きを開きました。候補を求めるか、マスクを指定してください。';
+          this.renderOverlays();
+          return;
+        }
+        if (!response.body) {
+          this.setPixels(await this.initialMaskFromInputImage());
+          this.maskStateReady = true;
+          this.message = '保存済みマスクを取得できませんでした。新しい編集を始めてください。';
+          return;
+        }
+        try {
+          const restored = this.decodeMask(new Uint8Array(await response.body.arrayBuffer()));
+          this.setPixels(restored);
+          this.maskStateReady = true;
+          this.message =
+            response.headers.get('X-Unsaved-Edits-May-Have-Been-Lost') === 'true'
+              ? '保存済みマスクを復元しました。保存後の編集が失われた可能性があります。'
+              : '保存済みマスクを復元しました。';
+        } catch {
+          this.setPixels(await this.initialMaskFromInputImage());
+          this.maskStateReady = true;
+          this.message =
+            '保存済みマスクを復元できません。記録を変更せず、新しい編集を始められます。';
+        }
+      },
+      error: async (failure: HttpErrorResponse) => {
+        if (
+          failure.status === 409 &&
+          failure.headers.get('X-Draft-Mask-State') === 'unrestorable'
+        ) {
+          this.setPixels(await this.initialMaskFromInputImage());
+          this.maskStateReady = true;
+          this.message =
+            '保存済みマスクを復元できません。記録を変更せず、新しい編集を始められます。';
+        } else {
+          this.message = 'マスクの保存状態を確認できません。安全のため編集を開始していません。';
+        }
+      },
+    });
+  }
+
+  private requestCandidate(): void {
+    if (!this.draftId || this.candidatePending) return;
+    if (this.includePoints.length === 0) {
+      this.candidateMessage = '候補推定には含める点を1つ以上置いてください。';
+      return;
+    }
+    this.candidatePending = true;
+    this.candidateAvailable = false;
+    this.overlayView = 'edited';
+    this.candidateMessage = '候補の推定を受け付けています。';
+    this.api.submitCandidate(this.draftId, this.includePoints, this.excludePoints).subscribe({
+      next: (response) => {
+        this.candidateExecutionId = response.executionId;
+        this.handleCandidateResponse(this.draftId, response, 0);
+      },
+      error: (failure: HttpErrorResponse) => {
+        this.candidatePending = false;
+        this.candidateMessage =
+          failure.status === 409
+            ? 'ワーカーが処理中です。候補は上書きせず、同じ操作で再度依頼してください。'
+            : '候補を依頼できませんでした。現在のブラシ編集は保持されています。';
+      },
+    });
+  }
+
+  private inquireCandidate(draftId: string, executionId: string, count: number): void {
+    this.api.inquireCandidate(draftId, executionId).subscribe({
+      next: (response) => this.handleCandidateResponse(draftId, response, count),
+      error: () => {
+        this.candidatePending = false;
+        this.candidateMessage = '候補の状態を確認できません。同じ実行IDで再照会できます。';
+      },
+    });
+  }
+
+  private handleCandidateResponse(
+    draftId: string,
+    response: MaskCandidateResponse,
+    count: number,
+  ): void {
+    this.candidateExecutionId = response.executionId;
+    if (response.state === 'succeeded' && response.candidateImageUrl) {
+      this.api.getCandidateImage(draftId, response.executionId).subscribe({
+        next: async (blob) => {
+          try {
+            const decoded = decodePng(new Uint8Array(await blob.arrayBuffer()));
+            if (
+              decoded.channels !== 1 ||
+              decoded.width !== this.width ||
+              decoded.height !== this.height
+            ) {
+              throw new Error('候補PNGの形式または寸法が一致しない');
+            }
+            this.candidatePixels = Uint8Array.from(decoded.data, (sample) =>
+              sample > 0 ? 255 : 0,
+            );
+            this.candidateAvailable = true;
+            this.candidatePending = false;
+            this.candidateMessage =
+              '候補を別表示に読み込みました。内容を確認して採用してください。';
+            this.renderOverlays();
+          } catch {
+            this.candidatePending = false;
+            this.candidateMessage =
+              '候補画像を読み取れませんでした。現在の編集は保持されています。';
+          }
+        },
+        error: () => {
+          this.candidatePending = false;
+          this.candidateMessage = '候補画像を取得できませんでした。現在の編集は保持されています。';
+        },
+      });
+      return;
+    }
+    if (response.state === 'failed') {
+      this.candidatePending = false;
+      this.candidateMessage = `候補を作れませんでした${response.failureReason ? `: ${response.failureReason}` : '。ブラシで編集できます。'}`;
+      return;
+    }
+    if (count >= MAX_CANDIDATE_POLLS) {
+      this.candidatePending = false;
+      this.candidateMessage = '候補の状態を確認できません。再送せず、同じ実行IDで再照会できます。';
+      return;
+    }
+    this.candidateMessage =
+      response.state === 'unknown'
+        ? '候補状態を確認できません。同じ実行IDで再照会しています。'
+        : '候補を推定しています。';
+    this.candidateTimer = setTimeout(
+      () => this.inquireCandidate(draftId, response.executionId, count + 1),
+      CANDIDATE_POLL_INTERVAL_MS,
+    );
+  }
+
+  private persistMask(): void {
+    if (!this.draftId || !this.maskStateReady || this.saving) return;
+    const draftId = this.draftId;
+    this.saving = true;
+    this.dirty = true;
+    this.message = 'マスクの編集状態を保存しています。';
+    this.api.saveMask(draftId, this.encodeMaskBlob(this.pixels)).subscribe({
+      next: () => {
+        this.saving = false;
+        this.dirty = false;
+        this.message = 'マスクの編集状態を保存しました。';
+      },
+      error: () => {
+        this.saving = false;
+        this.dirty = true;
+        this.message = 'マスクの保存に失敗しました。確定前に保存状態を確認してください。';
+      },
+    });
+  }
+
+  private replaceMask(next: Uint8Array): void {
+    if (
+      !this.draftId ||
+      !this.maskStateReady ||
+      this.saving ||
+      this.confirming ||
+      this.samePixels(this.pixels, next)
+    )
+      return;
+    this.rememberUndo(this.pixels);
+    this.redoHistory = [];
+    this.setPixels(next);
+    this.persistMask();
+  }
+
+  private setPixels(next: Uint8Array): void {
+    this.pixels = next;
+    this.renderOverlays();
+  }
+
+  private async initialMaskFromInputImage(): Promise<Uint8Array> {
+    const empty = new Uint8Array(this.width * this.height);
+    if (!this.inputImageBlob) return empty;
+    try {
+      const decoded = decodePng(new Uint8Array(await this.inputImageBlob.arrayBuffer()));
+      if (decoded.width !== this.width || decoded.height !== this.height) return empty;
+      const alphaChannel = decoded.channels === 4 ? 3 : decoded.channels === 2 ? 1 : -1;
+      if (alphaChannel < 0) return empty;
+      let containsTransparency = false;
+      for (let index = alphaChannel; index < decoded.data.length; index += decoded.channels) {
+        if (decoded.data[index] < 255) {
+          containsTransparency = true;
+          break;
+        }
+      }
+      if (!containsTransparency) return empty;
+      const initial = new Uint8Array(this.width * this.height);
+      for (let pixel = 0; pixel < initial.length; pixel++) {
+        initial[pixel] = decoded.data[pixel * decoded.channels + alphaChannel] > 0 ? 255 : 0;
+      }
+      return initial;
+    } catch {
+      return empty;
+    }
+  }
+
+  private renderOverlays(): void {
+    this.renderOverlay(
+      this.editedCanvas?.nativeElement,
+      this.overlayView === 'edited' ? this.pixels : new Uint8Array(),
+      [246, 82, 78],
+    );
+    this.renderOverlay(
+      this.candidateCanvas?.nativeElement,
+      this.overlayView === 'candidate' ? this.candidatePixels : new Uint8Array(),
+      [66, 205, 180],
+    );
+  }
+
+  private renderOverlay(
+    canvas: HTMLCanvasElement | undefined,
+    samples: Uint8Array,
+    color: [number, number, number],
+  ): void {
+    if (!canvas || !this.width || !this.height) return;
+    if (canvas.width !== this.width || canvas.height !== this.height) {
+      canvas.width = this.width;
+      canvas.height = this.height;
+    }
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    const image = context.createImageData(this.width, this.height);
+    for (let index = 0; index < this.width * this.height; index++) {
+      const coverage = samples[index] ?? 0;
+      const offset = index * 4;
+      image.data[offset] = color[0];
+      image.data[offset + 1] = color[1];
+      image.data[offset + 2] = color[2];
+      image.data[offset + 3] = Math.round((coverage / 255) * this.overlayOpacity * 220);
+    }
+    context.putImageData(image, 0, 0);
+  }
+
+  private imagePoint(event: PointerEvent): MaskPoint | undefined {
+    const canvas = event.currentTarget as HTMLCanvasElement;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return undefined;
+    const x = Math.floor(((event.clientX - rect.left) / rect.width) * this.width);
+    const y = Math.floor(((event.clientY - rect.top) / rect.height) * this.height);
+    if (x < 0 || y < 0 || x >= this.width || y >= this.height) return undefined;
+    return { x, y };
+  }
+
+  private paintSegment(from: MaskPoint, to: MaskPoint, value: number): void {
+    const distance = Math.hypot(to.x - from.x, to.y - from.y);
+    const step = Math.max(1, this.brushSize / 3);
+    const count = Math.max(1, Math.ceil(distance / step));
+    for (let index = 0; index <= count; index++) {
+      const ratio = index / count;
+      this.stamp(
+        {
+          x: Math.round(from.x + (to.x - from.x) * ratio),
+          y: Math.round(from.y + (to.y - from.y) * ratio),
+        },
+        value,
+      );
+    }
+  }
+
+  private stamp(center: MaskPoint, value: number): void {
+    const radius = Math.max(1, this.brushSize / 2);
+    const radiusSquared = radius * radius;
+    const minX = Math.max(0, Math.floor(center.x - radius));
+    const maxX = Math.min(this.width - 1, Math.ceil(center.x + radius));
+    const minY = Math.max(0, Math.floor(center.y - radius));
+    const maxY = Math.min(this.height - 1, Math.ceil(center.y + radius));
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        const dx = x - center.x;
+        const dy = y - center.y;
+        if (dx * dx + dy * dy <= radiusSquared) this.pixels[y * this.width + x] = value;
+      }
+    }
+  }
+
+  private encodeMask(pixels: Uint8Array): Uint8Array {
+    return encodePng({
+      width: this.width,
+      height: this.height,
+      data: pixels,
+      channels: 1,
+      depth: 8,
+    });
+  }
+
+  private encodeMaskBlob(pixels: Uint8Array): Blob {
+    const encoded = this.encodeMask(pixels);
+    const buffer = encoded.buffer.slice(
+      encoded.byteOffset,
+      encoded.byteOffset + encoded.byteLength,
+    ) as ArrayBuffer;
+    return new Blob([buffer], { type: 'image/png' });
+  }
+
+  private decodeMask(bytes: Uint8Array): Uint8Array {
+    const decoded = decodePng(bytes);
+    if (decoded.channels !== 1 || decoded.width !== this.width || decoded.height !== this.height) {
+      throw new Error('保存済みマスクの形式または寸法が一致しない');
+    }
+    return Uint8Array.from(decoded.data, (sample) => (sample > 0 ? 255 : 0));
+  }
+
+  private rememberUndo(pixels: Uint8Array): void {
+    this.undoHistory.push(this.encodeMask(pixels));
+    if (this.undoHistory.length > MAX_HISTORY_ENTRIES) this.undoHistory.shift();
+  }
+
+  private hasNonEmptyMask(): boolean {
+    return this.pixels.some((sample) => sample > 0);
+  }
+
+  private samePixels(left: Uint8Array, right: Uint8Array): boolean {
+    if (left.length !== right.length) return false;
+    for (let index = 0; index < left.length; index++)
+      if (left[index] !== right[index]) return false;
+    return true;
+  }
+
+  private failDraftLoad(message: string): void {
+    this.loading = false;
+    this.draftId = '';
+    this.imageUrl = '';
+    this.width = 0;
+    this.height = 0;
+    localStorage.removeItem(CURRENT_DRAFT_KEY);
+    this.message = message;
+  }
+
+  private imageImportFailureMessage(failure: unknown): string {
+    if (failure instanceof ImageImportError) {
+      switch (failure.reason) {
+        case 'unsupported_format':
+          return 'PNG、JPEG、WebPの画像を選択してください。';
+        case 'too_large':
+          return `画像は20 MiB以下、展開後は${MAX_IMAGE_PIXELS.toLocaleString()}画素以下にしてください。`;
+        case 'decoder_unavailable':
+          return 'このブラウザーでは画像を読み込めません。対応ブラウザーで開き直してください。';
+        case 'invalid_image':
+          return '画像を読み取れません。壊れていないPNG、JPEG、WebPを選択してください。';
+      }
+    }
+    return '画像を読み取れません。PNG、JPEG、WebPを選択してください。';
+  }
+}

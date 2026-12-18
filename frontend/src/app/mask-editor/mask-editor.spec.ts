@@ -1,0 +1,328 @@
+import { HttpErrorResponse, HttpHeaders, HttpResponse } from '@angular/common/http';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { decode, encode } from 'fast-png';
+import { of, throwError } from 'rxjs';
+import { ImageImportService, PreparedDraftImage } from './image-import';
+import { MaskEditorApi } from './mask-editor-api';
+import { MaskEditor } from './mask-editor';
+
+describe('MaskEditor', () => {
+  type ApiMethod =
+    | 'createDraft'
+    | 'getInputImage'
+    | 'restoreMask'
+    | 'saveMask'
+    | 'submitCandidate'
+    | 'inquireCandidate'
+    | 'getCandidateImage'
+    | 'confirm';
+  type ApiMock = { [Method in ApiMethod]: ReturnType<typeof vi.fn> };
+  let api: ApiMock;
+  let imageImport: { prepare: ReturnType<typeof vi.fn> };
+  let fixture: ComponentFixture<MaskEditor>;
+  let context: {
+    createImageData: ReturnType<typeof vi.fn>;
+    putImageData: ReturnType<typeof vi.fn>;
+  };
+  let oldCanvasContext: PropertyDescriptor | undefined;
+  let oldCreateObjectUrl: PropertyDescriptor | undefined;
+  let oldRevokeObjectUrl: PropertyDescriptor | undefined;
+
+  beforeEach(() => {
+    localStorage.clear();
+    context = {
+      createImageData: vi.fn(() => ({ data: new Uint8ClampedArray(2 * 2 * 4) })),
+      putImageData: vi.fn(),
+    };
+    oldCanvasContext = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'getContext');
+    Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+      configurable: true,
+      value: vi.fn(() => context),
+    });
+    oldCreateObjectUrl = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+    oldRevokeObjectUrl = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => 'blob:oriented'),
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
+
+    api = {
+      createDraft: vi.fn().mockReturnValue(
+        of({
+          draftId: 'draft-1',
+          width: 2,
+          height: 2,
+          inputImageUrl: '/api/drafts/draft-1/input-image',
+        }),
+      ),
+      getInputImage: vi.fn().mockReturnValue(
+        of(
+          new HttpResponse({
+            body: new Blob(['oriented'], { type: 'image/png' }),
+            headers: new HttpHeaders({ 'X-Image-Width': '2', 'X-Image-Height': '2' }),
+          }),
+        ),
+      ),
+      restoreMask: vi.fn().mockReturnValue(of(new HttpResponse<Blob>({ status: 204 }))),
+      saveMask: vi.fn().mockReturnValue(of(undefined)),
+      submitCandidate: vi.fn().mockReturnValue(
+        of({
+          executionId: 'exec-1',
+          state: 'succeeded',
+          failureReason: null,
+          candidateImageUrl: '/candidate.png',
+        }),
+      ),
+      inquireCandidate: vi.fn(),
+      getCandidateImage: vi.fn().mockReturnValue(of(grayPng(2, 2, [255, 0, 0, 255]))),
+      confirm: vi.fn().mockReturnValue(of({ jobId: 'job-1', cleanupPending: false })),
+    };
+    imageImport = { prepare: vi.fn().mockResolvedValue(preparedImage()) };
+    TestBed.configureTestingModule({
+      imports: [MaskEditor],
+      providers: [
+        { provide: MaskEditorApi, useValue: api },
+        { provide: ImageImportService, useValue: imageImport },
+      ],
+    });
+    fixture = TestBed.createComponent(MaskEditor);
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    fixture.destroy();
+    restoreDescriptor(HTMLCanvasElement.prototype, 'getContext', oldCanvasContext);
+    restoreDescriptor(URL, 'createObjectURL', oldCreateObjectUrl);
+    restoreDescriptor(URL, 'revokeObjectURL', oldRevokeObjectUrl);
+    localStorage.clear();
+  });
+
+  it('候補を別に取得・表示し、採用だけで編集内容を置き換えてグレースケールPNGとして保存する', async () => {
+    await importImage(fixture);
+    const canvas = editedCanvas(fixture);
+    fixture.componentInstance.startPointer(pointerEvent(canvas, 0.5, 0.5));
+    expect(api.submitCandidate).toHaveBeenCalledWith('draft-1', [{ x: 0, y: 0 }], []);
+    await settle();
+
+    expect(fixture.componentInstance.candidateAvailable).toBe(true);
+    expect(fixture.componentInstance.canConfirm).toBe(false);
+    const edited = fixture.componentInstance as unknown as { pixels: Uint8Array };
+    expect(edited.pixels).toEqual(new Uint8Array(4));
+
+    fixture.componentInstance.adoptCandidate();
+    expect(api.saveMask).toHaveBeenCalledOnce();
+    const saved = api.saveMask.mock.calls[0][1] as Blob;
+    const decoded = decode(new Uint8Array(await saved.arrayBuffer()));
+    expect(saved.type).toBe('image/png');
+    expect(decoded.channels).toBe(1);
+    expect(decoded.width).toBe(2);
+    expect(decoded.height).toBe(2);
+    expect(Array.from(decoded.data)).toEqual([255, 0, 0, 255]);
+    expect(fixture.componentInstance.canConfirm).toBe(true);
+  });
+
+  it('透明画素がある画像ではalpha>0を初期マスクにし、完全不透明画像は空から始める', async () => {
+    api.getInputImage.mockReturnValue(
+      of(
+        new HttpResponse({
+          body: rgbaPng(2, 2, [10, 20, 30, 0, 10, 20, 30, 1, 10, 20, 30, 128, 10, 20, 30, 255]),
+          headers: new HttpHeaders({ 'X-Image-Width': '2', 'X-Image-Height': '2' }),
+        }),
+      ),
+    );
+    await importImage(fixture);
+    const pixels = (fixture.componentInstance as unknown as { pixels: Uint8Array }).pixels;
+    expect(Array.from(pixels)).toEqual([0, 255, 255, 255]);
+    expect(fixture.componentInstance.message).toContain('透明度から初期マスク');
+
+    api.getInputImage.mockReturnValue(
+      of(
+        new HttpResponse({
+          body: rgbaPng(2, 2, new Array(4).fill([10, 20, 30, 255]).flat()),
+          headers: new HttpHeaders({ 'X-Image-Width': '2', 'X-Image-Height': '2' }),
+        }),
+      ),
+    );
+    await fixture.componentInstance.onFileSelected({
+      target: { files: [preparedImage().originalFile], value: 'selected.png' },
+    } as unknown as Event);
+    await waitForRestore(fixture);
+    fixture.detectChanges();
+    const opaquePixels = (fixture.componentInstance as unknown as { pixels: Uint8Array }).pixels;
+    expect(Array.from(opaquePixels)).toEqual([0, 0, 0, 0]);
+  });
+
+  it('除く点だけでは候補を送らず、含める点を加えた後に両方の点を送る', async () => {
+    await importImage(fixture);
+    const component = fixture.componentInstance;
+    const canvas = editedCanvas(fixture);
+    component.selectTool('candidate-exclude');
+    component.startPointer(pointerEvent(canvas, 1.5, 1.5));
+    expect(api.submitCandidate).not.toHaveBeenCalled();
+    expect(component.candidateMessage).toContain('含める点を1つ以上');
+
+    component.selectTool('candidate-include');
+    component.startPointer(pointerEvent(canvas, 0.5, 0.5));
+    expect(api.submitCandidate).toHaveBeenCalledWith('draft-1', [{ x: 0, y: 0 }], [{ x: 1, y: 1 }]);
+  });
+
+  it('拡大・重ね表示・ブラシ径を調整し、拡大後も元画像座標へ候補点を置く', async () => {
+    await importImage(fixture);
+    const component = fixture.componentInstance;
+    component.setZoom('2');
+    component.setOpacity('75');
+    component.setBrushSize('48');
+
+    expect(component.zoom).toBe(2);
+    expect(component.stageWidth).toBe(4);
+    expect(component.stageHeight).toBe(4);
+    expect(component.overlayOpacity).toBe(0.75);
+    expect(component.brushSize).toBe(48);
+
+    const scaledCanvas = {
+      getBoundingClientRect: () => new DOMRect(0, 0, 4, 4),
+    } as HTMLCanvasElement;
+    component.startPointer(pointerEvent(scaledCanvas, 3.1, 1.9));
+    expect(api.submitCandidate).toHaveBeenCalledWith('draft-1', [{ x: 1, y: 0 }], []);
+  });
+
+  it('空マスクを確定せず、ブラシの追加・削除は個別保存後にだけ確定する', async () => {
+    await importImage(fixture);
+    const component = fixture.componentInstance;
+    component.confirmMask();
+    expect(api.confirm).not.toHaveBeenCalled();
+    expect(component.message).toContain('マスクが空');
+
+    component.selectTool('brush-add');
+    const canvas = editedCanvas(fixture);
+    component.startPointer(pointerEvent(canvas, 0.5, 0.5));
+    component.finishPointer(pointerEvent(canvas, 0.5, 0.5));
+    expect(api.saveMask).toHaveBeenCalledTimes(1);
+    expect(component.canConfirm).toBe(true);
+
+    component.selectTool('brush-remove');
+    component.startPointer(pointerEvent(canvas, 0.5, 0.5));
+    component.finishPointer(pointerEvent(canvas, 0.5, 0.5));
+    expect(api.saveMask).toHaveBeenCalledTimes(2);
+    expect(component.canConfirm).toBe(false);
+    component.confirmMask();
+    expect(api.confirm).not.toHaveBeenCalled();
+
+    component.selectTool('brush-add');
+    component.startPointer(pointerEvent(canvas, 0.5, 0.5));
+    component.finishPointer(pointerEvent(canvas, 0.5, 0.5));
+    component.confirmMask();
+    expect(api.confirm).toHaveBeenCalledOnce();
+    expect(component.message).toContain('job-1');
+  });
+
+  it('復元不能が明示されたときは知らせて新規編集を許す', async () => {
+    api.restoreMask.mockReturnValue(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 409,
+            headers: new HttpHeaders({ 'X-Draft-Mask-State': 'unrestorable' }),
+          }),
+      ),
+    );
+    await importImage(fixture);
+    expect(fixture.componentInstance.message).toContain('復元できません');
+    expect(fixture.componentInstance.maskStateReady).toBe(true);
+    fixture.componentInstance.selectAll();
+    expect(api.saveMask).toHaveBeenCalledOnce();
+  });
+
+  it('復元照会の通信失敗では空マスクで編集・確定できない', async () => {
+    api.restoreMask.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+    await importImage(fixture);
+    expect(fixture.componentInstance.message).toContain('安全のため');
+    expect(fixture.componentInstance.maskStateReady).toBe(false);
+    fixture.componentInstance.selectAll();
+    fixture.componentInstance.confirmMask();
+    expect(api.saveMask).not.toHaveBeenCalled();
+    expect(api.confirm).not.toHaveBeenCalled();
+  });
+});
+
+async function importImage(fixture: ComponentFixture<MaskEditor>): Promise<void> {
+  const file = preparedImage().originalFile;
+  const input = { files: [file], value: 'selected.png' };
+  await fixture.componentInstance.onFileSelected({ target: input } as unknown as Event);
+  await waitForRestore(fixture);
+  fixture.detectChanges();
+}
+
+async function waitForRestore(fixture: ComponentFixture<MaskEditor>): Promise<void> {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const component = fixture.componentInstance;
+    if (component.maskStateReady || component.message.includes('安全のため')) return;
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  }
+  throw new Error('マスク復元が完了しませんでした');
+}
+
+function preparedImage(): PreparedDraftImage & { animated: boolean } {
+  return {
+    originalFile: new File(['original'], 'photo.png', { type: 'image/png' }),
+    orientedPng: new Blob(['oriented'], { type: 'image/png' }),
+    width: 2,
+    height: 2,
+    animated: false,
+  };
+}
+
+function grayPng(width: number, height: number, data: number[]): Blob {
+  const encoded = encode({ width, height, data: Uint8Array.from(data), channels: 1, depth: 8 });
+  return new Blob(
+    [
+      encoded.buffer.slice(
+        encoded.byteOffset,
+        encoded.byteOffset + encoded.byteLength,
+      ) as ArrayBuffer,
+    ],
+    { type: 'image/png' },
+  );
+}
+
+function rgbaPng(width: number, height: number, data: number[]): Blob {
+  const encoded = encode({ width, height, data: Uint8Array.from(data), channels: 4, depth: 8 });
+  return new Blob(
+    [
+      encoded.buffer.slice(
+        encoded.byteOffset,
+        encoded.byteOffset + encoded.byteLength,
+      ) as ArrayBuffer,
+    ],
+    { type: 'image/png' },
+  );
+}
+
+function editedCanvas(fixture: ComponentFixture<MaskEditor>): HTMLCanvasElement {
+  void fixture;
+  return { getBoundingClientRect: () => new DOMRect(0, 0, 2, 2) } as HTMLCanvasElement;
+}
+
+function pointerEvent(canvas: HTMLCanvasElement, clientX: number, clientY: number): PointerEvent {
+  return {
+    currentTarget: canvas,
+    pointerId: 1,
+    clientX,
+    clientY,
+    preventDefault: vi.fn(),
+  } as unknown as PointerEvent;
+}
+
+function restoreDescriptor(
+  target: object,
+  key: string,
+  descriptor: PropertyDescriptor | undefined,
+): void {
+  if (descriptor) Object.defineProperty(target, key, descriptor);
+  else Reflect.deleteProperty(target, key);
+}
+
+function settle(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}

@@ -94,8 +94,11 @@ describe('App', () => {
     fixture.detectChanges();
 
     expect(root.querySelector('#mask-heading')?.textContent).toContain('マスク編集');
-    expect(root.querySelector('.mask-canvas')?.getAttribute('aria-label')).toBe('マスク編集領域');
-    expect(root.textContent).toContain('マスク編集機能は後続作業です。');
+    expect(root.querySelector('.mask-canvas')).not.toBeNull();
+    expect(root.textContent).toContain('マスクを指定・修正');
+    expect(root.querySelector('input[type="file"]')?.getAttribute('accept')).toBe(
+      'image/png,image/jpeg,image/webp',
+    );
     expect(root.querySelector('.workspace-panel.is-active')?.classList).toContain('viewport-panel');
     expect(root.textContent).toContain('操作対象: マスク編集');
 
