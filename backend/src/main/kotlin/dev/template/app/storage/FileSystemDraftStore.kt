@@ -110,6 +110,18 @@ class FileSystemDraftStore(
         readDraftMetadata(draftId)?.confirmedJobId?.let(::parseJobId)
     }
 
+    override fun reserveConfirmationJobId(draftId: DraftId, proposedJobId: JobId): JobId = writes.withDraftWriteLock(draftId) {
+        readConfirmationReceipt(draftId)?.let { return@withDraftWriteLock it }
+        val metadata = readDraftMetadata(draftId) ?: throw NoSuchElementException("下書きが見つからない: $draftId")
+        metadata.confirmedJobId?.let { return@withDraftWriteLock parseJobId(it) }
+        metadata.pendingJobId?.let { return@withDraftWriteLock parseJobId(it) }
+        atomicFileWriter.replace(
+            draftDirectory(draftId).resolve(DRAFT_RECORD_FILE),
+            mapper.writeValueAsBytes(metadata.copy(pendingJobId = proposedJobId.value.toString()))
+        )
+        proposedJobId
+    }
+
     override fun recordConfirmedJobId(draftId: DraftId, jobId: JobId) = writes.withDraftWriteLock(draftId) {
         val receipt = readConfirmationReceipt(draftId)
         if (receipt != null) {
@@ -122,9 +134,11 @@ class FileSystemDraftStore(
             if (existing != jobId) throw IOException("下書きの確定済みジョブIDが一致しない: $draftId")
             return@withDraftWriteLock
         }
+        val pending = metadata.pendingJobId?.let(::parseJobId)
+        if (pending != null && pending != jobId) throw IOException("下書きの確定試行ジョブIDが一致しない: $draftId")
         atomicFileWriter.replace(
             draftDirectory(draftId).resolve(DRAFT_RECORD_FILE),
-            mapper.writeValueAsBytes(metadata.copy(confirmedJobId = jobId.value.toString()))
+            mapper.writeValueAsBytes(metadata.copy(confirmedJobId = jobId.value.toString(), pendingJobId = null))
         )
     }
 
@@ -221,6 +235,7 @@ class FileSystemDraftStore(
         }
         if (metadata.width <= 0 || metadata.height <= 0) throw IOException("下書き画像寸法が不正: $metadataPath")
         metadata.confirmedJobId?.let { parseJobId(it) }
+        metadata.pendingJobId?.let { parseJobId(it) }
         return metadata
     }
 
@@ -232,7 +247,8 @@ class FileSystemDraftStore(
         } else null,
         width = width,
         height = height,
-        confirmedJobId = confirmedJobId?.let(::parseJobId)
+        confirmedJobId = confirmedJobId?.let(::parseJobId),
+        pendingJobId = pendingJobId?.let(::parseJobId)
     )
 
     private fun writeConfirmationReceipt(draftId: DraftId, jobId: JobId) {
@@ -321,7 +337,8 @@ class FileSystemDraftStore(
         val width: Int,
         val height: Int,
         val hasConfirmedMask: Boolean,
-        val confirmedJobId: String? = null
+        val confirmedJobId: String? = null,
+        val pendingJobId: String? = null
     )
 
     private data class PersistedConfirmationReceipt(

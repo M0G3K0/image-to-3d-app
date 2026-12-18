@@ -35,11 +35,12 @@ class ConfirmDraftMaskTest {
         val assets = FileSystemJobInputAssetStore(temp, jobs)
         val useCase = ConfirmDraftMask(
             drafts,
-            RecordJobInput(jobs) { JobId(uuid(10)) },
+            RecordJobInput(jobs),
             assets,
             jobs,
             jobs,
-            DraftFileWriteCoordinator(temp)
+            DraftFileWriteCoordinator(temp),
+            nextConfirmationJobId = { JobId(uuid(10)) }
         )
 
         val result = useCase.execute(draft.id, png(2, 2, BufferedImage.TYPE_BYTE_GRAY, 2))
@@ -85,17 +86,18 @@ class ConfirmDraftMaskTest {
         }
         val useCase = ConfirmDraftMask(
             drafts,
-            RecordJobInput(jobs) { JobId(uuid(10)) },
+            RecordJobInput(jobs),
             failingAssets,
             jobs,
             jobs,
-            DraftFileWriteCoordinator(temp)
+            DraftFileWriteCoordinator(temp),
+            nextConfirmationJobId = { JobId(uuid(10)) }
         )
 
         assertFailsWith<IOException> { useCase.execute(draft.id, png(1, 1, BufferedImage.TYPE_BYTE_GRAY, 2)) }
 
         assertNull(jobs.findById(JobId(uuid(10))))
-        assertEquals(draft, drafts.findById(draft.id))
+        assertEquals(draft.copy(pendingJobId = JobId(uuid(10))), drafts.findById(draft.id))
     }
 
     @Test
@@ -118,11 +120,12 @@ class ConfirmDraftMaskTest {
         var idRequests = 0
         val useCase = ConfirmDraftMask(
             flakyDrafts,
-            RecordJobInput(jobs) { idRequests++; JobId(uuid(10)) },
+            RecordJobInput(jobs),
             FileSystemJobInputAssetStore(temp, jobs),
             jobs,
             jobs,
-            DraftFileWriteCoordinator(temp)
+            DraftFileWriteCoordinator(temp),
+            nextConfirmationJobId = { idRequests++; JobId(uuid(10)) }
         )
 
         val first = useCase.execute(draft.id, png(1, 1, BufferedImage.TYPE_BYTE_GRAY, 2))
@@ -138,13 +141,113 @@ class ConfirmDraftMaskTest {
         assertEquals(first.job.id, baseDrafts.findConfirmedJobId(draft.id))
     }
 
+    @Test
+    fun `入力保存後confirmedJobId記録前の停止を同じ下書き試行IDで回復する`() {
+        val jobs = FileSystemJobStore(temp)
+        val baseDrafts = draftStore(jobs)
+        val draft = baseDrafts.createFromImage(
+            DraftImageImport(byteArrayOf(3), png(1, 1, BufferedImage.TYPE_INT_RGB), 1, 1)
+        )
+        val assets = FileSystemJobInputAssetStore(temp, jobs)
+        val interruptedDrafts = object : DraftRepository by baseDrafts {
+            var interruptOnce = true
+            override fun recordConfirmedJobId(draftId: DraftId, jobId: JobId) {
+                if (interruptOnce) {
+                    interruptOnce = false
+                    throw IOException("stopped before confirmed id write")
+                }
+                baseDrafts.recordConfirmedJobId(draftId, jobId)
+            }
+        }
+        val first = ConfirmDraftMask(
+            interruptedDrafts,
+            RecordJobInput(jobs),
+            assets,
+            jobs,
+            jobs,
+            DraftFileWriteCoordinator(temp),
+            nextConfirmationJobId = { JobId(uuid(40)) }
+        )
+
+        assertFailsWith<IOException> { first.execute(draft.id, png(1, 1, BufferedImage.TYPE_BYTE_GRAY, 9)) }
+        val savedJob = jobs.findById(JobId(uuid(40)))
+        assertTrue(savedJob != null)
+        assertEquals(null, baseDrafts.findConfirmedJobId(draft.id))
+        assertEquals(JobId(uuid(40)), draftStore(jobs).findById(draft.id)?.pendingJobId)
+
+        val retry = ConfirmDraftMask(
+            draftStore(jobs),
+            RecordJobInput(jobs),
+            assets,
+            jobs,
+            jobs,
+            DraftFileWriteCoordinator(temp),
+            nextConfirmationJobId = { JobId(uuid(41)) }
+        ).execute(draft.id, png(1, 1, BufferedImage.TYPE_BYTE_GRAY, 8))
+
+        assertEquals(JobId(uuid(40)), retry.job.id)
+        assertFalse(retry.created)
+        assertFalse(retry.cleanupPending)
+        assertEquals(JobId(uuid(40)), draftStore(jobs).findConfirmedJobId(draft.id))
+        assertContentEquals(png(1, 1, BufferedImage.TYPE_BYTE_GRAY, 9), assets.findByJobId(retry.job.id)!!.confirmedMaskPng)
+    }
+
+    @Test
+    fun `confirmedJobId書込み後の再読込不能時はジョブを保持して再要求で回復する`() {
+        val jobs = FileSystemJobStore(temp)
+        val baseDrafts = draftStore(jobs)
+        val draft = baseDrafts.createFromImage(
+            DraftImageImport(byteArrayOf(4), png(1, 1, BufferedImage.TYPE_INT_RGB), 1, 1)
+        )
+        val uncertainDrafts = object : DraftRepository by baseDrafts {
+            var failRead = false
+            override fun findConfirmedJobId(draftId: DraftId): JobId? {
+                if (failRead) throw IOException("confirmed id read unavailable")
+                return baseDrafts.findConfirmedJobId(draftId)
+            }
+            override fun recordConfirmedJobId(draftId: DraftId, jobId: JobId) {
+                baseDrafts.recordConfirmedJobId(draftId, jobId)
+                failRead = true
+                throw IOException("write result is ambiguous")
+            }
+        }
+        val useCase = ConfirmDraftMask(
+            uncertainDrafts,
+            RecordJobInput(jobs),
+            FileSystemJobInputAssetStore(temp, jobs),
+            jobs,
+            jobs,
+            DraftFileWriteCoordinator(temp),
+            nextConfirmationJobId = { JobId(uuid(42)) }
+        )
+
+        assertFailsWith<IOException> { useCase.execute(draft.id, png(1, 1, BufferedImage.TYPE_BYTE_GRAY, 7)) }
+        assertTrue(jobs.findById(JobId(uuid(42))) != null)
+        assertEquals(JobId(uuid(42)), baseDrafts.findConfirmedJobId(draft.id))
+
+        val retry = ConfirmDraftMask(
+            baseDrafts,
+            RecordJobInput(jobs),
+            FileSystemJobInputAssetStore(temp, jobs),
+            jobs,
+            jobs,
+            DraftFileWriteCoordinator(temp),
+            nextConfirmationJobId = { JobId(uuid(43)) }
+        ).execute(draft.id, byteArrayOf(1))
+
+        assertEquals(JobId(uuid(42)), retry.job.id)
+        assertFalse(retry.created)
+        assertEquals(JobId(uuid(42)), baseDrafts.findConfirmedJobId(draft.id))
+    }
+
     private fun confirm(drafts: DraftRepository, jobs: FileSystemJobStore): ConfirmDraftMask = ConfirmDraftMask(
         drafts,
-        RecordJobInput(jobs) { JobId(uuid(10)) },
+        RecordJobInput(jobs),
         FileSystemJobInputAssetStore(temp, jobs),
         jobs,
         jobs,
-        DraftFileWriteCoordinator(temp)
+        DraftFileWriteCoordinator(temp),
+        nextConfirmationJobId = { JobId(uuid(10)) }
     )
 
     private fun draftStore(jobs: FileSystemJobStore) = FileSystemDraftStore(

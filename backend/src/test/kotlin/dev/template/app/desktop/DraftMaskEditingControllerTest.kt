@@ -286,11 +286,12 @@ class DraftMaskEditingControllerTest {
             DraftMaskCandidateService(drafts, NoOpDraftWriteCoordinator, WorkerExecutionWorkspaces(temp), workerLifecycle, jacksonObjectMapper(), { ExecutionId(uuid(50)) }),
             ConfirmDraftMask(
                 drafts,
-                RecordJobInput(jobs, NoOpJobWriteCoordinator) { JobId(uuid(60)) },
+                RecordJobInput(jobs, NoOpJobWriteCoordinator),
                 assetRepository,
                 jobs,
                 DiscardUnstartedJob { id -> jobs.records.remove(id) },
-                NoOpDraftWriteCoordinator
+                NoOpDraftWriteCoordinator,
+                nextConfirmationJobId = { JobId(uuid(60)) }
             ),
             workerLifecycle
         )
@@ -301,6 +302,7 @@ class DraftMaskEditingControllerTest {
         val records = mutableMapOf<DraftId, DraftRecord>()
         val assets = mutableMapOf<DraftId, DraftInputAssets>()
         val confirmations = mutableMapOf<DraftId, JobId>()
+        val pendingConfirmations = mutableMapOf<DraftId, JobId>()
         var failCleanupOnce = false
         override fun createFromImage(image: DraftImageImport): DraftRecord = error("not used")
         override fun createFromJob(jobId: JobId): DraftRecord = error("not used")
@@ -309,10 +311,13 @@ class DraftMaskEditingControllerTest {
         override fun readConfirmedMask(draftId: DraftId): ByteArray? = null
         override fun findById(draftId: DraftId) = records[draftId]
         override fun findConfirmedJobId(draftId: DraftId) = confirmations[draftId] ?: records[draftId]?.confirmedJobId
+        override fun reserveConfirmationJobId(draftId: DraftId, proposedJobId: JobId) =
+            confirmations[draftId] ?: pendingConfirmations.getOrPut(draftId) { proposedJobId }
         override fun recordConfirmedJobId(draftId: DraftId, jobId: JobId) {
             val record = records[draftId] ?: throw NoSuchElementException()
             require(record.confirmedJobId == null || record.confirmedJobId == jobId)
             records[draftId] = record.copy(confirmedJobId = jobId)
+            pendingConfirmations.remove(draftId)
         }
         override fun deleteConfirmedDraft(draftId: DraftId, jobId: JobId) {
             require(findConfirmedJobId(draftId) == jobId)

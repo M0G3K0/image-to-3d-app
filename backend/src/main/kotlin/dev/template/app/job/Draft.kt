@@ -57,7 +57,8 @@ data class DraftRecord(
     val confirmedMask: ConfirmedMaskReference?,
     val width: Int,
     val height: Int,
-    val confirmedJobId: JobId? = null
+    val confirmedJobId: JobId? = null,
+    val pendingJobId: JobId? = null
 )
 
 /** 向き補正後の座標を持つ下書き入力画像。 */
@@ -112,6 +113,9 @@ interface DraftRepository {
 
     /** 確定済みジョブIDを返す。確定済み下書きの削除レシートも含む。 */
     fun findConfirmedJobId(draftId: DraftId): JobId?
+
+    /** 確定前の試行IDを下書きへ保存し、再試行でも同じIDを返す。 */
+    fun reserveConfirmationJobId(draftId: DraftId, proposedJobId: JobId): JobId
 
     /** ジョブ入力の保存後に、確定済みジョブIDを下書き記録へ原子的に記録する。 */
     fun recordConfirmedJobId(draftId: DraftId, jobId: JobId)

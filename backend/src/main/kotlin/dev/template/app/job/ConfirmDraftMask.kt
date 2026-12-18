@@ -1,6 +1,7 @@
 package dev.template.app.job
 
 import dev.template.app.preprocessing.MaskPng
+import java.util.UUID
 
 data class ConfirmDraftMaskResult(
     val job: JobRecord,
@@ -15,7 +16,8 @@ class ConfirmDraftMask(
     private val inputAssets: JobInputAssetRepository,
     private val jobs: JobRepository,
     private val discardUnstartedJob: DiscardUnstartedJob,
-    private val draftWrites: DraftWriteCoordinator
+    private val draftWrites: DraftWriteCoordinator,
+    private val nextConfirmationJobId: () -> JobId = { JobId(UUID.randomUUID()) }
 ) {
     fun execute(draftId: DraftId, confirmedMaskPng: ByteArray): ConfirmDraftMaskResult =
         draftWrites.withDraftWriteLock(draftId) {
@@ -33,47 +35,36 @@ class ConfirmDraftMask(
             val draft = drafts.findById(draftId) ?: throw NoSuchElementException("下書きが見つからない: $draftId")
             val assets = drafts.readInputAssets(draftId) ?: throw NoSuchElementException("下書き入力が見つからない: $draftId")
             MaskPng.validate(confirmedMaskPng, draft.width, draft.height, rejectEmpty = true)
+            val attemptJobId = drafts.reserveConfirmationJobId(draftId, nextConfirmationJobId())
+            val existingAttemptJob = jobs.findById(attemptJobId)
 
-            // RecordJobInput は入力選択を記録し、保存層は直後に実体の独立コピーで参照を置き換える。
-            val job = recordJobInput.execute(
+            // 試行IDを下書きへ先に残し、入力保存後・confirmedJobId記録前の停止でも同じジョブを再開する。
+            existingAttemptJob ?: recordJobInput.execute(
                 JobInput(
                     image = draft.image,
                     confirmedMask = ConfirmedMaskReference("drafts/${draftId.value}/confirmed-mask.pending.png"),
                     annotation = null
-                )
+                ),
+                attemptJobId
             )
-            val stored = try {
-                inputAssets.storeForJob(
-                    job.id,
-                    JobInputAssets(
-                        originalFile = assets.originalFile,
-                        orientedImagePng = assets.orientedImagePng,
-                        confirmedMaskPng = confirmedMaskPng,
-                        width = assets.width,
-                        height = assets.height
-                    )
-                )
-            } catch (failure: Throwable) {
+            val stored = if (inputAssets.findByJobId(attemptJobId) != null) {
+                jobs.findById(attemptJobId)
+                    ?: throw IllegalStateException("保存済み入力を持つジョブが見つからない: $attemptJobId")
+            } else {
                 try {
-                    discardUnstartedJob.execute(job.id)
-                } catch (cleanupFailure: Throwable) {
-                    failure.addSuppressed(cleanupFailure)
-                }
-                throw failure
-            }
-
-            try {
-                drafts.recordConfirmedJobId(draftId, stored.id)
-            } catch (failure: Throwable) {
-                val recorded = try {
-                    drafts.findConfirmedJobId(draftId) == stored.id
-                } catch (readFailure: Throwable) {
-                    failure.addSuppressed(readFailure)
-                    false
-                }
-                if (!recorded) {
+                    inputAssets.storeForJob(
+                        attemptJobId,
+                        JobInputAssets(
+                            originalFile = assets.originalFile,
+                            orientedImagePng = assets.orientedImagePng,
+                            confirmedMaskPng = confirmedMaskPng,
+                            width = assets.width,
+                            height = assets.height
+                        )
+                    )
+                } catch (failure: Throwable) {
                     try {
-                        discardUnstartedJob.execute(stored.id)
+                        discardUnstartedJob.execute(attemptJobId)
                     } catch (cleanupFailure: Throwable) {
                         failure.addSuppressed(cleanupFailure)
                     }
@@ -81,9 +72,22 @@ class ConfirmDraftMask(
                 }
             }
 
+            try {
+                drafts.recordConfirmedJobId(draftId, attemptJobId)
+            } catch (failure: Throwable) {
+                val recorded = try {
+                    drafts.findConfirmedJobId(draftId)
+                } catch (readFailure: Throwable) {
+                    failure.addSuppressed(readFailure)
+                    null
+                }
+                // 読込不能や別IDは未記録と同一視しない。試行IDと保存済みジョブを保持して再試行する。
+                if (recorded != attemptJobId) throw failure
+            }
+
             ConfirmDraftMaskResult(
-                stored,
-                created = true,
+                job = stored,
+                created = existingAttemptJob == null,
                 cleanupPending = tryCleanup(draftId, stored.id)
             )
         }
