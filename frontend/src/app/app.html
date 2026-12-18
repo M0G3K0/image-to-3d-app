@@ -112,9 +112,11 @@
         </div>
       </div>
 
-      <div class="preview-canvas" aria-label="3D表示領域" [hidden]="workspaceView() !== 'mesh'">
-        <p class="preview-caption">3D表示の接続は後続作業です。</p>
-      </div>
+      <app-mesh-viewport
+        class="preview-canvas"
+        aria-label="3D表示領域"
+        [hidden]="workspaceView() !== 'mesh'"
+      />
       <app-mask-editor class="mask-canvas" [hidden]="workspaceView() !== 'mask'" />
     </section>
 

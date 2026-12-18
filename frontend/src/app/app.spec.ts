@@ -4,14 +4,29 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { App } from './app';
 import { MaskEditor } from './mask-editor/mask-editor';
+import {
+  ThreeViewportRendererFactory,
+  ViewportRenderer,
+} from './mesh-viewport/three-viewport-renderer';
 
 describe('App', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
+    const renderer: ViewportRenderer = {
+      setPixelRatio: vi.fn(),
+      setSize: vi.fn(),
+      setAnimationLoop: vi.fn(),
+      render: vi.fn(),
+      dispose: vi.fn(),
+    };
     TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: ThreeViewportRendererFactory, useValue: { create: vi.fn(() => renderer) } },
+      ],
     });
     http = TestBed.inject(HttpTestingController);
   });
@@ -76,7 +91,9 @@ describe('App', () => {
     expect(root.querySelector('#details-heading')?.textContent).toContain('ジョブ詳細');
     expect(root.querySelector('.viewport-panel')).not.toBeNull();
     expect(root.querySelector('.preview-canvas')?.getAttribute('aria-label')).toBe('3D表示領域');
-    expect(root.textContent).toContain('3D表示の接続は後続作業です。');
+    expect(root.textContent).toContain('表示対象のメッシュ版が選択されていません。');
+    expect(root.querySelector('[aria-label="メッシュ表示方式"]')).not.toBeNull();
+    expect(root.textContent).toContain('参照グリッド');
     expect(root.querySelector('.workspace-grid')?.children.length).toBe(3);
   });
 

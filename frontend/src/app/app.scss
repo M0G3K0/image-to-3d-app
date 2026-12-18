@@ -153,24 +153,10 @@
   color: var(--muted-foreground);
   text-align: center;
 }
-.empty-state p,
-.preview-caption {
+.empty-state p {
   margin: 0;
   font-size: 0.82rem;
   line-height: 1.5;
-}
-.preview-canvas {
-  position: relative;
-  display: grid;
-  flex: 1;
-  min-height: 22rem;
-  place-items: center;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background-color: var(--background);
-  background-image: radial-gradient(var(--border) 0.75px, transparent 0.75px);
-  background-size: 18px 18px;
 }
 .mask-canvas {
   flex: 1;
@@ -179,14 +165,6 @@
 .preview-canvas[hidden],
 .mask-canvas[hidden] {
   display: none !important;
-}
-.preview-caption {
-  position: absolute;
-  right: 1rem;
-  bottom: 0.9rem;
-  left: 1rem;
-  color: var(--muted-foreground);
-  text-align: center;
 }
 @media (max-width: 1050px) {
   .workspace-grid {
