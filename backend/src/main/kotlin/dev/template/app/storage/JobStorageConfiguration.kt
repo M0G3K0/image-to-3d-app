@@ -6,6 +6,7 @@ import dev.template.app.job.DraftRepository
 import dev.template.app.job.DraftWriteCoordinator
 import dev.template.app.job.DiscardUnstartedJob
 import dev.template.app.job.GetJobDisplayState
+import dev.template.app.job.GetCurrentMeshVersion
 import dev.template.app.job.GetMeshVersion
 import dev.template.app.job.FinalizedResultReader
 import dev.template.app.job.ExportSelectedVersionAsObj
@@ -153,6 +154,10 @@ class JobStorageConfiguration {
 
     @Bean
     fun getMeshVersion(results: FinalizedResultReader) = GetMeshVersion(results)
+
+    @Bean
+    fun getCurrentMeshVersion(jobs: JobRepository, currentVersions: CurrentVersionRepository) =
+        GetCurrentMeshVersion(jobs, currentVersions)
 
     @Bean
     fun getJobDisplayState(

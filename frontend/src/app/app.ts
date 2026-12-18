@@ -1,8 +1,9 @@
 import { Component, HostListener, OnInit, ViewChild, signal } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { MaskEditor } from './mask-editor/mask-editor';
 import { MeshViewport } from './mesh-viewport/mesh-viewport';
+import { MeshVersionHistoryApi } from './mesh-viewport/mesh-version-history-api';
 import {
   KEYBOARD_SHORTCUTS,
   KeyboardShortcutAction,
@@ -36,12 +37,22 @@ export class App implements OnInit {
   status = signal<LocalApplicationStatus | undefined>(undefined);
   message = signal('起動状態を確認しています。');
   busy = signal(true);
+  selectedJobId = signal<string | null>(null);
+  currentVersionId = signal<string | null>(null);
+  currentVersionState = signal<'unselected' | 'loading' | 'ready' | 'error'>('unselected');
+  historyBusy = signal(false);
   workspaceView = signal<WorkspaceView>('mesh');
   activeArea = signal<ActiveArea>('workspace');
   keyboardShortcutsVisible = signal(false);
   readonly keyboardShortcuts = KEYBOARD_SHORTCUTS;
+  private selectionGeneration = 0;
+  private currentVersionRequestGeneration = 0;
+  private historyRequestGeneration = 0;
 
-  constructor(private readonly http: HttpClient) {}
+  constructor(
+    private readonly http: HttpClient,
+    private readonly meshHistory: MeshVersionHistoryApi,
+  ) {}
 
   ngOnInit(): void {
     this.http.get<LocalApplicationStatus>('/api/app/status').subscribe({
@@ -69,6 +80,42 @@ export class App implements OnInit {
 
   setActiveArea(area: ActiveArea): void {
     this.activeArea.set(area);
+  }
+
+  onJobConfirmed(jobId: string): void {
+    const selectionGeneration = ++this.selectionGeneration;
+    this.historyRequestGeneration++;
+    this.historyBusy.set(false);
+    this.selectedJobId.set(jobId);
+    this.currentVersionId.set(null);
+    this.currentVersionState.set('loading');
+    const requestGeneration = ++this.currentVersionRequestGeneration;
+    this.meshHistory.getCurrentVersion(jobId).subscribe({
+      next: (result) => {
+        if (
+          selectionGeneration !== this.selectionGeneration ||
+          requestGeneration !== this.currentVersionRequestGeneration
+        )
+          return;
+        this.currentVersionId.set(result.currentVersionId);
+        this.currentVersionState.set('ready');
+        this.message.set(
+          result.currentVersionId
+            ? `ジョブ ${jobId} の現在版を読み込みました。`
+            : `ジョブ ${jobId} を選択しました。まだメッシュ版はありません。`,
+        );
+      },
+      error: () => {
+        if (
+          selectionGeneration !== this.selectionGeneration ||
+          requestGeneration !== this.currentVersionRequestGeneration
+        )
+          return;
+        this.currentVersionId.set(null);
+        this.currentVersionState.set('error');
+        this.message.set(`ジョブ ${jobId} は選択されていますが、現在版を確認できません。`);
+      },
+    });
   }
 
   toggleKeyboardShortcuts(): void {
@@ -148,11 +195,91 @@ export class App implements OnInit {
   }
 
   private handleMeshHistoryShortcut(action: 'undo' | 'redo'): true {
-    const label = action === 'undo' ? '元に戻す' : 'やり直す';
+    const jobId = this.selectedJobId();
+    if (!jobId) {
+      this.message.set('メッシュ版履歴を操作するジョブが選択されていません。');
+      return true;
+    }
+    if (this.historyBusy()) return true;
+
+    const selectionGeneration = this.selectionGeneration;
+    const historyRequestGeneration = ++this.historyRequestGeneration;
+    // 移動開始前の現在版照会が、移動後の結果を上書きしないようにする。
+    this.currentVersionRequestGeneration++;
+    this.historyBusy.set(true);
     this.message.set(
-      `メッシュ版履歴の「${label}」キーは割り当て済みですが、API接続は後続 #360 で行います。`,
+      action === 'undo' ? 'メッシュ版を元に戻しています。' : 'メッシュ版をやり直しています。',
     );
+    const operation =
+      action === 'undo' ? this.meshHistory.undo(jobId) : this.meshHistory.redo(jobId);
+    operation.subscribe({
+      next: (result) => {
+        if (
+          selectionGeneration !== this.selectionGeneration ||
+          historyRequestGeneration !== this.historyRequestGeneration
+        )
+          return;
+        this.currentVersionId.set(result.currentVersionId);
+        this.currentVersionState.set('ready');
+        this.historyBusy.set(false);
+        this.message.set(
+          action === 'undo' ? 'メッシュ版を元に戻しました。' : 'メッシュ版をやり直しました。',
+        );
+      },
+      error: (failure: unknown) => {
+        if (
+          selectionGeneration !== this.selectionGeneration ||
+          historyRequestGeneration !== this.historyRequestGeneration
+        )
+          return;
+        if (failure instanceof HttpErrorResponse && failure.status === 409) {
+          this.historyBusy.set(false);
+          this.message.set(this.historyConflictMessage(failure.error?.reason, action));
+          return;
+        }
+        // 応答が失われても移動は確定している場合があるため、非冪等な操作を再送せず
+        // 保存済みの現在位置を読み直す。
+        const requestGeneration = ++this.currentVersionRequestGeneration;
+        this.meshHistory.getCurrentVersion(jobId).subscribe({
+          next: (result) => {
+            if (
+              selectionGeneration !== this.selectionGeneration ||
+              historyRequestGeneration !== this.historyRequestGeneration ||
+              requestGeneration !== this.currentVersionRequestGeneration
+            )
+              return;
+            this.currentVersionId.set(result.currentVersionId);
+            this.currentVersionState.set('ready');
+            this.historyBusy.set(false);
+            this.message.set('履歴操作の応答を確認できません。保存済みの現在版を再照会しました。');
+          },
+          error: () => {
+            if (
+              selectionGeneration !== this.selectionGeneration ||
+              historyRequestGeneration !== this.historyRequestGeneration ||
+              requestGeneration !== this.currentVersionRequestGeneration
+            )
+              return;
+            this.currentVersionId.set(null);
+            this.currentVersionState.set('error');
+            this.historyBusy.set(false);
+            this.message.set(
+              '履歴操作の応答と現在版を確認できません。操作を繰り返さず、再照会してください。',
+            );
+          },
+        });
+      },
+    });
     return true;
+  }
+
+  private historyConflictMessage(reason: unknown, action: 'undo' | 'redo'): string {
+    if (reason === 'no_current_version') return '現在のメッシュ版がありません。';
+    if (reason === 'no_undo_candidate') return 'これ以上戻せるメッシュ版はありません。';
+    if (reason === 'no_redo_candidate') return 'やり直せるメッシュ版はありません。';
+    if (reason === 'redo_parent_mismatch')
+      return '現在のメッシュ版が変わったため、やり直せません。';
+    return action === 'undo' ? 'メッシュ版を戻せません。' : 'メッシュ版をやり直せません。';
   }
 
   requestShutdown(): void {

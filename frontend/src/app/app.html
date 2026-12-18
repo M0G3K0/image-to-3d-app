@@ -164,9 +164,15 @@
       <app-mesh-viewport
         class="preview-canvas"
         aria-label="3D表示領域"
+        [jobId]="selectedJobId()"
+        [versionId]="currentVersionId()"
         [hidden]="workspaceView() !== 'mesh'"
       />
-      <app-mask-editor class="mask-canvas" [hidden]="workspaceView() !== 'mask'" />
+      <app-mask-editor
+        class="mask-canvas"
+        [hidden]="workspaceView() !== 'mask'"
+        (jobConfirmed)="onJobConfirmed($event)"
+      />
     </section>
 
     <section
@@ -184,9 +190,30 @@
           <h2 id="details-heading">ジョブ詳細</h2>
         </div>
       </div>
-      <div class="empty-state details-empty-state">
-        <p>選択中のジョブはありません。</p>
-      </div>
+      @if (selectedJobId(); as jobId) {
+        <dl class="selected-job-details" aria-label="選択中のジョブ">
+          <div>
+            <dt>ジョブID</dt>
+            <dd>{{ jobId }}</dd>
+          </div>
+          <div>
+            <dt>現在のメッシュ版</dt>
+            <dd>
+              @if (currentVersionState() === 'loading') {
+                確認中
+              } @else if (currentVersionState() === 'error') {
+                確認できません
+              } @else {
+                {{ currentVersionId() ?? 'まだありません' }}
+              }
+            </dd>
+          </div>
+        </dl>
+      } @else {
+        <div class="empty-state details-empty-state">
+          <p>選択中のジョブはありません。</p>
+        </div>
+      }
     </section>
   </div>
 </main>

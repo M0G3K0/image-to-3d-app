@@ -65,7 +65,7 @@ export const KEYBOARD_SHORTCUTS: readonly KeyboardShortcutDefinition[] = [
     scope: 'viewport',
     label: 'メッシュ版履歴を元に戻す',
     displayedKey: 'Ctrl+Z / ⌘Z',
-    condition: '版履歴APIとの接続は後続 #360 の範囲で、現時点では未接続です。',
+    condition: '3D表示が操作対象のとき、選択中ジョブの版履歴を操作します。',
   },
   {
     action: 'mesh-redo',
@@ -74,7 +74,7 @@ export const KEYBOARD_SHORTCUTS: readonly KeyboardShortcutDefinition[] = [
     scope: 'viewport',
     label: 'メッシュ版履歴をやり直す',
     displayedKey: 'Ctrl+Shift+Z / ⌘+Shift+Z',
-    condition: '版履歴APIとの接続は後続 #360 の範囲で、現時点では未接続です。',
+    condition: '3D表示が操作対象のとき、選択中ジョブの版履歴を操作します。',
   },
   {
     action: 'view-front',

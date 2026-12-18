@@ -1,5 +1,13 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, ElementRef, OnDestroy, ViewChild } from '@angular/core';
+import {
+  ChangeDetectorRef,
+  Component,
+  ElementRef,
+  EventEmitter,
+  OnDestroy,
+  Output,
+  ViewChild,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { decode as decodePng, encode as encodePng } from 'fast-png';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -28,6 +36,7 @@ const MAX_CANDIDATE_POLLS = 40;
   styleUrl: './mask-editor.scss',
 })
 export class MaskEditor implements OnDestroy {
+  @Output() readonly jobConfirmed = new EventEmitter<string>();
   @ViewChild('editedCanvas') private editedCanvas?: ElementRef<HTMLCanvasElement>;
   @ViewChild('candidateCanvas') private candidateCanvas?: ElementRef<HTMLCanvasElement>;
 
@@ -381,6 +390,7 @@ export class MaskEditor implements OnDestroy {
         this.message = result.cleanupPending
           ? `ジョブ ${result.jobId} を作成しました。下書きの後片付けは次回要求時に再試行されます。`
           : `ジョブ ${result.jobId} を作成し、確定しました。`;
+        this.jobConfirmed.emit(result.jobId);
         this.notifyChange();
       },
       error: (failure: HttpErrorResponse) => {
