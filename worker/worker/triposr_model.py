@@ -19,6 +19,7 @@ OUTPUT_FORMAT_IDENTIFIER = "obj"
 MODEL_CONFIG_NAME = "config.yaml"
 MODEL_WEIGHT_NAME = "model.ckpt"
 MARCHING_CUBES_RESOLUTION = 256
+MARCHING_CUBES_RESOLUTION_CONDITION = "marchingCubesResolution"
 RENDERER_CHUNK_SIZE = 8192
 
 
@@ -118,6 +119,20 @@ class TripoSRGenerationModel:
         return model, device
 
     def generate(self, request: GenerationModelRequest) -> GenerationModelResult:
+        unsupported = set(request.conditions) - {MARCHING_CUBES_RESOLUTION_CONDITION}
+        if unsupported:
+            raise ValueError("TripoSR条件に未対応のキーがある")
+        raw_resolution = request.conditions.get(MARCHING_CUBES_RESOLUTION_CONDITION)
+        if raw_resolution is None:
+            resolution = MARCHING_CUBES_RESOLUTION
+        else:
+            try:
+                resolution = int(raw_resolution)
+            except ValueError as error:
+                raise ValueError("marchingCubesResolutionは正の整数でなければならない") from error
+            if resolution <= 0 or str(resolution) != raw_resolution:
+                raise ValueError("marchingCubesResolutionは正の整数でなければならない")
+
         model, device = self._load_model()
         with self._image_opener(request.generated_image) as image:
             image.load()
@@ -131,7 +146,7 @@ class TripoSRGenerationModel:
                 meshes = model.extract_mesh(
                     scene_codes,
                     has_vertex_color=True,
-                    resolution=MARCHING_CUBES_RESOLUTION,
+                    resolution=resolution,
                 )
 
         if not meshes:
@@ -151,7 +166,7 @@ class TripoSRGenerationModel:
                 "model": "TripoSR",
                 "device": device,
                 "rendererChunkSize": str(RENDERER_CHUNK_SIZE),
-                "marchingCubesResolution": str(MARCHING_CUBES_RESOLUTION),
+                "marchingCubesResolution": str(resolution),
                 "vertexColor": "true",
                 "textureBaking": "false",
                 "backgroundRemoval": "disabled",
