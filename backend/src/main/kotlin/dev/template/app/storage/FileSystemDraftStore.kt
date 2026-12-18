@@ -3,6 +3,7 @@ package dev.template.app.storage
 import dev.template.app.job.DraftId
 import dev.template.app.job.DraftImageImport
 import dev.template.app.job.DraftInputImage
+import dev.template.app.job.DraftInputAssets
 import dev.template.app.job.DraftRecord
 import dev.template.app.job.DraftRepository
 import dev.template.app.job.DraftWriteCoordinator
@@ -72,6 +73,22 @@ class FileSystemDraftStore(
         DraftInputImage(bytes, draft.width, draft.height)
     }
 
+    override fun readInputAssets(draftId: DraftId): DraftInputAssets? = writes.withDraftWriteLock(draftId) {
+        val draft = readDraft(draftId) ?: return@withDraftWriteLock null
+        val directory = draftDirectory(draftId)
+        val originalPath = directory.resolve(ORIGINAL_FILE)
+        val orientedPath = directory.resolve(ORIENTED_IMAGE_FILE)
+        rejectSymbolicLink(originalPath, "下書き元画像")
+        rejectSymbolicLink(orientedPath, "向き補正後の下書き画像")
+        if (!Files.isRegularFile(originalPath, NOFOLLOW_LINKS)) throw IOException("下書き元画像が通常ファイルではない: $originalPath")
+        if (!Files.isRegularFile(orientedPath, NOFOLLOW_LINKS)) throw IOException("下書き画像が通常ファイルではない: $orientedPath")
+        val original = Files.readAllBytes(originalPath)
+        val oriented = Files.readAllBytes(orientedPath)
+        require(original.isNotEmpty()) { "下書き元画像が空である" }
+        validatePng(oriented, draft.width, draft.height)
+        DraftInputAssets(original, oriented, draft.width, draft.height)
+    }
+
     override fun readConfirmedMask(draftId: DraftId): ByteArray? = writes.withDraftWriteLock(draftId) {
         val draft = readDraft(draftId) ?: return@withDraftWriteLock null
         if (draft.confirmedMask == null) return@withDraftWriteLock null
@@ -84,6 +101,15 @@ class FileSystemDraftStore(
     }
 
     override fun findById(draftId: DraftId): DraftRecord? = writes.withDraftWriteLock(draftId) { readDraft(draftId) }
+
+    override fun delete(draftId: DraftId) = writes.withDraftWriteLock(draftId) {
+        prepareDraftsDirectory()
+        val directory = draftDirectory(draftId)
+        rejectSymbolicLink(directory, "下書きフォルダ")
+        if (!Files.exists(directory, NOFOLLOW_LINKS)) throw NoSuchElementException("下書きが見つからない: $draftId")
+        if (!Files.isDirectory(directory, NOFOLLOW_LINKS)) throw IOException("下書き保存先が通常フォルダではない: $directory")
+        Files.walk(directory).use { paths -> paths.sorted(Comparator.reverseOrder()).forEach(Files::delete) }
+    }
 
     private fun createDraft(
         originalFile: ByteArray,

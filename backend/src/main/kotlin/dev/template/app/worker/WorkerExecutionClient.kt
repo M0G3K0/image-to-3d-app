@@ -77,6 +77,12 @@ sealed interface WorkerInquiry {
     data class Unavailable(val executionId: ExecutionId) : WorkerInquiry
 }
 
+/** Backendからワーカーへの受付・同じ実行IDの再照会境界。 */
+interface WorkerExecutionGateway {
+    fun submit(request: WorkerExecutionRequest): WorkerSubmission
+    fun inquire(executionId: ExecutionId): WorkerInquiry
+}
+
 enum class WorkerShutdownRequestResult {
     ACCEPTED,
     NOT_CONFIRMED
@@ -93,7 +99,7 @@ class WorkerExecutionClient(
     secret: ByteArray,
     private val timeout: Duration = Duration.ofSeconds(3),
     private val mapper: ObjectMapper = jacksonObjectMapper()
-) : AutoCloseable {
+) : AutoCloseable, WorkerExecutionGateway {
     private val secret = secret.copyOf()
     private val client = HttpClient.newBuilder().connectTimeout(timeout).build()
     private val attemptedIds = ConcurrentHashMap.newKeySet<ExecutionId>()
@@ -103,7 +109,7 @@ class WorkerExecutionClient(
         require(secret.size == 32) { "Worker secret must be 32 bytes" }
     }
 
-    fun submit(request: WorkerExecutionRequest): WorkerSubmission {
+    override fun submit(request: WorkerExecutionRequest): WorkerSubmission {
         val body = try {
             mapper.writeValueAsString(
                 WorkerRequestBody(
@@ -140,7 +146,7 @@ class WorkerExecutionClient(
         }
     }
 
-    fun inquire(executionId: ExecutionId): WorkerInquiry {
+    override fun inquire(executionId: ExecutionId): WorkerInquiry {
         val encodedId = URLEncoder.encode(executionId.value.toString(), StandardCharsets.UTF_8)
         val request = requestBuilder("/executions/$encodedId").GET().build()
         val response = try {

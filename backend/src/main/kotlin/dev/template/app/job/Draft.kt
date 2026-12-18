@@ -70,6 +70,25 @@ class DraftInputImage(png: ByteArray, val width: Int, val height: Int) {
     }
 }
 
+/** 下書きからジョブへ複製する画像実体。呼び出し側との配列共有を避ける。 */
+class DraftInputAssets(
+    originalFile: ByteArray,
+    orientedImagePng: ByteArray,
+    val width: Int,
+    val height: Int
+) {
+    private val originalSnapshot = originalFile.copyOf()
+    private val orientedSnapshot = orientedImagePng.copyOf()
+    val originalFile: ByteArray get() = originalSnapshot.copyOf()
+    val orientedImagePng: ByteArray get() = orientedSnapshot.copyOf()
+
+    init {
+        require(originalSnapshot.isNotEmpty()) { "元画像ファイルを空にできない" }
+        require(orientedSnapshot.isNotEmpty()) { "向き補正後の画像を空にできない" }
+        require(width > 0 && height > 0) { "画像寸法は1以上でなければならない" }
+    }
+}
+
 /** 下書きの作成と画像取得を提供する保存境界。 */
 interface DraftRepository {
     /** 元ファイルと向き補正後の画像を独立した下書きとして保存する。 */
@@ -81,11 +100,17 @@ interface DraftRepository {
     /** 下書きIDで向き補正後の入力画像を返す。下書きがなければnull。 */
     fun readInputImage(draftId: DraftId): DraftInputImage?
 
+    /** 確定登録のために、ジョブへ独立コピーする元ファイルと向き補正後画像を返す。 */
+    fun readInputAssets(draftId: DraftId): DraftInputAssets?
+
     /** コピー元にあった確定マスクの実体を返す。なければnull。 */
     fun readConfirmedMask(draftId: DraftId): ByteArray?
 
     /** 下書きIDで記録を返す。下書きがなければnull。 */
     fun findById(draftId: DraftId): DraftRecord?
+
+    /** 確定登録が成功した下書きと、その編集中状態を削除する。 */
+    fun delete(draftId: DraftId)
 }
 
 /** ジョブの入力実体を保存し、所有ジョブ内の実体だけを下書きへ渡す境界。 */

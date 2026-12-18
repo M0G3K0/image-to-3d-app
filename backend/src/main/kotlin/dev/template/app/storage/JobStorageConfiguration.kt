@@ -1,8 +1,10 @@
 package dev.template.app.storage
 
 import dev.template.app.job.CurrentVersionRepository
+import dev.template.app.job.ConfirmDraftMask
 import dev.template.app.job.DraftRepository
 import dev.template.app.job.DraftWriteCoordinator
+import dev.template.app.job.DiscardUnstartedJob
 import dev.template.app.job.GetJobDisplayState
 import dev.template.app.job.FinalizedResultReader
 import dev.template.app.job.ExportSelectedVersionAsObj
@@ -78,6 +80,15 @@ class JobStorageConfiguration {
 
     @Bean
     fun recordJobInput(jobs: JobRepository, writes: JobWriteCoordinator) = RecordJobInput(jobs, writes = writes)
+
+    @Bean
+    fun confirmDraftMask(
+        drafts: DraftRepository,
+        recordJobInput: RecordJobInput,
+        inputAssets: JobInputAssetRepository,
+        discardUnstartedJob: DiscardUnstartedJob,
+        draftWrites: DraftWriteCoordinator
+    ) = ConfirmDraftMask(drafts, recordJobInput, inputAssets, discardUnstartedJob, draftWrites)
 
     @Bean
     fun startJobExecution(

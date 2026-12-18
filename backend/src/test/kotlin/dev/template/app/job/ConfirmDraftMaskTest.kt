@@ -1,0 +1,119 @@
+package dev.template.app.job
+
+import dev.template.app.storage.DraftFileWriteCoordinator
+import dev.template.app.storage.FileSystemDraftStore
+import dev.template.app.storage.FileSystemJobInputAssetStore
+import dev.template.app.storage.FileSystemJobStore
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.UUID
+import javax.imageio.ImageIO
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import org.junit.jupiter.api.io.TempDir
+
+class ConfirmDraftMaskTest {
+    @TempDir
+    lateinit var temp: Path
+
+    @Test
+    fun `マスク確定で画像とマスクの実体をジョブへ独立登録して下書きを削除する`() {
+        val jobs = FileSystemJobStore(temp)
+        val drafts = draftStore(jobs)
+        val original = byteArrayOf(5, 6, 7)
+        val oriented = png(2, 2, BufferedImage.TYPE_INT_RGB)
+        val draft = drafts.createFromImage(DraftImageImport(original, oriented, 2, 2))
+        jobs.saveDraftMaskState(draft.id, png(2, 2, BufferedImage.TYPE_BYTE_GRAY, 1))
+        val assets = FileSystemJobInputAssetStore(temp, jobs)
+        val useCase = ConfirmDraftMask(
+            drafts,
+            RecordJobInput(jobs) { JobId(uuid(10)) },
+            assets,
+            jobs,
+            DraftFileWriteCoordinator(temp)
+        )
+
+        val job = useCase.execute(draft.id, png(2, 2, BufferedImage.TYPE_BYTE_GRAY, 2))
+        val stored = assets.findByJobId(job.id)!!
+
+        assertEquals(JobId(uuid(10)), job.id)
+        assertTrue(job.input.image.value.startsWith("jobs/${job.id.value}/input-assets/"))
+        assertTrue(job.input.confirmedMask.value.startsWith("jobs/${job.id.value}/input-assets/"))
+        assertContentEquals(original, stored.originalFile)
+        assertContentEquals(oriented, stored.orientedImagePng)
+        assertContentEquals(png(2, 2, BufferedImage.TYPE_BYTE_GRAY, 2), stored.confirmedMaskPng)
+        assertNull(drafts.findById(draft.id))
+        assertTrue(!Files.exists(temp.resolve("drafts/${draft.id.value}/draft-mask/state.bin")))
+    }
+
+    @Test
+    fun `空マスクはジョブを作らず下書きと編集状態を残す`() {
+        val jobs = FileSystemJobStore(temp)
+        val drafts = draftStore(jobs)
+        val draft = drafts.createFromImage(DraftImageImport(byteArrayOf(1), png(2, 2, BufferedImage.TYPE_INT_RGB), 2, 2))
+        jobs.saveDraftMaskState(draft.id, byteArrayOf(1, 2))
+        val useCase = confirm(drafts, jobs)
+
+        assertFailsWith<IllegalArgumentException> { useCase.execute(draft.id, png(2, 2, BufferedImage.TYPE_BYTE_GRAY, 0)) }
+
+        assertNull(jobs.findById(JobId(uuid(10))))
+        assertEquals(draft, drafts.findById(draft.id))
+        assertEquals(listOf<Byte>(1, 2), (jobs.restoreDraftMaskState(draft.id) as DraftMaskStateRestoreResult.Restored).bytes.toList())
+    }
+
+    @Test
+    fun `ジョブ入力の保存失敗では新規ジョブを補償削除し下書きを残す`() {
+        val jobs = FileSystemJobStore(temp)
+        val drafts = draftStore(jobs)
+        val draft = drafts.createFromImage(DraftImageImport(byteArrayOf(1), png(1, 1, BufferedImage.TYPE_INT_RGB), 1, 1))
+        val failingAssets = object : JobInputAssetRepository {
+            override fun storeForJob(jobId: JobId, assets: JobInputAssets): JobRecord = throw IOException("failed")
+            override fun findByJobId(jobId: JobId): JobInputAssets? = null
+        }
+        val useCase = ConfirmDraftMask(
+            drafts,
+            RecordJobInput(jobs) { JobId(uuid(10)) },
+            failingAssets,
+            jobs,
+            DraftFileWriteCoordinator(temp)
+        )
+
+        assertFailsWith<IOException> { useCase.execute(draft.id, png(1, 1, BufferedImage.TYPE_BYTE_GRAY, 2)) }
+
+        assertNull(jobs.findById(JobId(uuid(10))))
+        assertEquals(draft, drafts.findById(draft.id))
+    }
+
+    private fun confirm(drafts: DraftRepository, jobs: FileSystemJobStore): ConfirmDraftMask = ConfirmDraftMask(
+        drafts,
+        RecordJobInput(jobs) { JobId(uuid(10)) },
+        FileSystemJobInputAssetStore(temp, jobs),
+        jobs,
+        DraftFileWriteCoordinator(temp)
+    )
+
+    private fun draftStore(jobs: FileSystemJobStore) = FileSystemDraftStore(
+        temp, jobs, FileSystemJobInputAssetStore(temp, jobs), DraftFileWriteCoordinator(temp),
+        nextDraftId = { DraftId(uuid(20)) }
+    )
+
+    private fun png(width: Int, height: Int, type: Int, value: Int = 0): ByteArray {
+        val image = BufferedImage(width, height, type)
+        if (type == BufferedImage.TYPE_BYTE_GRAY) {
+            for (y in 0 until height) for (x in 0 until width) image.raster.setSample(x, y, 0, value)
+        }
+        return ByteArrayOutputStream().use { output ->
+            assertTrue(ImageIO.write(image, "png", output))
+            output.toByteArray()
+        }
+    }
+
+    private fun uuid(number: Int) = UUID.fromString("00000000-0000-0000-0000-${number.toString().padStart(12, '0')}")
+}
