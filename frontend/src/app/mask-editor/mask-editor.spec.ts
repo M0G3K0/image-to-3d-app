@@ -122,6 +122,11 @@ describe('MaskEditor', () => {
     expect(decoded.height).toBe(2);
     expect(Array.from(decoded.data)).toEqual([255, 0, 0, 255]);
     expect(fixture.componentInstance.canConfirm).toBe(true);
+    expect(fixture.componentInstance.overlayView).toBe('edited');
+    const adoptedEditedOverlay = context.putImageData.mock.calls.at(-2)?.[0] as ImageData;
+    expect(adoptedEditedOverlay.data.some((value, index) => index % 4 === 3 && value > 0)).toBe(
+      true,
+    );
   });
 
   it('透明画素がある画像ではalpha>0を初期マスクにし、完全不透明画像は空から始める', async () => {
@@ -217,6 +222,32 @@ describe('MaskEditor', () => {
     component.confirmMask();
     expect(api.confirm).toHaveBeenCalledOnce();
     expect(component.message).toContain('job-1');
+  });
+
+  it('マスク確定中はUndo・Redoと候補採用を止める', async () => {
+    await importImage(fixture);
+    const component = fixture.componentInstance;
+    const confirmResponse = new Subject<{ jobId: string; cleanupPending: boolean }>();
+    api.confirm.mockReturnValueOnce(confirmResponse);
+    component.selectAll();
+    component.selectTool('candidate-include');
+    component.startPointer(pointerEvent(editedCanvas(fixture), 0.5, 0.5));
+    await settle();
+    expect(component.candidateAvailable).toBe(true);
+
+    component.confirmMask();
+    expect(component.confirming).toBe(true);
+    expect(component.undoAvailable).toBe(false);
+    expect(component.redoAvailable).toBe(false);
+    component.undo();
+    component.redo();
+    component.adoptCandidate();
+
+    const pixels = (component as unknown as { pixels: Uint8Array }).pixels;
+    expect(Array.from(pixels)).toEqual([255, 255, 255, 255]);
+    expect(component.candidateAvailable).toBe(true);
+    expect(component.confirming).toBe(true);
+    confirmResponse.error(new HttpErrorResponse({ status: 500 }));
   });
 
   it('復元不能が明示されたときは知らせて新規編集を許す', async () => {

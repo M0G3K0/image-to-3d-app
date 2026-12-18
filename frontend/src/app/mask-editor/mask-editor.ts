@@ -87,11 +87,11 @@ export class MaskEditor implements OnDestroy {
   }
 
   get undoAvailable(): boolean {
-    return this.maskStateReady && this.undoHistory.length > 0 && !this.saving;
+    return this.maskStateReady && this.undoHistory.length > 0 && !this.saving && !this.confirming;
   }
 
   get redoAvailable(): boolean {
-    return this.maskStateReady && this.redoHistory.length > 0 && !this.saving;
+    return this.maskStateReady && this.redoHistory.length > 0 && !this.saving && !this.confirming;
   }
 
   get canConfirm(): boolean {
@@ -223,18 +223,18 @@ export class MaskEditor implements OnDestroy {
   }
 
   undo(): void {
-    if (!this.maskStateReady) return;
+    if (!this.maskStateReady || this.saving || this.confirming) return;
     const previous = this.undoHistory.pop();
-    if (!previous || this.saving) return;
+    if (!previous) return;
     this.redoHistory.push(this.encodeMask(this.pixels));
     this.setPixels(this.decodeMask(previous));
     this.persistMask();
   }
 
   redo(): void {
-    if (!this.maskStateReady) return;
+    if (!this.maskStateReady || this.saving || this.confirming) return;
     const next = this.redoHistory.pop();
-    if (!next || this.saving) return;
+    if (!next) return;
     this.rememberUndo(this.pixels);
     this.setPixels(this.decodeMask(next));
     this.persistMask();
@@ -245,14 +245,15 @@ export class MaskEditor implements OnDestroy {
       !this.maskStateReady ||
       !this.candidateAvailable ||
       !this.candidatePixels.length ||
-      this.saving
+      this.saving ||
+      this.confirming
     )
       return;
     this.rememberUndo(this.pixels);
     this.redoHistory = [];
+    this.overlayView = 'edited';
     this.setPixels(this.candidatePixels.slice());
     this.candidateAvailable = false;
-    this.overlayView = 'edited';
     this.candidateMessage = '候補を一つの編集として採用しました。';
     this.persistMask();
   }

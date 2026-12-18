@@ -149,7 +149,11 @@
           >
             候補を表示
           </button>
-          <button type="button" [disabled]="!maskStateReady || saving" (click)="adoptCandidate()">
+          <button
+            type="button"
+            [disabled]="!maskStateReady || saving || confirming"
+            (click)="adoptCandidate()"
+          >
             この候補を採用
           </button>
         </div>

@@ -112,13 +112,10 @@
         </div>
       </div>
 
-      @if (workspaceView() === 'mesh') {
-        <div class="preview-canvas" aria-label="3D表示領域">
-          <p class="preview-caption">3D表示の接続は後続作業です。</p>
-        </div>
-      } @else {
-        <app-mask-editor class="mask-canvas" />
-      }
+      <div class="preview-canvas" aria-label="3D表示領域" [hidden]="workspaceView() !== 'mesh'">
+        <p class="preview-caption">3D表示の接続は後続作業です。</p>
+      </div>
+      <app-mask-editor class="mask-canvas" [hidden]="workspaceView() !== 'mask'" />
     </section>
 
     <section
