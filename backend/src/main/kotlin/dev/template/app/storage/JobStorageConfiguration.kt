@@ -1,11 +1,14 @@
 package dev.template.app.storage
 
 import dev.template.app.job.CurrentVersionRepository
+import dev.template.app.job.DraftRepository
+import dev.template.app.job.DraftWriteCoordinator
 import dev.template.app.job.GetJobDisplayState
 import dev.template.app.job.FinalizedResultReader
 import dev.template.app.job.ExportSelectedVersionAsObj
 import dev.template.app.mesh.GeometryOnlyObjExporter
 import dev.template.app.job.JobExecutionRepository
+import dev.template.app.job.JobInputAssetRepository
 import dev.template.app.job.JobRepository
 import dev.template.app.job.JobWriteCoordinator
 import dev.template.app.job.MeshVersionUndoRedo
@@ -40,8 +43,26 @@ class JobStorageConfiguration {
     fun jobWriteCoordinator(root: Path): JobWriteCoordinator = JobFileWriteCoordinator(root)
 
     @Bean
-    fun fileSystemJobStore(root: Path, writes: JobWriteCoordinator): FileSystemJobStore =
-        FileSystemJobStore(root, writes)
+    fun draftWriteCoordinator(root: Path): DraftWriteCoordinator = DraftFileWriteCoordinator(root)
+
+    @Bean
+    fun fileSystemJobStore(
+        root: Path,
+        writes: JobWriteCoordinator,
+        draftWrites: DraftWriteCoordinator
+    ): FileSystemJobStore = FileSystemJobStore(root, writes, draftWrites = draftWrites)
+
+    @Bean
+    fun jobInputAssetRepository(root: Path, jobs: JobRepository, writes: JobWriteCoordinator): JobInputAssetRepository =
+        FileSystemJobInputAssetStore(root, jobs, writes)
+
+    @Bean
+    fun draftRepository(
+        root: Path,
+        jobs: JobRepository,
+        jobInputAssets: JobInputAssetRepository,
+        writes: DraftWriteCoordinator
+    ): DraftRepository = FileSystemDraftStore(root, jobs, jobInputAssets, writes)
 
     @Bean
     fun storageUsageReader(root: Path): StorageUsageReader = FileSystemStorageUsageReader(root)

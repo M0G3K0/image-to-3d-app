@@ -1,15 +1,10 @@
 package dev.template.app.storage
 
-import dev.template.app.job.ConfirmedMaskReference
+import dev.template.app.job.DraftId
 import dev.template.app.job.DraftMaskStateRestoreResult
-import dev.template.app.job.ImageReference
-import dev.template.app.job.JobId
-import dev.template.app.job.JobInput
-import dev.template.app.job.RecordJobInput
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.util.Comparator
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -25,58 +20,57 @@ class DraftMaskStateRepositoryTest {
     lateinit var temp: Path
 
     @Test
-    fun `形式不透明な未確定マスク状態をジョブ別に保存し再起動後に読み戻す`() {
+    fun `形式不透明な未確定マスク状態を下書き別に保存し再起動後に読み戻す`() {
         val writes = JobFileWriteCoordinator(temp)
         val store = FileSystemJobStore(temp, writes)
-        val job = createJob(store, writes, 1)
-        val metadataBefore = Files.readAllBytes(jobDirectory(job.id).resolve("job.json"))
+        val draftId = draftId(1)
+        createDraft(draftId)
         val original = byteArrayOf(0, 1, 0x80.toByte(), 0xff.toByte())
         val supplied = original.copyOf()
 
-        store.saveDraftMaskState(job.id, supplied)
+        store.saveDraftMaskState(draftId, supplied)
         supplied[0] = 42
 
         val restartedStore = FileSystemJobStore(temp, writes)
-        val restored = assertIs<DraftMaskStateRestoreResult.Restored>(restartedStore.restoreDraftMaskState(job.id))
+        val restored = assertIs<DraftMaskStateRestoreResult.Restored>(restartedStore.restoreDraftMaskState(draftId))
         assertContentEquals(original, restored.bytes)
         assertTrue(restored.unsavedEditsMayHaveBeenLost)
-        assertTrue(draftMaskPath(job.id).startsWith(jobDirectory(job.id)))
-        assertContentEquals(metadataBefore, Files.readAllBytes(jobDirectory(job.id).resolve("job.json")))
-        assertEquals(job, restartedStore.findById(job.id))
+        assertTrue(draftMaskPath(draftId).startsWith(temp.resolve("drafts")))
 
         restored.bytes[0] = 99
-        val restoredAgain = assertIs<DraftMaskStateRestoreResult.Restored>(restartedStore.restoreDraftMaskState(job.id))
+        val restoredAgain = assertIs<DraftMaskStateRestoreResult.Restored>(restartedStore.restoreDraftMaskState(draftId))
         assertContentEquals(original, restoredAgain.bytes)
 
-        val otherJob = createJob(store, writes, 2)
-        assertEquals(DraftMaskStateRestoreResult.NoSavedState, restartedStore.restoreDraftMaskState(otherJob.id))
+        val otherDraft = draftId(2)
+        createDraft(otherDraft)
+        assertEquals(DraftMaskStateRestoreResult.NoSavedState, restartedStore.restoreDraftMaskState(otherDraft))
     }
 
     @Test
     fun `保存なしと空データを区別し空データで保存済み状態を変えない`() {
         val writes = JobFileWriteCoordinator(temp)
         val store = FileSystemJobStore(temp, writes)
-        val job = createJob(store, writes, 3)
-        assertEquals(DraftMaskStateRestoreResult.NoSavedState, store.restoreDraftMaskState(job.id))
+        val id = draftId(3)
+        createDraft(id)
+        assertEquals(DraftMaskStateRestoreResult.NoSavedState, store.restoreDraftMaskState(id))
 
         val existing = byteArrayOf(5, 6, 7)
-        store.saveDraftMaskState(job.id, existing)
+        store.saveDraftMaskState(id, existing)
 
-        assertFailsWith<IllegalArgumentException> { store.saveDraftMaskState(job.id, byteArrayOf()) }
+        assertFailsWith<IllegalArgumentException> { store.saveDraftMaskState(id, byteArrayOf()) }
 
-        val restored = assertIs<DraftMaskStateRestoreResult.Restored>(store.restoreDraftMaskState(job.id))
+        val restored = assertIs<DraftMaskStateRestoreResult.Restored>(store.restoreDraftMaskState(id))
         assertContentEquals(existing, restored.bytes)
-        assertEquals(job, store.findById(job.id))
     }
 
     @Test
     fun `保存失敗では前回の状態と確定マスクを保つ`() {
         val writes = JobFileWriteCoordinator(temp)
         val store = FileSystemJobStore(temp, writes)
-        val job = createJob(store, writes, 4)
+        val id = draftId(4)
+        createDraft(id)
         val previous = byteArrayOf(10, 11, 12)
-        store.saveDraftMaskState(job.id, previous)
-        val metadataBefore = Files.readAllBytes(jobDirectory(job.id).resolve("job.json"))
+        store.saveDraftMaskState(id, previous)
         val normalWriter = NioAtomicFileWriter()
         val failingStore = FileSystemJobStore(
             temp,
@@ -87,13 +81,11 @@ class DraftMaskStateRepositoryTest {
             }
         )
 
-        assertFailsWith<IOException> { failingStore.saveDraftMaskState(job.id, byteArrayOf(20, 21)) }
+        assertFailsWith<IOException> { failingStore.saveDraftMaskState(id, byteArrayOf(20, 21)) }
 
-        val restored = assertIs<DraftMaskStateRestoreResult.Restored>(store.restoreDraftMaskState(job.id))
+        val restored = assertIs<DraftMaskStateRestoreResult.Restored>(store.restoreDraftMaskState(id))
         assertContentEquals(previous, restored.bytes)
-        assertContentEquals(metadataBefore, Files.readAllBytes(jobDirectory(job.id).resolve("job.json")))
-        assertEquals(job, store.findById(job.id))
-        val storedFiles = Files.list(draftMaskPath(job.id).parent).use { paths ->
+        val storedFiles = Files.list(draftMaskPath(id).parent).use { paths ->
             paths.map { it.fileName.toString() }.toList()
         }
         assertEquals(listOf("state.bin"), storedFiles)
@@ -103,44 +95,38 @@ class DraftMaskStateRepositoryTest {
     fun `読み戻せない保存状態は自動修復せず確定マスクを保つ`() {
         val writes = JobFileWriteCoordinator(temp)
         val store = FileSystemJobStore(temp, writes)
-        val job = createJob(store, writes, 5)
-        store.saveDraftMaskState(job.id, byteArrayOf(1, 2, 3))
-        val stateFile = draftMaskPath(job.id)
+        val id = draftId(5)
+        createDraft(id)
+        store.saveDraftMaskState(id, byteArrayOf(1, 2, 3))
+        val stateFile = draftMaskPath(id)
         Files.delete(stateFile)
         Files.createDirectory(stateFile)
 
-        assertEquals(DraftMaskStateRestoreResult.Unrestorable, store.restoreDraftMaskState(job.id))
+        assertEquals(DraftMaskStateRestoreResult.Unrestorable, store.restoreDraftMaskState(id))
 
         assertTrue(Files.isDirectory(stateFile))
-        assertEquals(job, store.findById(job.id))
     }
 
     @Test
-    fun `未確定マスク状態はジョブ管理フォルダ配下にありジョブ削除範囲に含まれる`() {
-        val writes = JobFileWriteCoordinator(temp)
-        val store = FileSystemJobStore(temp, writes)
-        val job = createJob(store, writes, 6)
-        store.saveDraftMaskState(job.id, byteArrayOf(3, 2, 1))
-        val directory = jobDirectory(job.id)
-        assertTrue(draftMaskPath(job.id).startsWith(directory))
-
-        writes.withJobWriteLock(job.id) {
-            Files.walk(directory).use { paths ->
-                paths.sorted(Comparator.reverseOrder()).forEach(Files::delete)
-            }
-        }
-
-        assertFalse(Files.exists(directory))
+    fun `未確定マスク状態はジョブ外の下書き領域に保存される`() {
+        val store = FileSystemJobStore(temp)
+        val id = draftId(6)
+        createDraft(id)
+        store.saveDraftMaskState(id, byteArrayOf(3, 2, 1))
+        val directory = temp.resolve("drafts/${id.value}")
+        assertTrue(draftMaskPath(id).startsWith(directory))
+        assertFalse(draftMaskPath(id).startsWith(temp.resolve("jobs")))
+        assertTrue(Files.isRegularFile(draftMaskPath(id)))
     }
 
-    private fun createJob(store: FileSystemJobStore, writes: JobFileWriteCoordinator, number: Int) =
-        RecordJobInput(store, writes) { jobId(number) }
-            .execute(JobInput(ImageReference("image-$number"), ConfirmedMaskReference("confirmed-mask-$number"), null))
+    private fun createDraft(id: DraftId) {
+        val directory = temp.resolve("drafts/${id.value}")
+        Files.createDirectories(directory)
+        Files.writeString(directory.resolve("draft.json"), "{}")
+    }
 
-    private fun jobDirectory(jobId: JobId) = temp.resolve("jobs/${jobId.value}")
+    private fun draftMaskPath(id: DraftId) = temp.resolve("drafts/${id.value}/draft-mask/state.bin")
 
-    private fun draftMaskPath(jobId: JobId) = jobDirectory(jobId).resolve("draft-mask/state.bin")
-
-    private fun jobId(number: Int) =
-        JobId(UUID.fromString("00000000-0000-0000-0000-${number.toString().padStart(12, '0')}"))
+    private fun draftId(number: Int) =
+        DraftId(UUID.fromString("00000000-0000-0000-0000-${number.toString().padStart(12, '0')}"))
 }

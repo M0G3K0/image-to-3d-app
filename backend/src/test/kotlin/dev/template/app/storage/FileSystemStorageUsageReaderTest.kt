@@ -57,6 +57,22 @@ class FileSystemStorageUsageReaderTest {
     }
 
     @Test
+    fun `下書きの画像と編集状態はジョブ外のその他使用量に含める`() {
+        val root = temp.resolve("app-data")
+        val draftId = UUID.fromString("00000000-0000-0000-0000-000000000004")
+        write(root.resolve("drafts/$draftId/draft.json"), "record")
+        write(root.resolve("drafts/$draftId/original.bin"), "original")
+        write(root.resolve("drafts/$draftId/draft-mask/state.bin"), "mask")
+
+        val usage = FileSystemStorageUsageReader(root).read()
+
+        assertEquals(StorageMeasurement(18, isComplete = true), usage.total)
+        assertTrue(usage.jobs.isEmpty())
+        assertEquals(StorageMeasurement(18, isComplete = true), usage.other)
+        assertTrue(usage.jobListingIsComplete)
+    }
+
+    @Test
     fun `シンボリックリンクをたどらず該当する使用量を不確かとして返す`() {
         val root = temp.resolve("app-data")
         val jobId = UUID.fromString("00000000-0000-0000-0000-000000000003")

@@ -1,0 +1,98 @@
+package dev.template.app.job
+
+import java.util.UUID
+
+/** 確定前の入力編集単位を識別するUUID。 */
+@JvmInline
+value class DraftId(val value: UUID)
+
+/** 画像取り込みで保存する元ファイルと、向き補正後の画素をPNGにした入力。 */
+class DraftImageImport(
+    originalFile: ByteArray,
+    orientedImagePng: ByteArray,
+    val width: Int,
+    val height: Int
+) {
+    private val originalSnapshot = originalFile.copyOf()
+    private val orientedPngSnapshot = orientedImagePng.copyOf()
+
+    val originalFile: ByteArray get() = originalSnapshot.copyOf()
+    val orientedImagePng: ByteArray get() = orientedPngSnapshot.copyOf()
+
+    init {
+        require(originalSnapshot.isNotEmpty()) { "元画像ファイルを空にできない" }
+        require(orientedPngSnapshot.isNotEmpty()) { "向き補正後の画像を空にできない" }
+        require(width > 0 && height > 0) { "向き補正後の画像寸法は1以上でなければならない" }
+    }
+}
+
+/** ジョブが所有する画像・確定マスクの実体。配列は呼び出し側と共有しない。 */
+class JobInputAssets(
+    originalFile: ByteArray,
+    orientedImagePng: ByteArray,
+    confirmedMaskPng: ByteArray,
+    val width: Int,
+    val height: Int
+) {
+    private val originalSnapshot = originalFile.copyOf()
+    private val orientedPngSnapshot = orientedImagePng.copyOf()
+    private val confirmedMaskSnapshot = confirmedMaskPng.copyOf()
+
+    val originalFile: ByteArray get() = originalSnapshot.copyOf()
+    val orientedImagePng: ByteArray get() = orientedPngSnapshot.copyOf()
+    val confirmedMaskPng: ByteArray get() = confirmedMaskSnapshot.copyOf()
+
+    init {
+        require(originalSnapshot.isNotEmpty()) { "元画像ファイルを空にできない" }
+        require(orientedPngSnapshot.isNotEmpty()) { "向き補正後の画像を空にできない" }
+        require(confirmedMaskSnapshot.isNotEmpty()) { "確定マスクを空にできない" }
+        require(width > 0 && height > 0) { "向き補正後の画像寸法は1以上でなければならない" }
+    }
+}
+
+/** 下書きの画像と、コピー元にある場合は確定マスクへの参照を表す。 */
+data class DraftRecord(
+    val id: DraftId,
+    val image: ImageReference,
+    val confirmedMask: ConfirmedMaskReference?,
+    val width: Int,
+    val height: Int
+)
+
+/** 向き補正後の座標を持つ下書き入力画像。 */
+class DraftInputImage(png: ByteArray, val width: Int, val height: Int) {
+    private val imageSnapshot = png.copyOf()
+    val png: ByteArray get() = imageSnapshot.copyOf()
+
+    init {
+        require(imageSnapshot.isNotEmpty()) { "下書き画像を空にできない" }
+        require(width > 0 && height > 0) { "下書き画像の寸法は1以上でなければならない" }
+    }
+}
+
+/** 下書きの作成と画像取得を提供する保存境界。 */
+interface DraftRepository {
+    /** 元ファイルと向き補正後の画像を独立した下書きとして保存する。 */
+    fun createFromImage(image: DraftImageImport): DraftRecord
+
+    /** 確定済みジョブの画像と確定マスクの実体を複製して下書きを作る。 */
+    fun createFromJob(jobId: JobId): DraftRecord
+
+    /** 下書きIDで向き補正後の入力画像を返す。下書きがなければnull。 */
+    fun readInputImage(draftId: DraftId): DraftInputImage?
+
+    /** コピー元にあった確定マスクの実体を返す。なければnull。 */
+    fun readConfirmedMask(draftId: DraftId): ByteArray?
+
+    /** 下書きIDで記録を返す。下書きがなければnull。 */
+    fun findById(draftId: DraftId): DraftRecord?
+}
+
+/** ジョブの入力実体を保存し、所有ジョブ内の実体だけを下書きへ渡す境界。 */
+interface JobInputAssetRepository {
+    /** 登録済みジョブに入力実体を保存し、ジョブ記録の参照を更新する。 */
+    fun storeForJob(jobId: JobId, assets: JobInputAssets): JobRecord
+
+    /** ジョブ記録が参照する同じ所有ジョブの入力実体を返す。 */
+    fun findByJobId(jobId: JobId): JobInputAssets?
+}
