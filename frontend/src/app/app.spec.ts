@@ -8,6 +8,7 @@ import {
   ThreeViewportRendererFactory,
   ViewportRenderer,
 } from './mesh-viewport/three-viewport-renderer';
+import { MeshViewport } from './mesh-viewport/mesh-viewport';
 
 describe('App', () => {
   let http: HttpTestingController;
@@ -189,5 +190,107 @@ describe('App', () => {
     expect(detailsPanel?.classList).toContain('is-active');
     expect(root.querySelector('.jobs-panel')?.classList).not.toContain('is-active');
     expect(root.textContent).toContain('操作対象: ジョブ詳細');
+  });
+
+  it('一元管理した割当を一覧に表示し、アプリ全体キーと3D表示キーを分ける', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    http.expectOne('/api/app/status').flush({
+      state: 'RUNNING',
+      backendAddress: 'http://127.0.0.1:49152',
+      workerAddress: 'http://127.0.0.1:49153',
+    });
+    http.expectOne('/api/drafts/current').flush(null, { status: 204, statusText: 'No Content' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root: HTMLElement = fixture.nativeElement;
+    const toggle = root.querySelector('.shortcut-toggle') as HTMLButtonElement;
+    expect(toggle.textContent).toContain('設定・情報');
+    toggle.click();
+    fixture.detectChanges();
+    expect(root.querySelector('#keyboard-shortcut-list')?.textContent).toContain('Ctrl+Z / ⌘Z');
+    expect(root.querySelector('#keyboard-shortcut-list')?.textContent).toContain('3D表示中');
+    expect(root.querySelector('#keyboard-shortcut-list')?.textContent).toContain('Ctrl+数字は');
+    expect(root.querySelector('#keyboard-shortcut-list')?.textContent).toContain('後続 #360');
+
+    const closeList = new KeyboardEvent('keydown', {
+      key: '?',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(closeList);
+    fixture.detectChanges();
+    expect(root.querySelector('#keyboard-shortcut-list')).toBeNull();
+    expect(closeList.defaultPrevented).toBe(true);
+
+    const viewButton = root.querySelector('.view-button') as HTMLButtonElement;
+    viewButton.focus();
+    fixture.detectChanges();
+    const toolbarKey = new KeyboardEvent('keydown', {
+      key: '1',
+      code: 'Digit1',
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(toolbarKey);
+    expect(toolbarKey.defaultPrevented).toBe(false);
+
+    fixture.componentInstance.showMeshView();
+    const viewport = fixture.debugElement.query(By.directive(MeshViewport))
+      .componentInstance as MeshViewport;
+    viewport.loadState.set('ready');
+    const meshUndo = new KeyboardEvent('keydown', {
+      key: 'z',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(meshUndo);
+    expect(meshUndo.defaultPrevented).toBe(true);
+    expect(fixture.componentInstance.message()).toContain('API接続は後続 #360');
+
+    const frontView = vi.spyOn(viewport, 'setFixedView');
+    const fixedViews = ['front', 'back', 'left', 'right', 'top', 'bottom'] as const;
+    fixedViews.forEach((view, index) => {
+      const number = String(index + 1);
+      const shortcut = new KeyboardEvent('keydown', {
+        key: number,
+        code: `Digit${number}`,
+        bubbles: true,
+        cancelable: true,
+      });
+      window.dispatchEvent(shortcut);
+      expect(frontView).toHaveBeenLastCalledWith(view);
+      expect(shortcut.defaultPrevented).toBe(true);
+    });
+
+    const fitView = vi.spyOn(viewport, 'fitView');
+    const homeView = vi.spyOn(viewport, 'setHomeView');
+    const projection = vi.spyOn(viewport, 'toggleProjection');
+    for (const [key, action] of [
+      ['f', fitView],
+      ['h', homeView],
+      ['p', projection],
+    ] as const) {
+      const shortcut = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      window.dispatchEvent(shortcut);
+      expect(action).toHaveBeenCalledOnce();
+      expect(shortcut.defaultPrevented).toBe(true);
+      action.mockClear();
+    }
+
+    const input = document.createElement('input');
+    root.append(input);
+    input.focus();
+    const nativeUndo = new KeyboardEvent('keydown', {
+      key: 'z',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(nativeUndo);
+    expect(nativeUndo.defaultPrevented).toBe(false);
   });
 });

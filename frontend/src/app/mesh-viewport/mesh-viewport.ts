@@ -109,6 +109,10 @@ export class MeshViewport implements AfterViewInit, OnChanges, OnDestroy {
     this.render();
   }
 
+  toggleProjection(): void {
+    this.setProjection(this.projection() === 'perspective' ? 'orthographic' : 'perspective');
+  }
+
   setFixedView(view: FixedView): void {
     this.meshScene?.setFixedView(view);
     this.render();

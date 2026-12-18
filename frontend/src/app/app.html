@@ -27,6 +27,7 @@
         type="button"
         class="shutdown-button"
         [disabled]="busy()"
+        (focus)="setActiveArea('application')"
         (click)="requestShutdown()"
       >
         アプリを終了
@@ -42,6 +43,7 @@
         class="view-button"
         [class.is-selected]="workspaceView() === 'mesh'"
         [attr.aria-pressed]="workspaceView() === 'mesh'"
+        (focus)="setActiveArea('application')"
         (click)="showMeshView()"
       >
         3D表示
@@ -52,6 +54,7 @@
         class="view-button"
         [class.is-selected]="workspaceView() === 'mask'"
         [attr.aria-pressed]="workspaceView() === 'mask'"
+        (focus)="setActiveArea('application')"
         (click)="showMaskView()"
       >
         マスク編集
@@ -64,12 +67,58 @@
           ? 'ジョブ一覧'
           : activeArea() === 'details'
             ? 'ジョブ詳細'
-            : workspaceView() === 'mask'
-              ? 'マスク編集'
-              : '3D表示'
+            : activeArea() === 'info'
+              ? '設定・情報'
+              : activeArea() === 'application'
+                ? 'アプリ全体'
+                : workspaceView() === 'mask'
+                  ? 'マスク編集'
+                  : '3D表示'
       }}
     </p>
+    <button
+      hlmBtn
+      type="button"
+      class="shortcut-toggle"
+      [attr.aria-expanded]="keyboardShortcutsVisible()"
+      aria-controls="keyboard-shortcut-list"
+      aria-keyshortcuts="?"
+      (focus)="setActiveArea('info')"
+      (click)="toggleKeyboardShortcuts()"
+    >
+      設定・情報
+    </button>
   </nav>
+
+  @if (keyboardShortcutsVisible()) {
+    <section
+      id="keyboard-shortcut-list"
+      class="shortcut-list"
+      aria-labelledby="shortcut-list-title"
+    >
+      <div class="shortcut-list-heading">
+        <div>
+          <h2 id="shortcut-list-title">設定・情報</h2>
+          <p class="shortcut-list-subtitle">初期キー割り当て</p>
+        </div>
+        <p>
+          一覧は読み取り専用です。文字入力中とブラウザ・OSの予約操作を優先し、Ctrl+数字は割り当てません。
+        </p>
+      </div>
+      <dl>
+        @for (shortcut of keyboardShortcuts; track shortcut.action) {
+          <div>
+            <dt>
+              <kbd>{{ shortcut.displayedKey }}</kbd><span>{{ shortcut.label }}</span>
+            </dt>
+            <dd>
+              <span>{{ shortcutScopeLabel(shortcut.scope) }}</span>{{ shortcut.condition }}
+            </dd>
+          </div>
+        }
+      </dl>
+    </section>
+  }
 
   <div class="workspace-grid" aria-label="ジョブ作業画面">
     <section
@@ -78,7 +127,7 @@
       [attr.aria-current]="activeArea() === 'jobs' ? 'true' : null"
       tabindex="0"
       aria-labelledby="jobs-heading"
-      (focus)="setActiveArea('jobs')"
+      (focusin)="setActiveArea('jobs')"
       (click)="setActiveArea('jobs')"
     >
       <div class="panel-heading">
@@ -98,7 +147,7 @@
       [attr.aria-current]="activeArea() === 'workspace' ? 'true' : null"
       tabindex="0"
       [attr.aria-labelledby]="workspaceView() === 'mesh' ? 'mesh-heading' : 'mask-heading'"
-      (focus)="setActiveArea('workspace')"
+      (focusin)="setActiveArea('workspace')"
       (click)="setActiveArea('workspace')"
     >
       <div class="panel-heading">
@@ -126,7 +175,7 @@
       [attr.aria-current]="activeArea() === 'details' ? 'true' : null"
       tabindex="0"
       aria-labelledby="details-heading"
-      (focus)="setActiveArea('details')"
+      (focusin)="setActiveArea('details')"
       (click)="setActiveArea('details')"
     >
       <div class="panel-heading">

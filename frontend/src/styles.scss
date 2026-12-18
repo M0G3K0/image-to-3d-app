@@ -112,3 +112,100 @@ li {
     @apply bg-background text-foreground;
   }
 }
+
+.shortcut-toggle {
+  white-space: nowrap;
+}
+
+.shortcut-list {
+  margin: 0 1rem 1rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.shortcut-list-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.shortcut-list-heading h2,
+.shortcut-list-heading p {
+  margin: 0;
+}
+
+.shortcut-list-heading h2 {
+  font-size: 1rem;
+}
+
+.shortcut-list-heading > p,
+.shortcut-list-subtitle {
+  color: var(--muted-foreground);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.shortcut-list dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.shortcut-list dl > div {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: calc(var(--radius) * 0.7);
+  background: color-mix(in oklch, var(--card), var(--accent) 36%);
+}
+
+.shortcut-list dt,
+.shortcut-list dd {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.shortcut-list dt {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.shortcut-list dt kbd {
+  padding: 0.1rem 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  background: var(--background);
+  font-family: inherit;
+  font-size: 0.75rem;
+}
+
+.shortcut-list dd {
+  align-items: flex-start;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+.shortcut-list dd span {
+  flex: 0 0 auto;
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+@media (max-width: 700px) {
+  .shortcut-list-heading {
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .shortcut-list dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
