@@ -16,8 +16,9 @@ import {
 import { isPlatformBrowser } from '@angular/common';
 import { Subscription } from 'rxjs';
 import { MeshVersionApi } from './mesh-version-api';
-import { MeshDisplayMode, ThreeMeshScene } from './three-mesh-scene';
+import { CameraProjection, FixedView, MeshDisplayMode, ThreeMeshScene } from './three-mesh-scene';
 import { ThreeViewportRendererFactory, ViewportRenderer } from './three-viewport-renderer';
+import { ViewportCameraControls } from './viewport-camera-controls';
 
 @Component({
   selector: 'app-mesh-viewport',
@@ -30,6 +31,7 @@ export class MeshViewport implements AfterViewInit, OnChanges, OnDestroy {
   @ViewChild('canvas', { static: true }) private canvas!: ElementRef<HTMLCanvasElement>;
 
   readonly displayMode = signal<MeshDisplayMode>('shaded');
+  readonly projection = signal<CameraProjection>('perspective');
   readonly gridVisible = signal(true);
   readonly message = signal('表示対象のメッシュ版が選択されていません。');
   readonly loadState = signal<'empty' | 'loading' | 'ready' | 'error'>('empty');
@@ -39,6 +41,7 @@ export class MeshViewport implements AfterViewInit, OnChanges, OnDestroy {
   private readonly api = inject(MeshVersionApi);
   private readonly rendererFactory = inject(ThreeViewportRendererFactory);
   private meshScene?: ThreeMeshScene;
+  private cameraControls?: ViewportCameraControls;
   private renderer?: ViewportRenderer;
   private resizeObserver?: ResizeObserver;
   private resizeListener?: () => void;
@@ -56,9 +59,15 @@ export class MeshViewport implements AfterViewInit, OnChanges, OnDestroy {
         this.meshScene = new ThreeMeshScene();
         this.renderer = this.rendererFactory.create(this.canvas.nativeElement);
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        this.cameraControls = new ViewportCameraControls(
+          this.canvas.nativeElement,
+          this.meshScene,
+          () => this.loadState() === 'ready',
+          () => this.render(),
+        );
         this.observeSize();
         this.resize();
-        // The renderer loop stays outside Angular change detection; this viewport has no camera controls.
+        // Keep continuous rendering outside Angular; event handlers request explicit renders.
         this.renderer.setAnimationLoop(() => this.render());
         this.loadSelectedVersion();
       } catch {
@@ -73,6 +82,7 @@ export class MeshViewport implements AfterViewInit, OnChanges, OnDestroy {
   ngOnDestroy(): void {
     this.destroyed = true;
     this.loadRequest?.unsubscribe();
+    this.cameraControls?.dispose();
     this.resizeObserver?.disconnect();
     if (this.resizeListener) window.removeEventListener('resize', this.resizeListener);
     this.renderer?.setAnimationLoop(null);
@@ -90,6 +100,27 @@ export class MeshViewport implements AfterViewInit, OnChanges, OnDestroy {
     const visible = (event.target as HTMLInputElement).checked;
     this.gridVisible.set(visible);
     this.meshScene?.setGridVisible(visible);
+    this.render();
+  }
+
+  setProjection(projection: CameraProjection): void {
+    this.projection.set(projection);
+    this.meshScene?.setProjection(projection);
+    this.render();
+  }
+
+  setFixedView(view: FixedView): void {
+    this.meshScene?.setFixedView(view);
+    this.render();
+  }
+
+  fitView(): void {
+    this.meshScene?.fitView();
+    this.render();
+  }
+
+  setHomeView(): void {
+    this.meshScene?.setHomeView();
     this.render();
   }
 
@@ -166,8 +197,7 @@ export class MeshViewport implements AfterViewInit, OnChanges, OnDestroy {
     const width = Math.max(host?.clientWidth ?? 0, 1);
     const height = Math.max(host?.clientHeight ?? 0, 1);
     this.renderer.setSize(width, height, false);
-    this.meshScene.camera.aspect = width / height;
-    this.meshScene.camera.updateProjectionMatrix();
+    this.meshScene.setViewportSize(width, height);
     this.render();
   }
 
