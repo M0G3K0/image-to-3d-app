@@ -393,6 +393,86 @@ describe('MaskEditor', () => {
     expect(api.getInputImage).toHaveBeenLastCalledWith('retry-draft');
     expect(fixture.componentInstance.maskStateReady).toBe(true);
   });
+
+  it('未保存の編集がある場合は別画像への切替を拒否する', async () => {
+    await importImage(fixture);
+    const component = fixture.componentInstance;
+    component.selectTool('brush-add');
+    const canvas = editedCanvas(fixture);
+    component.startPointer(pointerEvent(canvas, 0.5, 0.5));
+    api.saveMask.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500 })));
+    component.finishPointer(pointerEvent(canvas, 0.5, 0.5));
+    const originalDraftId = component.draftId;
+    api.createDraft.mockClear();
+
+    await component.onFileSelected({
+      target: { files: [preparedImage().originalFile], value: 'selected.png' },
+    } as unknown as Event);
+
+    expect(component.draftId).toBe(originalDraftId);
+    expect(component.dirty).toBe(true);
+    expect(api.createDraft).not.toHaveBeenCalled();
+    expect(component.message).toContain('再保存してから');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('input[type="file"]').disabled).toBe(true);
+  });
+
+  it('遅延した起動時の下書き応答で利用者が選んだ新しい画像を上書きしない', async () => {
+    fixture.destroy();
+    const delayedCurrentDraft = new Subject<HttpResponse<{ draftId: string }>>();
+    api.getCurrentDraft.mockReturnValueOnce(delayedCurrentDraft);
+    api.createDraft.mockReturnValueOnce(
+      of({
+        draftId: 'new-draft',
+        width: 2,
+        height: 2,
+        inputImageUrl: '/api/drafts/new-draft/input-image',
+      }),
+    );
+    fixture = TestBed.createComponent(MaskEditor);
+    fixture.detectChanges();
+    await importImage(fixture);
+    expect(fixture.componentInstance.draftId).toBe('new-draft');
+    expect(api.getInputImage).toHaveBeenCalledWith('new-draft');
+
+    delayedCurrentDraft.next(new HttpResponse({ body: { draftId: 'old-draft' } }));
+
+    expect(fixture.componentInstance.draftId).toBe('new-draft');
+    expect(api.getInputImage).not.toHaveBeenCalledWith('old-draft');
+  });
+
+  it('確定応答を失っても編集をロックし同じ下書きとマスクで結果を再確認する', async () => {
+    await importImage(fixture);
+    const component = fixture.componentInstance;
+    api.createDraft.mockClear();
+    component.selectAll();
+    api.confirm
+      .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })))
+      .mockReturnValueOnce(of({ jobId: 'recovered-job', cleanupPending: false }));
+
+    component.confirmMask();
+    expect(component.confirmationUncertain).toBe(true);
+    expect(component.draftId).toBe('draft-1');
+    expect(component.canConfirm).toBe(false);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('input[type="file"]').disabled).toBe(true);
+    const firstRequest = api.confirm.mock.calls[0];
+
+    component.clearMask();
+    component.undo();
+    component.onFileSelected({
+      target: { files: [preparedImage().originalFile], value: 'selected.png' },
+    } as unknown as Event);
+    expect(api.createDraft).not.toHaveBeenCalled();
+    expect(component.draftId).toBe('draft-1');
+
+    component.retryConfirmation();
+    const retry = api.confirm.mock.calls[1];
+    expect(retry[0]).toBe(firstRequest[0]);
+    expect(retry[1]).toBe(firstRequest[1]);
+    expect(component.draftId).toBe('');
+    expect(component.message).toContain('recovered-job');
+  });
 });
 
 async function importImage(fixture: ComponentFixture<MaskEditor>): Promise<void> {

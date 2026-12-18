@@ -48,6 +48,7 @@ export class MaskEditor implements OnDestroy {
   maskStateReady = false;
   saving = false;
   confirming = false;
+  confirmationUncertain = false;
   dirty = false;
   candidatePending = false;
   candidateAvailable = false;
@@ -67,7 +68,10 @@ export class MaskEditor implements OnDestroy {
   private lastStrokePoint: MaskPoint | undefined;
   private candidateTimer: ReturnType<typeof setTimeout> | undefined;
   private draftLoadGeneration = 0;
+  private draftSelectionGeneration = 0;
   private candidateGeneration = 0;
+  private pendingConfirmationDraftId = '';
+  private pendingConfirmationMask: Blob | undefined;
 
   constructor(
     private readonly api: MaskEditorApi,
@@ -87,11 +91,25 @@ export class MaskEditor implements OnDestroy {
   }
 
   get undoAvailable(): boolean {
-    return this.maskStateReady && this.undoHistory.length > 0 && !this.saving && !this.confirming;
+    return (
+      this.maskStateReady &&
+      this.undoHistory.length > 0 &&
+      !this.importing &&
+      !this.saving &&
+      !this.confirming &&
+      !this.confirmationUncertain
+    );
   }
 
   get redoAvailable(): boolean {
-    return this.maskStateReady && this.redoHistory.length > 0 && !this.saving && !this.confirming;
+    return (
+      this.maskStateReady &&
+      this.redoHistory.length > 0 &&
+      !this.importing &&
+      !this.saving &&
+      !this.confirming &&
+      !this.confirmationUncertain
+    );
   }
 
   get canConfirm(): boolean {
@@ -101,7 +119,9 @@ export class MaskEditor implements OnDestroy {
       this.hasNonEmptyMask() &&
       !this.dirty &&
       !this.saving &&
-      !this.confirming
+      !this.importing &&
+      !this.confirming &&
+      !this.confirmationUncertain
     );
   }
 
@@ -126,6 +146,13 @@ export class MaskEditor implements OnDestroy {
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
+    if (this.dirty || this.confirming || this.confirmationUncertain) {
+      this.message = this.confirmationUncertain
+        ? '確定結果を確認するまで画像を切り替えられません。'
+        : '未保存の編集を再保存してから画像を切り替えてください。';
+      this.notifyChange();
+      return;
+    }
     this.importing = true;
     this.message = '画像の形式、寸法、向きを確認しています。';
     try {
@@ -141,8 +168,10 @@ export class MaskEditor implements OnDestroy {
   selectTool(tool: MaskTool): void {
     if (
       !this.maskStateReady ||
+      this.importing ||
       this.saving ||
       this.confirming ||
+      this.confirmationUncertain ||
       (tool.startsWith('candidate-') && this.candidatePending)
     )
       return;
@@ -169,7 +198,8 @@ export class MaskEditor implements OnDestroy {
       this.loading ||
       this.importing ||
       this.saving ||
-      this.confirming
+      this.confirming ||
+      this.confirmationUncertain
     )
       return;
     const point = this.imagePoint(event);
@@ -223,7 +253,14 @@ export class MaskEditor implements OnDestroy {
   }
 
   undo(): void {
-    if (!this.maskStateReady || this.saving || this.confirming) return;
+    if (
+      !this.maskStateReady ||
+      this.importing ||
+      this.saving ||
+      this.confirming ||
+      this.confirmationUncertain
+    )
+      return;
     const previous = this.undoHistory.pop();
     if (!previous) return;
     this.redoHistory.push(this.encodeMask(this.pixels));
@@ -232,7 +269,14 @@ export class MaskEditor implements OnDestroy {
   }
 
   redo(): void {
-    if (!this.maskStateReady || this.saving || this.confirming) return;
+    if (
+      !this.maskStateReady ||
+      this.importing ||
+      this.saving ||
+      this.confirming ||
+      this.confirmationUncertain
+    )
+      return;
     const next = this.redoHistory.pop();
     if (!next) return;
     this.rememberUndo(this.pixels);
@@ -245,8 +289,10 @@ export class MaskEditor implements OnDestroy {
       !this.maskStateReady ||
       !this.candidateAvailable ||
       !this.candidatePixels.length ||
+      this.importing ||
       this.saving ||
-      this.confirming
+      this.confirming ||
+      this.confirmationUncertain
     )
       return;
     this.rememberUndo(this.pixels);
@@ -284,17 +330,47 @@ export class MaskEditor implements OnDestroy {
   }
 
   confirmMask(): void {
-    if (!this.draftId || !this.maskStateReady || this.saving || this.dirty || this.confirming)
+    if (
+      !this.draftId ||
+      !this.maskStateReady ||
+      this.importing ||
+      this.saving ||
+      this.dirty ||
+      this.confirming ||
+      this.confirmationUncertain
+    )
       return;
     if (!this.hasNonEmptyMask()) {
       this.message = 'マスクが空です。範囲を選択してから確定してください。';
       return;
     }
+    this.pendingConfirmationDraftId = this.draftId;
+    this.pendingConfirmationMask = this.encodeMaskBlob(this.pixels);
+    this.submitConfirmation(this.pendingConfirmationDraftId, this.pendingConfirmationMask);
+  }
+
+  retryConfirmation(): void {
+    if (
+      !this.confirmationUncertain ||
+      !this.pendingConfirmationDraftId ||
+      !this.pendingConfirmationMask ||
+      this.confirming
+    )
+      return;
+    this.submitConfirmation(this.pendingConfirmationDraftId, this.pendingConfirmationMask);
+  }
+
+  private submitConfirmation(draftId: string, maskPng: Blob): void {
     this.confirming = true;
-    this.message = '確定マスクをジョブ入力へ登録しています。';
-    this.api.confirm(this.draftId, this.encodeMaskBlob(this.pixels)).subscribe({
+    this.message = this.confirmationUncertain
+      ? '同じ下書きと確定マスクで、確定結果を再確認しています。'
+      : '確定マスクをジョブ入力へ登録しています。';
+    this.api.confirm(draftId, maskPng).subscribe({
       next: (result) => {
         this.confirming = false;
+        this.confirmationUncertain = false;
+        this.pendingConfirmationDraftId = '';
+        this.pendingConfirmationMask = undefined;
         this.cleanupPending = result.cleanupPending;
         localStorage.removeItem(CURRENT_DRAFT_KEY);
         this.draftId = '';
@@ -305,17 +381,32 @@ export class MaskEditor implements OnDestroy {
       },
       error: (failure: HttpErrorResponse) => {
         this.confirming = false;
-        this.message =
-          failure.status === 400
-            ? '空または不正なマスクは確定できません。'
-            : 'マスクを確定できませんでした。下書きは保持されています。';
+        if (failure.status === 400) {
+          this.confirmationUncertain = false;
+          this.pendingConfirmationDraftId = '';
+          this.pendingConfirmationMask = undefined;
+          this.message =
+            '空または不正なマスクは確定できません。マスクを確認して再試行してください。';
+        } else {
+          this.confirmationUncertain = true;
+          this.message =
+            '確定結果を確認できません。編集内容を保持し、同じ下書きとマスクで再確認してください。';
+        }
         this.notifyChange();
       },
     });
   }
 
   retrySaveMask(): void {
-    if (!this.draftId || !this.maskStateReady || !this.dirty || this.saving || this.confirming)
+    if (
+      !this.draftId ||
+      !this.maskStateReady ||
+      !this.dirty ||
+      this.importing ||
+      this.saving ||
+      this.confirming ||
+      this.confirmationUncertain
+    )
       return;
     this.persistMask();
   }
@@ -323,6 +414,7 @@ export class MaskEditor implements OnDestroy {
   private createDraft(prepared: PreparedDraftImage): void {
     this.api.createDraft(prepared).subscribe({
       next: (created) => {
+        this.draftSelectionGeneration++;
         this.animatedImageNotice = prepared.animated;
         localStorage.setItem(CURRENT_DRAFT_KEY, created.draftId);
         this.importing = false;
@@ -338,9 +430,11 @@ export class MaskEditor implements OnDestroy {
   }
 
   private restoreLastDraft(): void {
+    const selectionGeneration = this.draftSelectionGeneration;
     const fallbackDraftId = localStorage.getItem(CURRENT_DRAFT_KEY);
     this.api.getCurrentDraft().subscribe({
       next: (response) => {
+        if (selectionGeneration !== this.draftSelectionGeneration) return;
         const draftId = response.body?.draftId;
         if (draftId) {
           localStorage.setItem(CURRENT_DRAFT_KEY, draftId);
@@ -354,6 +448,7 @@ export class MaskEditor implements OnDestroy {
         }
       },
       error: () => {
+        if (selectionGeneration !== this.draftSelectionGeneration) return;
         // サーバー照会が一時失敗した場合だけ、同じOriginに残る補助記録を使う。
         if (fallbackDraftId) this.openDraft(fallbackDraftId);
         else {
@@ -682,8 +777,10 @@ export class MaskEditor implements OnDestroy {
     if (
       !this.draftId ||
       !this.maskStateReady ||
+      this.importing ||
       this.saving ||
       this.confirming ||
+      this.confirmationUncertain ||
       this.samePixels(this.pixels, next)
     )
       return;

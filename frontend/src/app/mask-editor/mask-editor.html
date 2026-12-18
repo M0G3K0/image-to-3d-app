@@ -10,7 +10,7 @@
         type="file"
         accept="image/png,image/jpeg,image/webp"
         aria-label="PNG、JPEG、WebPの入力画像を選択"
-        [disabled]="importing || saving || confirming"
+        [disabled]="importing || saving || dirty || confirming || confirmationUncertain"
         (change)="onFileSelected($event)"
       />
     </label>
@@ -37,7 +37,14 @@
         <button
           type="button"
           [attr.aria-pressed]="tool === 'candidate-include'"
-          [disabled]="!maskStateReady || candidatePending || saving"
+          [disabled]="
+            !maskStateReady ||
+            importing ||
+            candidatePending ||
+            saving ||
+            confirming ||
+            confirmationUncertain
+          "
           (click)="selectTool('candidate-include')"
         >
           候補に含める点
@@ -45,7 +52,14 @@
         <button
           type="button"
           [attr.aria-pressed]="tool === 'candidate-exclude'"
-          [disabled]="!maskStateReady || candidatePending || saving"
+          [disabled]="
+            !maskStateReady ||
+            importing ||
+            candidatePending ||
+            saving ||
+            confirming ||
+            confirmationUncertain
+          "
           (click)="selectTool('candidate-exclude')"
         >
           候補から除く点
@@ -53,7 +67,7 @@
         <button
           type="button"
           [attr.aria-pressed]="tool === 'brush-add'"
-          [disabled]="!maskStateReady || saving"
+          [disabled]="!maskStateReady || importing || saving || confirming || confirmationUncertain"
           (click)="selectTool('brush-add')"
         >
           ブラシで追加
@@ -61,7 +75,7 @@
         <button
           type="button"
           [attr.aria-pressed]="tool === 'brush-remove'"
-          [disabled]="!maskStateReady || saving"
+          [disabled]="!maskStateReady || importing || saving || confirming || confirmationUncertain"
           (click)="selectTool('brush-remove')"
         >
           ブラシで削除
@@ -112,14 +126,14 @@
         <button type="button" [disabled]="!redoAvailable" (click)="redo()">やり直す</button>
         <button
           type="button"
-          [disabled]="!maskStateReady || saving || confirming"
+          [disabled]="!maskStateReady || importing || saving || confirming || confirmationUncertain"
           (click)="selectAll()"
         >
           全体を選択
         </button>
         <button
           type="button"
-          [disabled]="!maskStateReady || saving || confirming"
+          [disabled]="!maskStateReady || importing || saving || confirming || confirmationUncertain"
           (click)="clearMask()"
         >
           クリア
@@ -151,7 +165,9 @@
           </button>
           <button
             type="button"
-            [disabled]="!maskStateReady || saving || confirming"
+            [disabled]="
+              !maskStateReady || importing || saving || confirming || confirmationUncertain
+            "
             (click)="adoptCandidate()"
           >
             この候補を採用
@@ -202,6 +218,11 @@
       @if (dirty && !saving) {
         <button type="button" [disabled]="confirming" (click)="retrySaveMask()">
           未保存の編集を再保存
+        </button>
+      }
+      @if (confirmationUncertain) {
+        <button type="button" [disabled]="confirming" (click)="retryConfirmation()">
+          確定結果を同じ内容で再確認
         </button>
       }
       <button type="button" class="confirm-button" [disabled]="!canConfirm" (click)="confirmMask()">
