@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>undo/redoキーをメッシュ版履歴へ接続する（Issue #360）</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    #requirement-coverage .dod-coverage { width: 100%; margin: .75rem 0; border-collapse: collapse; table-layout: fixed; }
+    #requirement-coverage .dod-coverage th, #requirement-coverage .dod-coverage td { padding: .5rem; border: 1px solid #d0d7de; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    #requirement-coverage .dod-coverage th:nth-child(2) { width: 5.5rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+</style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title"><span class="formal-title">undo/redoキーをメッシュ版履歴へ接続する</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/360">#360</a>）</h1>
+  </header>
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>利用者がキー操作で選択中ジョブのメッシュ版を前後に移し、編集結果を確かめられる経路が必要だった。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/149">Issue #149</a>ではキー割り当てと入力の振り分けまでが実装され、バックエンドの履歴へ接続されていなかった。</p>
+    </section>
+    <section id="purpose">
+      <h2>目的</h2>
+      <p><a href="https://github.com/M0G3K0/image-to-3d-app/issues/149">Issue #149</a>で定めたundo/redoキーを選択中ジョブの保存済み版履歴へつなぎ、成功した移動を3D表示へ反映する。</p>
+    </section>
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">マスク確定後のジョブIDと現在版照会を使い、選択中の版を確定できるようにした。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">同一オリジンのundo/redo APIを履歴処理へつなぎ、成功時は指定版取得経路で表示を更新する。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">応答が不明な場合は履歴操作を再送せず現在版を再照会し、移動できない場合は409と理由を画面へ返す。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">履歴一覧での版選択と視点移動をundo/redoから分け、入力欄とマスク編集のキー優先を保った。 <a href="#evidence-1">[証跡1]</a></li>
+      </ul>
+    </section>
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="other">PR差分で選択中ジョブ・版の読出し、API委譲、表示更新の接続を確認した。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">画面連携を含むフロントエンドテスト48件が成功した。 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">バックエンドのGradleテストと実行可能Jar生成、ランチャーの単体テスト9件が成功した。 <a href="#evidence-3">[証跡3]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">必須CIジョブがすべて成功し、マージコミットに反映された。 <a href="#evidence-4">[証跡4]</a></li>
+      </ul>
+    </section>
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/362">PR #362</a>はマージ済み。対象外: 履歴一覧での版選択、画面全体の仕上げ。未実施: 独立したセキュリティレビュー。</p>
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="other">実装と境界の確認</h3>
+        <dl>
+          <dt>やり方</dt><dd>PR差分を確認し、画面から履歴API、保存済み版の取得までの接続とキーの境界を照合した。</dd>
+          <dt>結果</dt><dd>選択記録の読出し、成功後の表示更新、不明応答時の再照会、移動不能時の409応答が実装された。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/362">PR #362</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="tests-ci">フロントエンドテスト</h3>
+        <dl>
+          <dt>やり方</dt><dd>CIのフロントエンドジョブでテストを実行した。</dd>
+          <dt>結果</dt><dd>48件が成功し、ジョブ選択、版の再取得、キーの優先順位を確認した。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50399959942">CI実行</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-3" data-proof-kind="tests-ci">バックエンドとランチャーのテスト</h3>
+        <dl>
+          <dt>やり方</dt><dd>CIでGradleのテストとJar生成、ランチャーの単体テストを実行した。</dd>
+          <dt>結果</dt><dd>バックエンド検証が成功し、ランチャーの9件も成功した。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50399959942">CI実行</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-4" data-proof-kind="tests-ci">CIと自動レビュー</h3>
+        <dl>
+          <dt>やり方</dt><dd>PRの最終変更コミット、必須チェック、Codexの自動レビュー結果を確認した。</dd>
+          <dt>結果</dt><dd>必須CIは成功。コミット2bf0c9eへの自動レビューは完了し、指摘なし。独立したセキュリティレビューは未実施。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/362#issuecomment-7854872255">自動レビュー結果</a></dd>
+        </dl>
+      </article>
+    </section>
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするかはPOの判断に残す。</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul><li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/362">PR #362</a>はマージ済み（squashコミット <a href="https://github.com/M0G3K0/image-to-3d-app/commit/e2e54efc95f2af3f980d4a8c20d10fa9b375a748">e2e54ef</a>）。</li></ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: 履歴一覧からの版選択、画面全体の仕上げ、独立したセキュリティレビュー。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <table id="dod-coverage-360" class="dod-coverage" data-issue-number="360">
+          <thead><tr><th scope="col">完了条件</th><th scope="col">判定</th><th scope="col">根拠</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="dod-condition">画面が選択中ジョブと現在の版（<a href="https://github.com/M0G3K0/image-to-3d-app/issues/112">Issue #112</a> の選択記録を含む）を確定できる経路がある。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/362">PR #362</a>の実装差分で、ジョブIDと現在版の取得経路を確認。</td>
+            </tr>
+            <tr>
+              <td class="dod-condition">undo / redo の同一オリジンAPIがあり、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/116">Issue #116</a> の履歴処理を呼べる。成功時は <a href="https://github.com/M0G3K0/image-to-3d-app/issues/147">Issue #147</a> のメッシュ取得経路で表示する版を切り替える。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50399959942">CI実行</a>とテストでAPI委譲と表示更新を確認。</td>
+            </tr>
+            <tr>
+              <td class="dod-condition">履歴一覧から版を選ぶ操作や視点移動は undo/redo に送らない契約と、入力欄・マスク編集中の優先順位が、接続後も崩れないことがテストで確認できる。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50399959942">フロントエンドテスト48件</a>とバックエンドテストが成功。</td>
+            </tr>
+          </tbody>
+        </table>
+        <ul>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/149#issuecomment-7851469126">Issue #149の三者判断</a>: キー割り当てと履歴API接続を別チケットに分け、本件をAPI接続と表示切替の範囲とした。</li>
+        </ul>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>シグマ（Muse）とCodex。</dd>
+        <dt>HTML作成者</dt><dd>Codex。</dd>
+        <dt>役割</dt><dd>シグマが依頼と一次資料を提示し、Codexが作業結果を整理した。Done判断はPOに残す。</dd>
+        <dt>正本の版</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/362">PR #362</a> squashコミット e2e54efc95f2af3f980d4a8c20d10fa9b375a748。</dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/360">Issue #360</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/360#issuecomment-7852523771">本文確定の記録</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/362">PR #362</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50399959942">CI実行</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/362#issuecomment-7854872255">自動レビュー結果</a>。</dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none"><li>自動レビュー指摘なし。初見チェックは依頼されていない。</li></ul>
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li><time datetime="2026-12-18T19:43:21Z">2026年12月18日</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/issues/360">Issue #360</a>が起票され、背景・目的・完了条件3件が記録された。</li>
+        <li><time datetime="2026-12-18T19:43:25Z">2026年12月18日</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/issues/149#issuecomment-7851469126">Issue #149の三者判断</a>で、キー割当と履歴API接続を別チケットに分けることを記録。</li>
+        <li><time datetime="2026-12-18T20:30:55Z">2026年12月18日</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/issues/360#issuecomment-7852523771">現在の確定事項</a>をIssue本文へ追記。</li>
+        <li><time datetime="2026-12-18T22:31:41Z">2026年12月18日</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/362">PR #362</a>をsquashマージ。Issueは2026年12月19日時点でOpen。</li>
+      </ol>
+      <p>補足: フロントエンド初期バンドルは943.86 kBで、500 kBの警告上限を超えている。</p>
+    </section>
+  </main>
+</body>
+</html>
