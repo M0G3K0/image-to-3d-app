@@ -91,6 +91,12 @@ class JobStorageConfiguration {
     ) = FinalizeManualMeshAdjustmentResult(executions, resultFinalizer)
 
     @Bean
+    fun finalizePolygonReductionResult(
+        executions: JobExecutionRepository,
+        resultFinalizer: FinalizeExecutionResult
+    ) = FinalizePolygonReductionResult(executions, resultFinalizer)
+
+    @Bean
     fun getJobDisplayState(
         jobs: JobRepository,
         executions: JobExecutionRepository,
