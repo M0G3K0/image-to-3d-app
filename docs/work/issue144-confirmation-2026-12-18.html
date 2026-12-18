@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ジョブ画面の骨格を作る</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    #requirement-coverage .dod-coverage { width: 100%; margin: .75rem 0; border-collapse: collapse; table-layout: fixed; }
+    #requirement-coverage .dod-coverage th, #requirement-coverage .dod-coverage td { padding: .5rem; border: 1px solid #d0d7de; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    #requirement-coverage .dod-coverage th:nth-child(2) { width: 5.5rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+</style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="true">
+  
+  <header>
+    
+    <h1 id="report-title">
+      <span class="formal-title">ジョブ画面の骨格を作る</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/144">#144</a>）
+      
+    </h1>
+  </header>
+
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      
+      <p>後続の画面作業を進めるには、共通の画面土台が必要でした。<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/102">Issue #102</a>で実行状態を画面へ返す仕組みがそろった後も、ジョブ一覧・3D表示・選択中ジョブ詳細を置き、マスク編集へ切り替える骨格がありませんでした。</p>
+    </section>
+
+    <section id="purpose">
+      <h2>目的</h2>
+      
+      <p>一画面にジョブ一覧・3D表示・選択中ジョブ詳細を配置し、中央表示をマスク編集ビューへ切り替えられる骨格を作り、後続画面機能を載せる土台としました。</p>
+    </section>
+
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">ジョブ一覧・3D表示・選択中ジョブ詳細を一画面に配置し、中央領域を最大にした。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">中央領域を3D表示とマスク編集表示に切り替える操作を追加した。 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="work-item">選択またはフォーカス中の操作対象を枠・背景と表示名で識別できるようにした。 <a href="#evidence-3">[証跡3]</a></li>
+      </ul>
+    </section>
+
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="tests-ci">3領域の配置と中央領域の広さを、画面テストとスタイルで確認した。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">3D表示とマスク編集ビューの切り替えテストが成功した。 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">現在の操作対象が視覚的に分かることをテストとスタイルで確認した。 <a href="#evidence-3">[証跡3]</a></li>
+        <li class="completion-item" data-proof-kind="other">最終コミットの自動レビューは指摘なしで完了した。 <a href="#evidence-4">[証跡4]</a></li>
+      </ul>
+      
+      
+    </section>
+
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/350">PR #350</a>はマージ済み。対象外: 実ジョブ取得、3D描画、マスク編集機能。未実施: ディスク容量不足によるブラウザー画面キャプチャ、独立したセキュリティレビュー。</p>
+
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="tests-ci">3領域の配置と中央の仮比率</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>画面テストで3領域の存在を確認し、マージ済みCSSの列比率を照合。画面テストとGitHub Actionsを確認。</dd>
+          <dt>結果</dt>
+          <dd>画面テスト5件、CIのTestsとPR titleが成功。広い画面では中央2.4fr、左右各1fr。比率は仮置き。ブラウザー画面キャプチャはディスク容量不足で未実施。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/350">PR #350</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50248233766">Tests実行</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="tests-ci">表示ビューの切り替え</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>画面テストでマスク編集と3D表示のボタンを操作し、見出し・表示領域・操作対象名を照合。</dd>
+          <dt>結果</dt>
+          <dd>3D表示からマスク編集へ、さらに3D表示へ戻る切り替えテストが成功。CIのTestsも成功。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/350">PR #350の差分</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50248233766">Tests実行</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-3" data-proof-kind="tests-ci">操作対象の識別</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>画面テストでジョブ詳細を選択し、選択領域の状態と操作対象の表示を確認。対応するCSSも照合。</dd>
+          <dt>結果</dt>
+          <dd>対象の強調クラスと表示名が切り替わるテストが成功。CSSで枠線・背景・内側線を変える。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/350">PR #350の差分</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50248233766">Tests実行</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-4" data-proof-kind="other">自動レビューとセキュリティ確認</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/350">PR #350</a>のレビュー記録で、対象コミットと結果を確認。</dd>
+          <dt>結果</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/350#issuecomment-7833520176">自動レビュー</a>は最終コミット595c37cを対象に完了し指摘なし。独立したセキュリティレビューは未実施。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/350#issuecomment-7833520176">PR #350の自動レビュー記録</a></dd>
+        </dl>
+      </article>
+    </section>
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> 本HTML提示後にPOが判断する。</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul><li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/350">PR #350</a>は2026-12-18にsquashマージ済み。</li></ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: 実ジョブ取得、3D描画、マスク編集機能。画面には後続作業を示すプレースホルダーがある。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <table id="dod-coverage-144" class="dod-coverage" data-issue-number="144">
+          <thead><tr><th scope="col">完了条件</th><th scope="col">判定</th><th scope="col">根拠</th></tr></thead>
+          <tbody>
+            <tr><td class="dod-condition">一覧、3D表示（最大の領域）、詳細が配置されている。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/350">PR #350</a></td></tr>
+            <tr><td class="dod-condition">マスク編集ビューへの切り替えができる。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50248233766">Actions Tests</a></td></tr>
+            <tr><td class="dod-condition">現在の操作対象の領域が視覚的に分かる。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/350">PR #350</a></td></tr>
+          </tbody>
+        </table>
+        <ul>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/144">Issue #144の確定事項</a>: レイアウト比率はTSで未確定。扱いと理由: 中央2.4fr・左右各1frを実装時の仮置きとし、中央領域を最大にした。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/144#issuecomment-7832920943">Issue #144の確定事項追記</a>: 既存記述から背景・目的・完了条件・範囲を明文化し、新しい判断は含まない。本文追記後に実装へ進んだ。</li>
+          <li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/350">PR #350</a>: 実ジョブ取得・3D描画・マスク編集機能は含まず、比率は仮置き。</li>
+          <li>画面キャプチャによるブラウザー確認はディスク容量不足で未実施。自動テスト5件とCIのTestsは成功。</li>
+        </ul>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>依頼者: シグマ（Muse）／作成: Codex</dd>
+        <dt>HTML作成者</dt><dd>Codex</dd>
+        <dt>役割</dt><dd>依頼: シグマ（Muse）／作成: Codex／判断: PO（ひかこ）</dd>
+        <dt>正本の版</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/commit/5e0394386852347d836009b092c680144b6fb1f2">統合コミット</a></dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/144">Issue #144</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/144#issuecomment-7832920943">Issue #144の確定事項追記</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/350">PR #350</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/commit/5e0394386852347d836009b092c680144b6fb1f2">統合コミット</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/350#issuecomment-7833520176">自動レビュー記録</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50248233766">CI Tests</a></dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none"><li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/350#issuecomment-7833520176">PR #350の自動レビュー</a>は指摘なし。</li></ul>
+      <h3>実際に起きたこと</h3>
+      <ol><li><time datetime="2026-12-18">2026-12-18</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/350">PR #350</a>をsquashマージし、<a href="https://github.com/M0G3K0/image-to-3d-app/commit/5e0394386852347d836009b092c680144b6fb1f2">統合コミット</a>をmainへ反映。</li></ol>
+    </section>
+  </main>
+</body>
+</html>
