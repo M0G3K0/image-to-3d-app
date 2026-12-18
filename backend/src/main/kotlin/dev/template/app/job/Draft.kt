@@ -56,7 +56,9 @@ data class DraftRecord(
     val image: ImageReference,
     val confirmedMask: ConfirmedMaskReference?,
     val width: Int,
-    val height: Int
+    val height: Int,
+    val confirmedJobId: JobId? = null,
+    val pendingJobId: JobId? = null
 )
 
 /** 向き補正後の座標を持つ下書き入力画像。 */
@@ -67,6 +69,25 @@ class DraftInputImage(png: ByteArray, val width: Int, val height: Int) {
     init {
         require(imageSnapshot.isNotEmpty()) { "下書き画像を空にできない" }
         require(width > 0 && height > 0) { "下書き画像の寸法は1以上でなければならない" }
+    }
+}
+
+/** 下書きからジョブへ複製する画像実体。呼び出し側との配列共有を避ける。 */
+class DraftInputAssets(
+    originalFile: ByteArray,
+    orientedImagePng: ByteArray,
+    val width: Int,
+    val height: Int
+) {
+    private val originalSnapshot = originalFile.copyOf()
+    private val orientedSnapshot = orientedImagePng.copyOf()
+    val originalFile: ByteArray get() = originalSnapshot.copyOf()
+    val orientedImagePng: ByteArray get() = orientedSnapshot.copyOf()
+
+    init {
+        require(originalSnapshot.isNotEmpty()) { "元画像ファイルを空にできない" }
+        require(orientedSnapshot.isNotEmpty()) { "向き補正後の画像を空にできない" }
+        require(width > 0 && height > 0) { "画像寸法は1以上でなければならない" }
     }
 }
 
@@ -81,11 +102,29 @@ interface DraftRepository {
     /** 下書きIDで向き補正後の入力画像を返す。下書きがなければnull。 */
     fun readInputImage(draftId: DraftId): DraftInputImage?
 
+    /** 確定登録のために、ジョブへ独立コピーする元ファイルと向き補正後画像を返す。 */
+    fun readInputAssets(draftId: DraftId): DraftInputAssets?
+
     /** コピー元にあった確定マスクの実体を返す。なければnull。 */
     fun readConfirmedMask(draftId: DraftId): ByteArray?
 
     /** 下書きIDで記録を返す。下書きがなければnull。 */
     fun findById(draftId: DraftId): DraftRecord?
+
+    /** 確定済みジョブIDを返す。確定済み下書きの削除レシートも含む。 */
+    fun findConfirmedJobId(draftId: DraftId): JobId?
+
+    /** 確定前の試行IDを下書きへ保存し、再試行でも同じIDを返す。 */
+    fun reserveConfirmationJobId(draftId: DraftId, proposedJobId: JobId): JobId
+
+    /** ジョブ入力の保存後に、確定済みジョブIDを下書き記録へ原子的に記録する。 */
+    fun recordConfirmedJobId(draftId: DraftId, jobId: JobId)
+
+    /** 下書き本体を削除する前に削除レシートを永続化し、失敗時の再試行を可能にする。 */
+    fun deleteConfirmedDraft(draftId: DraftId, jobId: JobId)
+
+    /** 確定登録が成功した下書きと、その編集中状態を削除する。 */
+    fun delete(draftId: DraftId)
 }
 
 /** ジョブの入力実体を保存し、所有ジョブ内の実体だけを下書きへ渡す境界。 */

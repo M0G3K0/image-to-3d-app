@@ -22,6 +22,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.io.TempDir
@@ -52,6 +53,77 @@ class FileSystemDraftStoreTest {
         assertEquals(draft, restarted.findById(draft.id))
         assertTrue(temp.resolve("drafts/${draft.id.value}").toFile().isDirectory)
         assertTrue(!temp.resolve("drafts/${draft.id.value}").startsWith(temp.resolve("jobs")))
+    }
+
+    @Test
+    fun `確定登録用に元画像と向き補正後画像を読み取り下書き削除で編集状態も除く`() {
+        val jobs = FileSystemJobStore(temp)
+        val store = draftStore(jobs)
+        val original = byteArrayOf(4, 5, 6)
+        val oriented = png(2, 1, BufferedImage.TYPE_INT_RGB)
+        val draft = store.createFromImage(DraftImageImport(original, oriented, 2, 1))
+        jobs.saveDraftMaskState(draft.id, grayscalePng(2, 1))
+
+        val assets = assertNotNull(store.readInputAssets(draft.id))
+        assertContentEquals(original, assets.originalFile)
+        assertContentEquals(oriented, assets.orientedImagePng)
+        assertEquals(2, assets.width)
+        assertEquals(1, assets.height)
+
+        store.delete(draft.id)
+
+        assertNull(store.findById(draft.id))
+        assertTrue(!Files.exists(temp.resolve("drafts/${draft.id.value}/draft-mask/state.bin")))
+        assertFailsWith<NoSuchElementException> { store.delete(draft.id) }
+    }
+
+    @Test
+    fun `確定済みジョブIDを下書き記録へ永続化して再起動後に読み戻す`() {
+        val store = draftStore()
+        val draft = store.createFromImage(DraftImageImport(byteArrayOf(1), png(1, 1, BufferedImage.TYPE_INT_RGB), 1, 1))
+        val jobId = JobId(uuid(31))
+
+        store.recordConfirmedJobId(draft.id, jobId)
+
+        val restarted = draftStore()
+        assertEquals(jobId, restarted.findConfirmedJobId(draft.id))
+        assertTrue(Files.readString(temp.resolve("drafts/${draft.id.value}/draft.json")).contains(jobId.value.toString()))
+    }
+
+    @Test
+    fun `下書きの部分削除後も確定レシートから再試行して残りを削除する`() {
+        val jobs = FileSystemJobStore(temp)
+        val draft = draftStore(jobs).createFromImage(
+            DraftImageImport(byteArrayOf(2), png(1, 1, BufferedImage.TYPE_INT_RGB), 1, 1)
+        )
+        val jobId = JobId(uuid(32))
+        draftStore(jobs).recordConfirmedJobId(draft.id, jobId)
+        var failOnce = true
+        val failingStore = FileSystemDraftStore(
+            root = temp,
+            jobs = jobs,
+            jobInputAssets = FileSystemJobInputAssetStore(temp, jobs),
+            writes = DraftFileWriteCoordinator(temp),
+            nextDraftId = { DraftId(uuid(33)) },
+            deleteConfirmedDraftDirectory = { directory ->
+                if (failOnce) {
+                    failOnce = false
+                    Files.delete(directory.resolve("draft.json"))
+                    throw IOException("partial cleanup")
+                }
+                Files.walk(directory).use { paths -> paths.sorted(Comparator.reverseOrder()).forEach(Files::delete) }
+            }
+        )
+
+        assertFailsWith<IOException> { failingStore.deleteConfirmedDraft(draft.id, jobId) }
+        assertEquals(jobId, failingStore.findConfirmedJobId(draft.id))
+
+        val restarted = draftStore(jobs)
+        restarted.deleteConfirmedDraft(draft.id, jobId)
+
+        assertEquals(jobId, restarted.findConfirmedJobId(draft.id))
+        assertTrue(!Files.exists(temp.resolve("drafts/${draft.id.value}")))
+        assertTrue(Files.isRegularFile(temp.resolve("drafts/.confirmed/${draft.id.value}.json")))
     }
 
     @Test

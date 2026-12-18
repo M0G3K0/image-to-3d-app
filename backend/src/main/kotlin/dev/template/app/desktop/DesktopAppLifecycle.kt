@@ -1,6 +1,11 @@
 package dev.template.app.desktop
 
 import dev.template.app.worker.WorkerStopResult
+import dev.template.app.job.ExecutionId
+import dev.template.app.worker.WorkerExecutionGateway
+import dev.template.app.worker.WorkerExecutionRequest
+import dev.template.app.worker.WorkerInquiry
+import dev.template.app.worker.WorkerSubmission
 import java.net.URI
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -9,6 +14,8 @@ interface OwnedWorker {
     val port: Int
     fun stop(): WorkerStopResult
     fun release()
+    fun submitExecution(request: WorkerExecutionRequest): WorkerSubmission = WorkerSubmission.Rejected("worker_unavailable")
+    fun inquireExecution(executionId: ExecutionId): WorkerInquiry = WorkerInquiry.Unavailable(executionId)
 }
 
 fun interface OwnedWorkerStarter {
@@ -27,7 +34,7 @@ enum class LocalApplicationStopResult {
 }
 
 /** Coordinates only the backend and worker started by this application instance. */
-class DesktopAppLifecycle(private val workerStarter: OwnedWorkerStarter) : AutoCloseable {
+class DesktopAppLifecycle(private val workerStarter: OwnedWorkerStarter) : AutoCloseable, WorkerExecutionGateway {
     private val started = AtomicBoolean(false)
     private val stopAttempted = AtomicBoolean(false)
     @Volatile private var worker: OwnedWorker? = null
@@ -53,6 +60,12 @@ class DesktopAppLifecycle(private val workerStarter: OwnedWorkerStarter) : AutoC
     }
 
     fun status(): LocalApplicationStatus? = applicationStatus
+
+    override fun submit(request: WorkerExecutionRequest): WorkerSubmission =
+        worker?.submitExecution(request) ?: WorkerSubmission.Rejected("worker_unavailable")
+
+    override fun inquire(executionId: ExecutionId): WorkerInquiry =
+        worker?.inquireExecution(executionId) ?: WorkerInquiry.Unavailable(executionId)
 
     @Synchronized
     fun requestShutdown(): LocalApplicationStopResult {

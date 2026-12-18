@@ -1,6 +1,10 @@
 package dev.template.app.desktop
 
 import dev.template.app.worker.WorkerProcess
+import dev.template.app.worker.WorkerExecutionWorkspaces
+import dev.template.app.job.DraftRepository
+import dev.template.app.job.DraftWriteCoordinator
+import dev.template.app.preprocessing.DraftMaskCandidateService
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.ApplicationArguments
 import org.springframework.boot.ApplicationRunner
@@ -29,11 +33,24 @@ class DesktopAppConfiguration {
             override val port: Int = process.port
             override fun stop() = process.stop()
             override fun release() = process.executions.close()
+            override fun submitExecution(request: dev.template.app.worker.WorkerExecutionRequest) =
+                process.executions.submit(request)
+            override fun inquireExecution(executionId: dev.template.app.job.ExecutionId) =
+                process.executions.inquire(executionId)
         }
     }
 
     @Bean
     fun desktopAppLifecycle(starter: OwnedWorkerStarter) = DesktopAppLifecycle(starter)
+
+    @Bean
+    fun draftMaskCandidateService(
+        root: Path,
+        drafts: DraftRepository,
+        draftWrites: DraftWriteCoordinator,
+        lifecycle: DesktopAppLifecycle,
+        mapper: ObjectMapper
+    ) = DraftMaskCandidateService(drafts, draftWrites, WorkerExecutionWorkspaces(root), lifecycle, mapper)
 
     @Bean
     fun desktopStartupRunner(

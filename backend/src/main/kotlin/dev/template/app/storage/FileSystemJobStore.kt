@@ -6,6 +6,7 @@ import dev.template.app.job.CurrentVersionRepository
 import dev.template.app.job.DraftMaskStateRepository
 import dev.template.app.job.DraftMaskStateRestoreResult
 import dev.template.app.job.DraftId
+import dev.template.app.job.DiscardUnstartedJob
 import dev.template.app.job.DraftWriteCoordinator
 import dev.template.app.job.ExecutionId
 import dev.template.app.job.ExecutionFailureReason
@@ -48,7 +49,7 @@ class FileSystemJobStore(
     private val atomicDirectoryRegistrar: AtomicDirectoryRegistrar = NioAtomicDirectoryRegistrar(),
     private val draftWrites: DraftWriteCoordinator = DraftFileWriteCoordinator(root)
 ) : JobRepository, JobExecutionRepository, CurrentVersionRepository, DraftMaskStateRepository,
-    StartupSavedStateRepository, FinalizedResultReader {
+    StartupSavedStateRepository, FinalizedResultReader, DiscardUnstartedJob {
     private val root = root.toAbsolutePath().normalize()
     private val jobsDirectory = this.root.resolve("jobs")
     private val draftsDirectory = this.root.resolve(DRAFTS_DIRECTORY)
@@ -64,6 +65,18 @@ class FileSystemJobStore(
     }
 
     override fun findById(id: JobId): JobRecord? = readDocument(id)?.toJobRecord()
+
+    /** 下書き確定の失敗補償として、実行・結果を持たない新規ジョブだけを取り除く。 */
+    override fun execute(jobId: JobId) = writes.withJobWriteLock(jobId) {
+        val directory = jobDirectory(jobId)
+        rejectSymbolicLink(jobsDirectory, "ジョブ管理フォルダ")
+        rejectSymbolicLink(directory, "ジョブフォルダ")
+        val document = readDocument(jobId) ?: return@withJobWriteLock
+        check(document.executions.isEmpty() && document.results.isEmpty()) {
+            "実行または結果を持つジョブは確定失敗の補償削除対象にできない"
+        }
+        deleteTree(directory)
+    }
 
     /** 読めるジョブ、読めないメタデータ、未登録ファイルを読み取り専用で列挙する。 */
     override fun readStartupSnapshot(): StartupSavedStateSnapshot {
