@@ -197,6 +197,8 @@ describe('MaskEditor', () => {
   it('空マスクを確定せず、ブラシの追加・削除は個別保存後にだけ確定する', async () => {
     await importImage(fixture);
     const component = fixture.componentInstance;
+    const jobConfirmed = vi.fn();
+    component.jobConfirmed.subscribe(jobConfirmed);
     component.confirmMask();
     expect(api.confirm).not.toHaveBeenCalled();
     expect(component.message).toContain('マスクが空');
@@ -222,6 +224,7 @@ describe('MaskEditor', () => {
     component.confirmMask();
     expect(api.confirm).toHaveBeenCalledOnce();
     expect(component.message).toContain('job-1');
+    expect(jobConfirmed).toHaveBeenCalledWith('job-1');
   });
 
   it('描画ストローク中はUndo・Redoを受け付けず、確定後の履歴を保つ', async () => {

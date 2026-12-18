@@ -250,7 +250,9 @@ describe('App', () => {
     expect(root.querySelector('#keyboard-shortcut-list')?.textContent).toContain('Ctrl+Z / ⌘Z');
     expect(root.querySelector('#keyboard-shortcut-list')?.textContent).toContain('3D表示中');
     expect(root.querySelector('#keyboard-shortcut-list')?.textContent).toContain('Ctrl+数字は');
-    expect(root.querySelector('#keyboard-shortcut-list')?.textContent).toContain('後続 #360');
+    expect(root.querySelector('#keyboard-shortcut-list')?.textContent).toContain(
+      '選択中ジョブの版履歴',
+    );
     expect(fixture.componentInstance.activeArea()).toBe('workspace');
 
     const closeList = new KeyboardEvent('keydown', {
@@ -303,7 +305,7 @@ describe('App', () => {
     });
     window.dispatchEvent(meshUndo);
     expect(meshUndo.defaultPrevented).toBe(true);
-    expect(fixture.componentInstance.message()).toContain('API接続は後続 #360');
+    expect(fixture.componentInstance.message()).toContain('操作するジョブが選択されていません');
 
     const frontView = setFixedView;
     const fixedViews = ['front', 'back', 'left', 'right', 'top', 'bottom'] as const;
@@ -346,5 +348,141 @@ describe('App', () => {
     });
     window.dispatchEvent(nativeUndo);
     expect(nativeUndo.defaultPrevented).toBe(false);
+  });
+
+  it('確定したジョブの現在版を読み、undo後の版をメッシュ取得へ渡す', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    http.expectOne('/api/app/status').flush({
+      state: 'RUNNING',
+      backendAddress: 'http://127.0.0.1:49152',
+      workerAddress: 'http://127.0.0.1:49153',
+    });
+    http.expectOne('/api/drafts/current').flush(null, { status: 204, statusText: 'No Content' });
+    await fixture.whenStable();
+
+    const jobId = 'job-selected';
+    const childVersion = 'version-child';
+    const parentVersion = 'version-parent';
+    const editor = fixture.debugElement.query(By.directive(MaskEditor))
+      .componentInstance as MaskEditor;
+    editor.jobConfirmed.emit(jobId);
+    http.expectOne(`/api/jobs/${jobId}/current-version`).flush({ currentVersionId: childVersion });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const app = fixture.componentInstance;
+    const viewport = fixture.debugElement.query(By.directive(MeshViewport))
+      .componentInstance as MeshViewport;
+    expect(app.selectedJobId()).toBe(jobId);
+    expect(app.currentVersionId()).toBe(childVersion);
+    expect(viewport.jobId).toBe(jobId);
+    expect(viewport.versionId).toBe(childVersion);
+    http
+      .expectOne(`/api/jobs/${jobId}/versions/${childVersion}/mesh`)
+      .flush('o triangle\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    app.setActiveArea('workspace');
+    const undo = new KeyboardEvent('keydown', {
+      key: 'z',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(undo);
+    expect(undo.defaultPrevented).toBe(true);
+    http.expectOne(`/api/jobs/${jobId}/undo`).flush({ currentVersionId: parentVersion });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(app.currentVersionId()).toBe(parentVersion);
+    expect(viewport.versionId).toBe(parentVersion);
+    http
+      .expectOne(`/api/jobs/${jobId}/versions/${parentVersion}/mesh`)
+      .flush('o triangle\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n');
+    await fixture.whenStable();
+
+    const noUndo = new KeyboardEvent('keydown', {
+      key: 'z',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(noUndo);
+    http
+      .expectOne(`/api/jobs/${jobId}/undo`)
+      .flush({ reason: 'no_undo_candidate' }, { status: 409, statusText: 'Conflict' });
+    await fixture.whenStable();
+    expect(app.currentVersionId()).toBe(parentVersion);
+    expect(app.message()).toContain('これ以上戻せるメッシュ版はありません');
+    http.expectNone(`/api/jobs/${jobId}/current-version`);
+
+    const input = document.createElement('input');
+    fixture.nativeElement.append(input);
+    input.focus();
+    const nativeUndo = new KeyboardEvent('keydown', {
+      key: 'z',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(nativeUndo);
+    expect(nativeUndo.defaultPrevented).toBe(false);
+    http.expectNone((request) => request.url.endsWith('/undo'));
+
+    app.setActiveArea('workspace');
+    input.blur();
+    const viewShortcut = new KeyboardEvent('keydown', {
+      key: '1',
+      code: 'Digit1',
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(viewShortcut);
+    expect(viewShortcut.defaultPrevented).toBe(true);
+    http.expectNone((request) => request.url.endsWith('/undo') || request.url.endsWith('/redo'));
+    fixture.destroy();
+  });
+
+  it('履歴移動前に始まった現在版の応答でundo後の表示を上書きしない', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    http.expectOne('/api/app/status').flush({
+      state: 'RUNNING',
+      backendAddress: 'http://127.0.0.1:49152',
+      workerAddress: 'http://127.0.0.1:49153',
+    });
+    http.expectOne('/api/drafts/current').flush(null, { status: 204, statusText: 'No Content' });
+    await fixture.whenStable();
+
+    const jobId = 'job-race';
+    const editor = fixture.debugElement.query(By.directive(MaskEditor))
+      .componentInstance as MaskEditor;
+    editor.jobConfirmed.emit(jobId);
+    const currentRead = http.expectOne(`/api/jobs/${jobId}/current-version`);
+
+    const undo = new KeyboardEvent('keydown', {
+      key: 'z',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(undo);
+    http.expectOne(`/api/jobs/${jobId}/undo`).flush({ currentVersionId: 'version-parent' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    currentRead.flush({ currentVersionId: 'version-child-before-undo' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.currentVersionId()).toBe('version-parent');
+    const viewport = fixture.debugElement.query(By.directive(MeshViewport))
+      .componentInstance as MeshViewport;
+    expect(viewport.versionId).toBe('version-parent');
+    http
+      .expectOne(`/api/jobs/${jobId}/versions/version-parent/mesh`)
+      .flush('o triangle\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n');
+    fixture.destroy();
   });
 });
