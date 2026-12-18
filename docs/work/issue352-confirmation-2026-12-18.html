@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>下書きの置き場と作成・画像取得を整える</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    #requirement-coverage .dod-coverage { width: 100%; margin: .75rem 0; border-collapse: collapse; table-layout: fixed; }
+    #requirement-coverage .dod-coverage th, #requirement-coverage .dod-coverage td { padding: .5rem; border: 1px solid #d0d7de; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    #requirement-coverage .dod-coverage th:nth-child(2) { width: 5.5rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+</style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <!-- blockquoteは補足情報内だけで使う。文中の引用はqで示し、q本文に括弧を重ねない。 -->
+<header>
+  <h1 id="report-title">
+    <span class="formal-title">下書きの置き場と作成・画像取得を整える</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/352">#352</a>）
+  </h1>
+</header>
+<main>
+  <section id="background">
+    <h2>背景</h2>
+    <p>編集前の画像やマスクを保持するには、ジョブ作成前の入力にも識別子と永続保存先が必要だった。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/351">Issue #351</a>の規模確認では、既存の保存層に元画像と確定マスクの実体を保存・複製する入口がないことが分かった。</p>
+  </section>
+  <section id="purpose">
+    <h2>目的</h2>
+    <p>確定前の入力をDraftIdで引ける下書きとして永続化し、画像取り込みと確定済みジョブからの独立コピー、向き補正後画像の取得をできるようにする。あわせてジョブ側の入力実体の保存先と未確定マスク保存口を下書き単位へ整え、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/351">Issue #351</a>の編集APIより前に必要な基盤を用意する。</p>
+  </section>
+  <section id="work-done">
+    <h2>やったこと</h2>
+    <ul id="work-items">
+      <li class="work-item">DraftIdで下書きを永続保存し、元ファイル・向き補正後PNG・寸法・任意の確定マスクを再起動後に読み戻せるようにした。 <a href="#evidence-1">[証跡1]</a></li>
+      <li class="work-item">確定済みジョブが所有する入力実体を複製し、元ジョブと独立した下書き画像・確定マスクを作る経路を追加した。 <a href="#evidence-1">[証跡1]</a></li>
+      <li class="work-item">未確定マスクの保存口をJobIdからDraftIdへ変更し、下書きフォルダ内に状態を保存する形へそろえた。 <a href="#evidence-2">[証跡2]</a></li>
+      <li class="work-item">下書き領域をジョブ外の使用量として集計し、保持・入力境界・保存構造を正本へ記録した。 <a href="#evidence-2">[証跡2]</a></li>
+    </ul>
+  </section>
+  <section id="completion-evidence">
+    <h2>完了の根拠</h2>
+    <ul>
+      <li class="completion-item" data-proof-kind="tests-ci">バックエンド全テスト122件と、下書き作成・コピー・読み戻し・失敗時の保存を確かめるテストが成功。 <a href="#evidence-1">[証跡1]</a></li>
+      <li class="completion-item" data-proof-kind="tests-ci">文書lint・確認HTML検査106件と、GitHub Actionsの対象CIジョブが成功。 <a href="#evidence-2">[証跡2]</a></li>
+      <li class="completion-item" data-proof-kind="other">Codex自動コードレビューは最終コミットを対象に完了し、指摘なし。独立したセキュリティレビューは実施されていない。 <a href="#evidence-3">[証跡3]</a></li>
+    </ul>
+  </section>
+  <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/353">PR #353</a>はマージ済み。対象外: 画面/API、候補推定、編集画面との連携、確定登録と下書き削除。未実施: 許可画像形式とデコード／向き補正ライブラリの選定。</p>
+  <section id="evidence-details">
+    <h2>証跡</h2>
+    <article class="evidence-card">
+      <h3 id="evidence-1" data-proof-kind="tests-ci">下書き作成・コピーと画像の読み戻し</h3>
+      <dl>
+        <dt>やり方</dt><dd>PRのバックエンドテストで、画像取り込み、確定済みジョブからのコピー、再起動後のDraftId読み戻しを確認。</dd>
+        <dt>結果</dt><dd>全122件が成功。コピー元ジョブの削除後も下書き実体を読み出せ、失敗時に未完成の下書きは公開されない。</dd>
+        <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/353">PR #353</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/1286f46bc893457879df3d2a27a0b5ee6311be8b/backend/src/test/kotlin/dev/template/app/storage/FileSystemDraftStoreTest.kt">作成・コピーのテスト</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50272718918">CI run</a></dd>
+      </dl>
+    </article>
+    <article class="evidence-card">
+      <h3 id="evidence-2" data-proof-kind="tests-ci">保存口・使用量・仕様の検証</h3>
+      <dl>
+        <dt>やり方</dt><dd>未確定マスクのDraftIdキー、ジョブ外使用量区分、仕様lintと確認HTML検査をテストで確認。</dd>
+        <dt>結果</dt><dd>文書系106件が成功。backend・worker・frontend・documentation・ci-gateは成功し、deployment-scriptsはスキップ。</dd>
+        <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/353">PR #353</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/1286f46bc893457879df3d2a27a0b5ee6311be8b/backend/src/test/kotlin/dev/template/app/storage/DraftMaskStateRepositoryTest.kt">DraftId保存テスト</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/1286f46bc893457879df3d2a27a0b5ee6311be8b/backend/src/test/kotlin/dev/template/app/storage/FileSystemStorageUsageReaderTest.kt">使用量テスト</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50272718918">CI run</a></dd>
+      </dl>
+    </article>
+    <article class="evidence-card">
+      <h3 id="evidence-3" data-proof-kind="other">自動レビュー</h3>
+      <dl>
+        <dt>やり方</dt><dd>CodexのPR自動コードレビュー結果を確認。</dd>
+        <dt>結果</dt><dd>最終コミット<a href="https://github.com/M0G3K0/image-to-3d-app/pull/353/commits/3ca0f28938e0e803fb4f402e4267bbc0aa7a719d">3ca0f28</a>を対象にレビューが完了し、指摘なし。独立したセキュリティレビューは実施されていない。</dd>
+        <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/353#issuecomment-7837184617">Codexレビュー記録</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/commit/1286f46bc893457879df3d2a27a0b5ee6311be8b">マージコミット</a></dd>
+      </dl>
+    </article>
+  </section>
+  <section id="supplemental-info">
+    <h2>補足情報</h2>
+    <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
+    <div id="pull-request-status">
+      <h3>関係するPR</h3>
+      <ul><li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/353">PR #353</a>はマージ済み。</li></ul>
+    </div>
+    <p id="out-of-scope">今回の対象外: 画像形式のデコードと向き補正、画面/API、候補推定、未確定マスクの編集画面連携、確定登録後の下書き削除。</p>
+    <section id="requirement-coverage">
+      <h3>対象Issueの要件と扱い</h3>
+      <table id="dod-coverage-352" class="dod-coverage" data-issue-number="352">
+        <thead><tr><th scope="col">完了条件</th><th scope="col">判定</th><th scope="col">根拠</th></tr></thead>
+        <tbody>
+          <tr><td class="dod-condition">下書きを作成できる（画像の取り込みから作る形と、確定済みジョブの画像・確定マスクを複製して作る形の両方）。複製した下書きは元ジョブと独立し、元ジョブの削除で壊れない。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/353">PR #353</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/1286f46bc893457879df3d2a27a0b5ee6311be8b/backend/src/test/kotlin/dev/template/app/storage/FileSystemDraftStoreTest.kt">作成・コピーのテスト</a></td></tr>
+          <tr><td class="dod-condition">下書きIDを指定して、その下書きの入力画像を取得できる（向き補正後の画像座標を基準に扱える）。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/353">PR #353</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/1286f46bc893457879df3d2a27a0b5ee6311be8b/backend/src/test/kotlin/dev/template/app/storage/FileSystemDraftStoreTest.kt">画像読戻しのテスト</a></td></tr>
+          <tr><td class="dod-condition">下書きは再起動後も保持され、復元対象として残る（第一版では自動削除しない）。使用量の集計ではジョブ外の領域として数える。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/353">PR #353</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/1286f46bc893457879df3d2a27a0b5ee6311be8b/backend/src/test/kotlin/dev/template/app/storage/FileSystemStorageUsageReaderTest.kt">使用量テスト</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50272718918">CI run</a></td></tr>
+          <tr><td class="dod-condition"><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/113">Issue #113</a>の未確定マスク保存口のキーが、JobId から下書きIDに変わっている。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/353">PR #353</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/1286f46bc893457879df3d2a27a0b5ee6311be8b/backend/src/test/kotlin/dev/template/app/storage/DraftMaskStateRepositoryTest.kt">保存キーのテスト</a></td></tr>
+          <tr><td class="dod-condition">上記がテストで確認できる。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/353">PR #353</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50272718918">CI run</a></td></tr>
+        </tbody>
+      </table>
+      <ul>
+        <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/352">Issue #352</a>の画像入力境界: 許可画像形式とデコード／向き補正ライブラリは未選定。保存層は元データのバイト列と向き補正済みPNG・寸法を受け取る。形式とライブラリの選定は、画面側の画像取り込みを作る後続作業に残る。</li>
+        <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/351">Issue #351</a>に残した範囲: 画面/API、候補推定、未確定マスクの保存・復元、確定登録と成功後の下書き削除。</li>
+      </ul>
+    </section>
+    <dl>
+      <dt>依頼者と受注者</dt><dd>シグマ（進行管理担当）／Codex（実装担当）</dd>
+      <dt>HTML作成者</dt><dd>Codex</dd>
+      <dt>役割</dt><dd>実装担当が基盤を整え、POが完了と判断するための根拠を提示。</dd>
+      <dt>正本の版</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/commit/1286f46bc893457879df3d2a27a0b5ee6311be8b">マージコミット1286f46</a></dd>
+      <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/352">Issue #352</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/351#issuecomment-7835700456">下書き判断</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/351#issuecomment-7836042636">分割記録</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/353">PR #353</a></dd>
+    </dl>
+    <h3>初見チェックやレビューで出た指摘</h3>
+    <ul id="feedback-findings" data-findings="none"><li>指摘なし</li></ul>
+    <h3>実際に起きたこと</h3>
+    <p><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/352">Issue #352</a>へのPO修正依頼は0回。Issueは報告作成時点でオープンのままで、Done判断はPOに残る。</p>
+    <ol>
+      <li><time datetime="2026-12-18T09:00:37Z">2026-12-18 09:00 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/issues/351#issuecomment-7835656570">Issue #351</a>で、確定前入力の保存単位と既存JobId境界が合わない事実を報告し、実装を止めた。</li>
+      <li><time datetime="2026-12-18T09:02:34Z">2026-12-18 09:02 UTC</time> — 三者でDraftIdを持つ下書き、永続保持、実体コピー、JobIdからDraftIdへの保存キー変更を決定した。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/351#issuecomment-7835700456">決定記録</a></li>
+      <li><time datetime="2026-12-18T09:17:28Z">2026-12-18 09:17 UTC</time> — 基盤を先行させる<a href="https://github.com/M0G3K0/image-to-3d-app/issues/352">Issue #352</a>を作成し、範囲を分割記録で確定した。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/351#issuecomment-7836042636">分割記録</a></li>
+      <li><time datetime="2026-12-18T10:09:05Z">2026-12-18 10:09 UTC</time> — Codex自動コードレビューは実装コミットを対象に完了し、指摘なしだった。<a href="https://github.com/M0G3K0/image-to-3d-app/pull/353#issuecomment-7837184617">レビュー記録</a></li>
+      <li><time datetime="2026-12-18T10:15:47Z">2026-12-18 10:15 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/353">PR #353</a>をsquashマージ。Issueはオープンのまま。</li>
+    </ol>
+  </section>
+</main>
+</body>
+</html>
