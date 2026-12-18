@@ -19,6 +19,20 @@ class ExecutionStatus(StrEnum):
     FAILED = 'FAILED'
 
 
+class ExecutionFailureReason(StrEnum):
+    NORMAL_UNDETERMINED = 'normal_undetermined'
+
+
+class ProcessingFailure(Exception):
+    """A safe, stable reason code for an expected processing failure."""
+
+    def __init__(self, reason: ExecutionFailureReason):
+        if not isinstance(reason, ExecutionFailureReason):
+            raise TypeError('reason must be an ExecutionFailureReason')
+        super().__init__(reason.value)
+        self.reason = reason
+
+
 @dataclass(frozen=True)
 class Execution:
     """An execution attempt submitted by the backend."""
@@ -51,6 +65,7 @@ class ExecutionSnapshot:
     output_references: tuple[str, ...] = ()
     output_format_identifier: str | None = None
     applied_conditions: Mapping[str, str] | None = None
+    failure_reason: str | None = None
 
     def __post_init__(self):
         conditions = dict(self.applied_conditions or {})
@@ -58,6 +73,13 @@ class ExecutionSnapshot:
             raise TypeError('applied_conditions must contain string keys and values')
         if self.output_format_identifier is not None and not self.output_format_identifier.strip():
             raise ValueError('output_format_identifier must not be empty')
+        if self.failure_reason is not None:
+            if self.status != ExecutionStatus.FAILED:
+                raise ValueError('failure_reason is only valid for failed executions')
+            try:
+                ExecutionFailureReason(self.failure_reason)
+            except ValueError as error:
+                raise ValueError('failure_reason must be a stable reason code') from error
         object.__setattr__(self, 'applied_conditions', conditions)
 
 
@@ -104,7 +126,7 @@ class ExecutionRegistry:
         self._lock = threading.Lock()
         self._records: dict[
             str,
-            tuple[str, ExecutionStatus, tuple[str, ...], str | None, Mapping[str, str]],
+            tuple[str, ExecutionStatus, tuple[str, ...], str | None, Mapping[str, str], str | None],
         ] = {}
         self._active_execution_id: str | None = None
 
@@ -134,7 +156,8 @@ class ExecutionRegistry:
         with self._lock:
             previous = self._records.get(execution.execution_id)
             if previous is not None:
-                previous_fingerprint, previous_status, previous_outputs, previous_format, previous_conditions = previous
+                (previous_fingerprint, previous_status, previous_outputs,
+                 previous_format, previous_conditions, previous_failure_reason) = previous
                 if previous_fingerprint != fingerprint:
                     raise ExecutionIdConflict(execution.execution_id)
                 return False, ExecutionSnapshot(
@@ -143,12 +166,13 @@ class ExecutionRegistry:
                     previous_outputs,
                     previous_format,
                     previous_conditions,
+                    previous_failure_reason,
                 )
 
             if self._active_execution_id is not None:
                 raise ExecutionBusy(self._active_execution_id)
 
-            self._records[execution.execution_id] = (fingerprint, ExecutionStatus.RUNNING, (), None, {})
+            self._records[execution.execution_id] = (fingerprint, ExecutionStatus.RUNNING, (), None, {}, None)
             self._active_execution_id = execution.execution_id
             task = threading.Thread(
                 target=self._run,
@@ -159,7 +183,7 @@ class ExecutionRegistry:
             try:
                 task.start()
             except Exception:
-                self._records[execution.execution_id] = (fingerprint, ExecutionStatus.FAILED, (), None, {})
+                self._records[execution.execution_id] = (fingerprint, ExecutionStatus.FAILED, (), None, {}, None)
                 self._active_execution_id = None
                 return True, ExecutionSnapshot(execution.execution_id, ExecutionStatus.FAILED)
             return True, ExecutionSnapshot(execution.execution_id, ExecutionStatus.RUNNING)
@@ -178,20 +202,31 @@ class ExecutionRegistry:
             if outputs:
                 outputs = execution.workspace.verify_output_references(outputs)
             status = ExecutionStatus.SUCCEEDED
+        except ProcessingFailure as failure:
+            # Expose only the allow-listed code, never exception text or inputs.
+            status = ExecutionStatus.FAILED
+            outputs = ()
+            output_format_identifier = None
+            applied_conditions = {}
+            failure_reason = failure.reason.value
         except Exception:
             # Keep diagnostics out of the protocol response and request logs.
             status = ExecutionStatus.FAILED
             outputs = ()
             output_format_identifier = None
             applied_conditions = {}
+            failure_reason = None
+        else:
+            failure_reason = None
         with self._lock:
-            fingerprint, _, _, _, _ = self._records[execution.execution_id]
+            fingerprint, _, _, _, _, _ = self._records[execution.execution_id]
             self._records[execution.execution_id] = (
                 fingerprint,
                 status,
                 outputs,
                 output_format_identifier,
                 applied_conditions,
+                failure_reason,
             )
             if self._active_execution_id == execution.execution_id:
                 self._active_execution_id = None
@@ -201,4 +236,4 @@ class ExecutionRegistry:
             record = self._records.get(execution_id)
             if record is None:
                 return None
-            return ExecutionSnapshot(execution_id, record[1], record[2], record[3], record[4])
+            return ExecutionSnapshot(execution_id, record[1], record[2], record[3], record[4], record[5])

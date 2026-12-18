@@ -9,7 +9,16 @@ import time
 import unittest
 from pathlib import Path
 
-from worker.execution import Execution, ExecutionBusy, ExecutionIdConflict, ExecutionRegistry, ProcessingResult
+from worker.execution import (
+    Execution,
+    ExecutionBusy,
+    ExecutionFailureReason,
+    ExecutionIdConflict,
+    ExecutionRegistry,
+    ProcessingFailure,
+    ProcessingResult,
+)
+from worker.smooth_shading import PROCESSING_KIND as SMOOTH_SHADING_PROCESSING_KIND, SmoothShadingProcessor
 from worker.server import CONTRACT_VERSION, create_server
 
 
@@ -144,6 +153,7 @@ class WorkerExecutionHttpTest(unittest.TestCase):
             'outputReferences': [],
             'outputFormatIdentifier': None,
             'appliedConditions': {},
+            'failureReason': None,
         })
 
         status, duplicate = self._request('POST', '/executions', self._body('run-lost-ack'))
@@ -191,6 +201,7 @@ class WorkerExecutionHttpTest(unittest.TestCase):
                 'outputReferences': [output_name],
                 'outputFormatIdentifier': None,
                 'appliedConditions': {},
+                'failureReason': None,
             })
         finally:
             server.shutdown()
@@ -260,8 +271,46 @@ class WorkerExecutionHttpTest(unittest.TestCase):
                 'status': 'FAILED',
                 'outputReferences': [],
             'outputFormatIdentifier': None,
-            'appliedConditions': {},
+                'appliedConditions': {},
+                'failureReason': None,
             })
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+    def test_normal_undetermined_failure_is_requeryable_without_output_or_exception_text(self):
+        self.release.set()
+        body = self._body('run-normal-undetermined')
+        body['processingKind'] = SMOOTH_SHADING_PROCESSING_KIND
+        body['operationConditions'] = {'creaseAngleDegrees': '180'}
+        body['inputReferences'] = {'mesh': 'inputs/mesh.obj'}
+        workspace = Path(body['workspaceDirectory'])
+        source = b'v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\nf 1 3 2\n'
+        (workspace / 'inputs' / 'mesh.obj').write_bytes(source)
+        server = create_server(self.secret, SmoothShadingProcessor())
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            status, accepted = self._request('POST', '/executions', body, server)
+            self.assertEqual(status, 202)
+            deadline = time.monotonic() + 1
+            while time.monotonic() < deadline:
+                _, result = self._request('GET', '/executions/run-normal-undetermined', server=server)
+                if result['status'] != 'RUNNING':
+                    break
+                time.sleep(0.01)
+            self.assertEqual(result, {
+                'executionId': 'run-normal-undetermined',
+                'status': 'FAILED',
+                'outputReferences': [],
+                'outputFormatIdentifier': None,
+                'appliedConditions': {},
+                'failureReason': ExecutionFailureReason.NORMAL_UNDETERMINED.value,
+            })
+            self.assertEqual(list((workspace / 'outputs').iterdir()), [])
+            self.assertEqual((workspace / 'inputs' / 'mesh.obj').read_bytes(), source)
+            self.assertNotIn('normal cannot be determined', json.dumps(result))
         finally:
             server.shutdown()
             server.server_close()

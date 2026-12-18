@@ -37,6 +37,16 @@ enum class ExecutionStatus(val isTerminal: Boolean) {
     INTERRUPTED(true)
 }
 
+/** 実行失敗のうち、利用者や照合へ安全に示せる定型理由。 */
+enum class ExecutionFailureReason(val code: String) {
+    NORMAL_UNDETERMINED("normal_undetermined");
+
+    companion object {
+        fun fromCode(code: String?): ExecutionFailureReason? =
+            code?.let { value -> entries.singleOrNull { it.code == value } ?: error("未知の実行失敗理由") }
+    }
+}
+
 /**
  * 成功して確定した出力を後続処理や書き出しに使う結果。idはこの版の識別子も兼ねる。
  * @property id 利用可能な結果と版を識別するID。
@@ -83,6 +93,7 @@ data class AvailableResult(
  * @property operationConditions 実行開始時に固定した操作条件。
  * @property status 当該実行について最後に確認した状態。
  * @property resultId 成功して確定した場合の利用可能な結果の識別子。それ以外はnull。
+ * @property failureReason 安全な定型理由を確定できた失敗の場合の理由。それ以外はnull。
  * @property cancellationRequested 停止確認前にキャンセル要求を出した状態か。
  */
 class JobExecution private constructor(
@@ -94,7 +105,8 @@ class JobExecution private constructor(
     operationConditions: Map<String, String>,
     val status: ExecutionStatus,
     val resultId: ResultId?,
-    val cancellationRequested: Boolean
+    val cancellationRequested: Boolean,
+    val failureReason: ExecutionFailureReason?
 ) {
     /** 実行開始時に固定した処理条件。後から呼び出し側が渡したMapを変更しても変わらない。 */
     val operationConditions: Map<String, String> = operationConditions.toMap()
@@ -102,6 +114,9 @@ class JobExecution private constructor(
     init {
         require((status == ExecutionStatus.SUCCEEDED) == (resultId != null)) {
             "成功状態と結果識別子の有無を一致させる"
+        }
+        require(status == ExecutionStatus.FAILED || failureReason == null) {
+            "定型の失敗理由は失敗状態の実行だけに記録する"
         }
         require(!status.isTerminal || !cancellationRequested) {
             "終端状態の実行にキャンセル要求中の状態を残さない"
@@ -163,9 +178,9 @@ class JobExecution private constructor(
     }
 
     /** 実際の処理失敗を確認した当該実行を失敗で終端させる。 */
-    fun fail(): JobExecution {
+    fun fail(failureReason: ExecutionFailureReason? = null): JobExecution {
         checkCanFinish()
-        return transitionTo(ExecutionStatus.FAILED)
+        return transitionTo(ExecutionStatus.FAILED, nextFailureReason = failureReason)
     }
 
     /**
@@ -192,7 +207,8 @@ class JobExecution private constructor(
     private fun transitionTo(
         next: ExecutionStatus,
         nextResultId: ResultId? = null,
-        nextCancellationRequested: Boolean = !next.isTerminal && cancellationRequested
+        nextCancellationRequested: Boolean = !next.isTerminal && cancellationRequested,
+        nextFailureReason: ExecutionFailureReason? = null
     ) = JobExecution(
         id = id,
         jobId = jobId,
@@ -202,7 +218,8 @@ class JobExecution private constructor(
         operationConditions = operationConditions,
         status = next,
         resultId = nextResultId,
-        cancellationRequested = nextCancellationRequested
+        cancellationRequested = nextCancellationRequested,
+        failureReason = nextFailureReason
     )
 
     companion object {
@@ -222,7 +239,8 @@ class JobExecution private constructor(
             operationConditions = operationConditions,
             status = ExecutionStatus.RUNNING,
             resultId = null,
-            cancellationRequested = false
+            cancellationRequested = false,
+            failureReason = null
         )
 
         /** 永続化された実行状態を読み戻す。フィールド間の不変条件は通常の生成時と同じく検証する。 */
@@ -235,7 +253,8 @@ class JobExecution private constructor(
             operationConditions: Map<String, String>,
             status: ExecutionStatus,
             resultId: ResultId?,
-            cancellationRequested: Boolean
+            cancellationRequested: Boolean,
+            failureReason: ExecutionFailureReason? = null
         ) = JobExecution(
             id,
             jobId,
@@ -245,7 +264,8 @@ class JobExecution private constructor(
             operationConditions,
             status,
             resultId,
-            cancellationRequested
+            cancellationRequested,
+            failureReason
         )
     }
 }
