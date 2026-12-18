@@ -73,7 +73,6 @@ export class App implements OnInit {
 
   toggleKeyboardShortcuts(): void {
     this.keyboardShortcutsVisible.update((visible) => !visible);
-    this.activeArea.set('info');
   }
 
   shortcutScopeLabel(scope: KeyboardShortcutScope): string {

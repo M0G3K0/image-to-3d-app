@@ -207,12 +207,19 @@ describe('App', () => {
     const root: HTMLElement = fixture.nativeElement;
     const toggle = root.querySelector('.shortcut-toggle') as HTMLButtonElement;
     expect(toggle.textContent).toContain('設定・情報');
-    toggle.click();
+    const openList = new KeyboardEvent('keydown', {
+      key: '?',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(openList);
     fixture.detectChanges();
     expect(root.querySelector('#keyboard-shortcut-list')?.textContent).toContain('Ctrl+Z / ⌘Z');
     expect(root.querySelector('#keyboard-shortcut-list')?.textContent).toContain('3D表示中');
     expect(root.querySelector('#keyboard-shortcut-list')?.textContent).toContain('Ctrl+数字は');
     expect(root.querySelector('#keyboard-shortcut-list')?.textContent).toContain('後続 #360');
+    expect(fixture.componentInstance.activeArea()).toBe('workspace');
 
     const closeList = new KeyboardEvent('keydown', {
       key: '?',
@@ -224,6 +231,21 @@ describe('App', () => {
     fixture.detectChanges();
     expect(root.querySelector('#keyboard-shortcut-list')).toBeNull();
     expect(closeList.defaultPrevented).toBe(true);
+    expect(fixture.componentInstance.activeArea()).toBe('workspace');
+
+    const viewport = fixture.debugElement.query(By.directive(MeshViewport))
+      .componentInstance as MeshViewport;
+    viewport.loadState.set('ready');
+    const setFixedView = vi.spyOn(viewport, 'setFixedView');
+    const viewAfterClose = new KeyboardEvent('keydown', {
+      key: '1',
+      code: 'Digit1',
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(viewAfterClose);
+    expect(setFixedView).toHaveBeenCalledWith('front');
+    expect(viewAfterClose.defaultPrevented).toBe(true);
 
     const viewButton = root.querySelector('.view-button') as HTMLButtonElement;
     viewButton.focus();
@@ -238,8 +260,6 @@ describe('App', () => {
     expect(toolbarKey.defaultPrevented).toBe(false);
 
     fixture.componentInstance.showMeshView();
-    const viewport = fixture.debugElement.query(By.directive(MeshViewport))
-      .componentInstance as MeshViewport;
     viewport.loadState.set('ready');
     const meshUndo = new KeyboardEvent('keydown', {
       key: 'z',
@@ -251,7 +271,7 @@ describe('App', () => {
     expect(meshUndo.defaultPrevented).toBe(true);
     expect(fixture.componentInstance.message()).toContain('API接続は後続 #360');
 
-    const frontView = vi.spyOn(viewport, 'setFixedView');
+    const frontView = setFixedView;
     const fixedViews = ['front', 'back', 'left', 'right', 'top', 'bottom'] as const;
     fixedViews.forEach((view, index) => {
       const number = String(index + 1);
