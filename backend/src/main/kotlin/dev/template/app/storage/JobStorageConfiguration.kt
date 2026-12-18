@@ -2,6 +2,9 @@ package dev.template.app.storage
 
 import dev.template.app.job.CurrentVersionRepository
 import dev.template.app.job.GetJobDisplayState
+import dev.template.app.job.FinalizedResultReader
+import dev.template.app.job.ExportSelectedVersionAsObj
+import dev.template.app.mesh.GeometryOnlyObjExporter
 import dev.template.app.job.JobExecutionRepository
 import dev.template.app.job.JobRepository
 import dev.template.app.job.JobWriteCoordinator
@@ -104,6 +107,15 @@ class JobStorageConfiguration {
         resultFinalizer: FinalizeExecutionResult,
         outcomes: RecordExecutionOutcome
     ) = FinalizeSmoothShadingResult(executions, resultFinalizer, outcomes)
+
+    @Bean
+    fun geometryOnlyObjExporter() = GeometryOnlyObjExporter()
+
+    @Bean
+    fun exportSelectedVersionAsObj(
+        results: FinalizedResultReader,
+        exporter: GeometryOnlyObjExporter
+    ) = ExportSelectedVersionAsObj(results, exporter)
 
     @Bean
     fun getJobDisplayState(

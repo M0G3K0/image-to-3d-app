@@ -9,6 +9,8 @@ import dev.template.app.job.ExecutionId
 import dev.template.app.job.ExecutionFailureReason
 import dev.template.app.job.ExecutionStatus
 import dev.template.app.job.FinalizedOutputReference
+import dev.template.app.job.FinalizedResultReader
+import dev.template.app.job.FinalizedResultFile
 import dev.template.app.job.ImageReference
 import dev.template.app.job.JobExecution
 import dev.template.app.job.JobExecutionRepository
@@ -43,7 +45,7 @@ class FileSystemJobStore(
     private val atomicFileWriter: AtomicFileWriter = NioAtomicFileWriter(),
     private val atomicDirectoryRegistrar: AtomicDirectoryRegistrar = NioAtomicDirectoryRegistrar()
 ) : JobRepository, JobExecutionRepository, CurrentVersionRepository, DraftMaskStateRepository,
-    StartupSavedStateRepository {
+    StartupSavedStateRepository, FinalizedResultReader {
     private val root = root.toAbsolutePath().normalize()
     private val jobsDirectory = this.root.resolve("jobs")
 
@@ -384,6 +386,19 @@ class FileSystemJobStore(
             val execution = executions.getValue(result.executionId)
             result.toDomain(execution)
         }
+    }
+
+    /** 登録済み版IDだけを読み、現在位置の変更や新しい版の追加に影響されないようにする。 */
+    override fun readAvailableResult(jobId: JobId, resultId: ResultId): FinalizedResultFile? = writes.withJobWriteLock(jobId) {
+        val document = readDocument(jobId) ?: return@withJobWriteLock null
+        val result = document.results.firstOrNull { it.resultId == resultId.value.toString() }
+            ?: return@withJobWriteLock null
+        val path = resolveResultPath(jobId, FinalizedOutputReference(result.outputReference))
+        rejectSymbolicLink(path, "確定済み結果")
+        if (!Files.isRegularFile(path, NOFOLLOW_LINKS)) {
+            throw IOException("登録済み結果ファイルが通常ファイルではない: $path")
+        }
+        FinalizedResultFile(result.outputFormatIdentifier, Files.readAllBytes(path))
     }
 
     /** 選択記録を復元できない場合は最新登録版へ戻し、ファイルは自動修復しない。 */
