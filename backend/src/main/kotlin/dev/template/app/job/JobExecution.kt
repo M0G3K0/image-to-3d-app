@@ -300,3 +300,14 @@ interface JobExecutionRepository {
     /** ジョブに属する成功済みの利用可能な結果を返す。 */
     fun findAvailableResultsByJobId(jobId: JobId): List<AvailableResult>
 }
+
+/** 登録済み版の確定出力を、版IDで固定して読み出す保存境界。 */
+data class FinalizedResultFile(val outputFormatIdentifier: String?, val contents: ByteArray)
+
+fun interface FinalizedResultReader {
+    /**
+     * 同じジョブに登録された成功結果の出力を返す。版がなければnullを返す。
+     * 現在位置や結果配列の末尾から版を推測しない。
+     */
+    fun readAvailableResult(jobId: JobId, resultId: ResultId): FinalizedResultFile?
+}
