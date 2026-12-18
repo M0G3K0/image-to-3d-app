@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>試作の比較手段を用意する — 完了確認</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    #requirement-coverage .dod-coverage { width: 100%; margin: .75rem 0; border-collapse: collapse; table-layout: fixed; }
+    #requirement-coverage .dod-coverage th, #requirement-coverage .dod-coverage td { padding: .5rem; border: 1px solid #d0d7de; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    #requirement-coverage .dod-coverage th:nth-child(2) { width: 5.5rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+  </style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title"><span class="formal-title">試作の比較手段を用意する</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/141">#141</a>）</h1>
+  </header>
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>生成結果の品質を判断するには、試作と通常生成を条件をそろえて比べられる必要がある。しかし手作業の比較では、使った入力や条件が記録に残る保証がなく、後から照合しにくかった。</p>
+    </section>
+    <section id="purpose">
+      <h2>目的</h2>
+      <p><a href="https://github.com/M0G3K0/image-to-3d-app/issues/26">Issue #26</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/94">Issue #94</a>で扱った比較課題に対し、製品上の試作操作の採否を決めず、同一入力で標準条件と候補条件を比べて記録する評価用CLIを用意する。</p>
+    </section>
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">保存済みの同一入力から標準条件と候補条件を順に実行する評価用CLIを追加した。<a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">入力・要求条件・適用条件・差分・結果参照・計測値を、版付きJSON形式で記録し、未計測値はnullとした。<a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">TripoSR生成経路と候補条件の受け渡しをつなぎ、generation-mesh.mdの試作記述を更新した。<a href="#evidence-1">[証跡1]</a></li>
+      </ul>
+    </section>
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="tests-ci">CIのTestsが成功し、スタブ統合テストで同一入力を使う比較経路と記録を確認した。<a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="cause-analysis">着手前に境界未決で停止し、評価用CLIと既存の実行・保存経路を使う方針を三者で決めた。<a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="other">自動レビューは初回実装コミットで指摘なし。後続のimport修正は再レビューされず、独立したセキュリティレビューは未実施。<a href="#evidence-3">[証跡3]</a></li>
+      </ul>
+    </section>
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/349">PR #349</a>はマージ済み。対象外: 製品画面・試作専用操作の採否・数値合格ライン。未実施: 実モデル・GPUでの比較計測（<a href="https://github.com/M0G3K0/image-to-3d-app/issues/157">Issue #157以降</a>）。</p>
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="tests-ci">比較CLIの自動テストとCI</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>CIのTestsとPR titleの結果、比較経路を検証するスタブテストの説明を確認した。</dd>
+          <dt>結果</dt>
+          <dd>TestsとPR titleは成功。ローカルのKotlin依存取得はMaven Centralへ接続できず未完了だが、CIでTests成功を確認した。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50238392910">Tests CI</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50238392895">PR title CI</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/349">PR #349</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="cause-analysis">着手前の停止と三者の決定</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>実装着手前の停止記録と、比較手段の形を決めたコメントを時刻順に照合した。</dd>
+          <dt>結果</dt>
+          <dd>境界の不足を確認して実装前に停止し、評価CLI・同一入力・既存契約・確定済みの比較記録形式で合意。試作専用操作の採否は未確定のまま。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/141#issuecomment-7830825056">停止記録</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/141#issuecomment-7830858907">三者合意</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-3" data-proof-kind="other">自動レビューの対象範囲</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>Codexレビュー要約と、レビュー対象コミット・最終コミットを照合した。</dd>
+          <dt>結果</dt>
+          <dd>初回実装コミット <code>0af403a</code> はレビュー完了・指摘なし。後続のimport修正コミットは再レビューなし。独立したセキュリティレビューは未実施。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/349#issuecomment-7832027384">レビュー要約</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/commit/e4ef9e41545eb9d345e0a15f84c39e2745ba767c">最終コミット</a></dd>
+        </dl>
+      </article>
+    </section>
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul><li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/349">PR #349</a>はマージ済み。</li></ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: 製品の画面や試作モードは追加していない。試作専用操作を製品で採用するかは未確定で、数値による合格ラインも定めていない。実モデル・GPUでの比較計測は後続の実機確認に残す。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <table id="dod-coverage-141" class="dod-coverage" data-issue-number="141">
+          <thead><tr><th scope="col">完了条件</th><th scope="col">判定</th><th scope="col">根拠</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="dod-condition">通常生成と条件をそろえて比べるための最小限の手段がある。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/349">PR #349</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50238392910">Tests CI</a></td>
+            </tr>
+            <tr>
+              <td class="dod-condition">比較に使った入力と条件が記録として残る。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/349">PR #349</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50238392910">Tests CI</a></td>
+            </tr>
+          </tbody>
+        </table>
+        <ul>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/141#issuecomment-7830858907">Issue #141の確定事項</a>: 試作専用操作の採否は今回決めない。扱いと理由: 評価用CLIを用意する範囲にとどめ、製品モードの判断を先送りした。</li>
+        </ul>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>依頼者: シグマ（Muse）／受注者: Codex</dd>
+        <dt>HTML作成者</dt><dd>Codex</dd>
+        <dt>役割</dt><dd>進行管理担当: シグマ／実装担当: Codex／PO: ひかこ</dd>
+        <dt>正本の版</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/349">PR #349</a>のsquashコミット <code>442e5e76238e271f8b41ebf639f5766cbf335981</code></dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/141">Issue #141</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/141#issuecomment-7830858907">決定記録</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/216">Issue #216</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/349">PR #349</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/349#issuecomment-7832027384">レビュー記録</a></dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none"><li>指摘なし。自動レビューの対象コミットと未実施レビューの範囲は証跡3に記載。</li></ul>
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li><time datetime="2026-12-18T05:02:54Z">2026-12-18 05:02 UTC</time> — 実装着手前に、本文の着手条件と比較手段の境界が不足しているとして停止記録を残した。</li>
+        <li><time datetime="2026-12-18T05:04:44Z">2026-12-18 05:04 UTC</time> — 三者で評価用CLIと記録方式を決定。試作専用操作の採否は未確定として残した。</li>
+        <li><time datetime="2026-12-18T06:11:23Z">2026-12-18 06:11 UTC</time> — 比較CLIと仕様更新を含む<a href="https://github.com/M0G3K0/image-to-3d-app/pull/349">PR #349</a>を作成した。</li>
+        <li><time datetime="2026-12-18T06:22:35Z">2026-12-18 06:22 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/349">PR #349</a>をsquashマージ。確認時点で<a href="https://github.com/M0G3K0/image-to-3d-app/issues/141">Issue #141</a>はOpenで、POの判断待ち。</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
