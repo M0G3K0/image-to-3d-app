@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>初期キー割り当てを決めて実装する — 完了確認</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    #requirement-coverage .dod-coverage { width: 100%; margin: .75rem 0; border-collapse: collapse; table-layout: fixed; }
+    #requirement-coverage .dod-coverage th, #requirement-coverage .dod-coverage td { padding: .5rem; border: 1px solid #d0d7de; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    #requirement-coverage .dod-coverage th:nth-child(2) { width: 5.5rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+</style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title"><span class="formal-title">初期キー割り当てを決めて実装する</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/149">#149</a>）</h1>
+  </header>
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>視点操作とマスク編集の画面がそろい、補助経路としてキーボード操作を用意する段階になった。ブラウザー・OSの予約操作や入力欄の編集と競合しない、具体的な初期割り当てと一覧・振り分けはまだ実装されていなかった。</p>
+    </section>
+    <section id="purpose">
+      <h2>目的</h2>
+      <p><a href="https://github.com/M0G3K0/image-to-3d-app/issues/33">Issue #33</a>で決めた方針に沿って既知の競合を調べ、第一版の初期キー割り当てを一元管理された定義として実装し、キー一覧と入力振り分けへ反映する。</p>
+    </section>
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">初期割り当てを記録: `?`、上段の`1`〜`6`、`F`/`H`/`P`、Ctrl/Cmd+Z系を領域ごとに定義。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">競合を避ける優先順位を実装: 入力欄・IME変換・ブラウザー予約キーでは横取りせず、Ctrl+数字とファンクションキーは割り当てない。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">キー処理と一覧を同じキーマップから生成し、アプリ全体キーと領域キーを区別。メッシュundo/redoの未接続状態も一覧に表示。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">レビューで見つかった履歴・フォーカスの不具合を修正: 描画中のundo/redo抑止、一覧を閉じた後とビュー選択後の操作対象を保護。 <a href="#evidence-3">[証跡3]</a></li>
+        <li class="work-item">メッシュ履歴APIへの実接続は後続作業へ分離。 <a href="#evidence-4">[証跡4]</a></li>
+      </ul>
+    </section>
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="other">対象成果をsquashマージし、mainへ反映。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">フロントエンドテスト46件とPRのCIが成功。 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="other">自動レビューの[must]指摘3件をすべて修正し、最終コミットの再レビューは重大な問題なし。 <a href="#evidence-3">[証跡3]</a></li>
+        <li class="completion-item" data-proof-kind="other">メッシュ履歴APIへの実接続は本件の対象外として後続作業へ分けた。 <a href="#evidence-4">[証跡4]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">Angularビルドは成功したが、初期バンドル約938 kBで500 kB上限を超える警告がある。 <a href="#evidence-5">[証跡5]</a></li>
+        <li class="completion-item" data-proof-kind="other">独立したセキュリティレビューは未実施。 <a href="#evidence-6">[証跡6]</a></li>
+      </ul>
+    </section>
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/361">PR #361</a>はマージ済み（a428660c）。対象外: <a href="https://github.com/M0G3K0/image-to-3d-app/issues/116">Issue #116</a>のメッシュ履歴API接続は後続<a href="https://github.com/M0G3K0/image-to-3d-app/issues/360">Issue #360</a>。未実施: 独立したセキュリティレビュー。</p>
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="other">初期割り当て・実装・マージ</h3>
+        <dl>
+          <dt>やり方</dt><dd>Issueの実装記録、PR差分、squashコミットを照合。</dd>
+          <dt>結果</dt><dd>`?`は一覧、`1`〜`6`は定点視点、`F`/`H`/`P`は表示操作、Ctrl/Cmd+Z系は領域別に振り分ける。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/149#issuecomment-7851628289">初期割り当て</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/149#issuecomment-7851469126">境界の決定</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/361">PR #361</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/commit/a428660c02cce61a160dfb25b48b6147f6111bb9">squash</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="tests-ci">フロントエンドテストとCI</h3>
+        <dl>
+          <dt>やり方</dt><dd>PR最終headのTestsワークフローとfrontendジョブを確認。</dd>
+          <dt>結果</dt><dd>テスト46件、frontend・backend・documentation・ci-gateが成功。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50384950206">Tests CI実行</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/361">PR #361</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-3" data-proof-kind="other">自動レビューの指摘と再レビュー</h3>
+        <dl>
+          <dt>やり方</dt><dd>Codexのレビューコメント、対応返信、最終再レビューの対象コミットと要約を確認。</dd>
+          <dt>結果</dt><dd>ストローク中の履歴操作、一覧を閉じた後の操作対象、ビュー選択後のフォーカスの3件を修正。全スレッド解決。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/361#issuecomment-7852930685">最終再レビュー</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/361">PR #361</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-4" data-proof-kind="other">メッシュ履歴接続の範囲</h3>
+        <dl>
+          <dt>やり方</dt><dd>三者判断とPRの説明・表示一覧を照合。</dd>
+          <dt>結果</dt><dd>undo/redoのキー振り分けまで実装。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/116">Issue #116</a> APIへの接続と実際の版切替は未接続で、後続<a href="https://github.com/M0G3K0/image-to-3d-app/issues/360">Issue #360</a>に分離。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/149#issuecomment-7851469126">三者判断</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/issues/360">Issue #360</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/361">PR #361</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-5" data-proof-kind="tests-ci">ビルドサイズ警告</h3>
+        <dl>
+          <dt>やり方</dt><dd>CIのAngularビルドログを確認。</dd>
+          <dt>結果</dt><dd>ビルド成功。初期バンドル938.26 kBで500 kB予算を超える警告。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50384950206">Tests CI実行</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-6" data-proof-kind="other">独立したセキュリティレビュー</h3>
+        <dl>
+          <dt>やり方</dt><dd>PRの確認記録を確認。</dd>
+          <dt>結果</dt><dd>独立したセキュリティレビューは実施されていない。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/361">PR #361</a></dd>
+        </dl>
+      </article>
+    </section>
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
+      <div id="pull-request-status"><h3>関係するPR</h3><ul><li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/361">PR #361</a>はマージ済み。squash commit <code>a428660c02cce61a160dfb25b48b6147f6111bb9</code>。</li></ul></div>
+      <p id="out-of-scope">今回の対象外: <a href="https://github.com/M0G3K0/image-to-3d-app/issues/116">Issue #116</a>メッシュ履歴APIへの実接続（後続<a href="https://github.com/M0G3K0/image-to-3d-app/issues/360">Issue #360</a>）。キー一覧・リマップについて、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/33">Issue #33</a>に残るPO確認待ちの最終承認を本PRで代行していない。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <table id="dod-coverage-149" class="dod-coverage" data-issue-number="149">
+          <thead><tr><th scope="col">完了条件</th><th scope="col">判定</th><th scope="col">根拠</th></tr></thead>
+          <tbody>
+            <tr><td class="dod-condition">既知の競合を調べたうえで初期割り当てが決まり、記録されている。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/issues/149#issuecomment-7851628289">割当記録</a></td></tr>
+            <tr><td class="dod-condition">キー定義が一元管理され、アプリ全体キーと表示領域キー、入力欄・予約操作の優先が区別されている。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/361">PR #361の実装・テスト</a></td></tr>
+            <tr><td class="dod-condition">テンキーがなくても定点操作ができる経路がある（Ctrl+数字は使わない）。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/issues/149#issuecomment-7851628289">割当記録</a></td></tr>
+            <tr><td class="dod-condition">ショートカットの一覧表示に実際の割り当てが反映される。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/361">PR #361の実装・テスト</a></td></tr>
+          </tbody>
+        </table>
+        <ul>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/149">Issue #149</a>のキー割当: `?`で一覧、上段数字`1`〜`6`で定点、`F`/`H`/`P`で3D表示操作、Ctrl/Cmd+Z系で領域に応じたundo/redoを行う。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/149">Issue #149</a>のキー優先: 入力欄とIME変換中は抑止し、ブラウザー予約操作やCtrl+数字と競合する割当を避ける。ブラウザー・OS・キーボード全体の実機確認は後続確認に残る。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/149">Issue #149</a>のundo/redo: ハンドラーへの振り分けまでが本件。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/116">Issue #116</a> APIと接続して実際にメッシュ版を切り替える処理は<a href="https://github.com/M0G3K0/image-to-3d-app/issues/360">Issue #360</a>に分けた。</li>
+        </ul>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>依頼者: シグマ（Muse）／受注者: Codex</dd>
+        <dt>HTML作成者</dt><dd>Codex</dd>
+        <dt>役割</dt><dd>進行管理担当が確認HTMLを依頼し、実装担当が証拠を整理。Done判断はPOが行う。</dd>
+        <dt>正本の版</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/361">PR #361</a> squash commit a428660c02cce61a160dfb25b48b6147f6111bb9</dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/149">Issue #149</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/149#issuecomment-7851469126">三者判断</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/361">PR #361</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50384950206">CI</a></dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="present">
+        <li class="feedback-finding" data-po-decision="accepted_by_po">描画中のundo/redoがストロークと履歴を壊す指摘。描画中の操作抑止と回帰テストで対応し、解決。 <a href="https://github.com/M0G3K0/image-to-3d-app/pull/361#discussion_r4982917845">指摘</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/361#discussion_r4983035625">対応</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/361">PR #361</a></li>
+        <li class="feedback-finding" data-po-decision="accepted_by_po">キー一覧を閉じると操作対象がinfoに残る指摘。開閉で操作対象を変えない修正と回帰テストで対応し、解決。 <a href="https://github.com/M0G3K0/image-to-3d-app/pull/361#discussion_r4982917859">指摘</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/361#discussion_r4983036194">対応</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/361">PR #361</a></li>
+        <li class="feedback-finding" data-po-decision="accepted_by_po">ビュー選択後にボタンへフォーカスが残っても領域キーが発火する指摘。実フォーカス移動までキーを抑止し、解決。 <a href="https://github.com/M0G3K0/image-to-3d-app/pull/361#discussion_r4982962195">指摘</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/361#discussion_r4983088071">対応</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/361">PR #361</a></li>
+      </ul>
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li><time datetime="2026-12-18T19:41:25Z">2026-12-18 19:41 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/issues/116">Issue #116</a>に画面向けundo/redo APIがなくTSとの境界が崩れるため作業を止め、選択肢を記録。 <a href="https://github.com/M0G3K0/image-to-3d-app/issues/149#issuecomment-7851422632">停止記録</a></li>
+        <li><time datetime="2026-12-18T19:43:25Z">2026-12-18 19:43 UTC</time> — 三者で本件をキー割当と振り分けに絞り、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/116">Issue #116</a>への実接続を後続<a href="https://github.com/M0G3K0/image-to-3d-app/issues/360">Issue #360</a>へ分けると決定。 <a href="https://github.com/M0G3K0/image-to-3d-app/issues/149#issuecomment-7851469126">三者判断</a></li>
+        <li><time datetime="2026-12-18T19:50:38Z">2026-12-18 19:50 UTC</time> — 具体的なキー割当と予約操作との競合回避をIssueに記録。 <a href="https://github.com/M0G3K0/image-to-3d-app/issues/149#issuecomment-7851628289">実装判断</a></li>
+        <li><time datetime="2026-12-18T20:41:00Z">2026-12-18 20:41 UTC以降</time> — Codex自動レビューは計3件の[must]を指摘。POの修正依頼は1回で、全件を同じPR内で直し、スレッドを解決。 <a href="https://github.com/M0G3K0/image-to-3d-app/pull/361#discussion_r4982917845">指摘記録</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/361#discussion_r4983088071">対応記録</a></li>
+        <li><time datetime="2026-12-18T20:48:02Z">2026-12-18 20:48 UTC</time> — 最終コミットb4aa25a9を対象に再レビューが完了し重大な問題なし。20:53 UTCにPRをsquashマージ。2026-12-19時点でIssueはOpen。 <a href="https://github.com/M0G3K0/image-to-3d-app/pull/361#issuecomment-7852930685">再レビュー</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/commit/a428660c02cce61a160dfb25b48b6147f6111bb9">マージコミット</a></li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
