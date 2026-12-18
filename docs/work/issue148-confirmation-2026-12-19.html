@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>視点と投影を操作する — 完了確認</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    #requirement-coverage .dod-coverage { width: 100%; margin: .75rem 0; border-collapse: collapse; table-layout: fixed; }
+    #requirement-coverage .dod-coverage th, #requirement-coverage .dod-coverage td { padding: .5rem; border: 1px solid #d0d7de; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    #requirement-coverage .dod-coverage th:nth-child(2) { width: 5.5rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+</style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="true">
+  <header>
+    <h1 id="report-title">
+      <span class="formal-title">視点と投影を操作する</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/148">#148</a>）
+    </h1>
+  </header>
+
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>利用者が3Dモデルを確認するとき、見たい向きや大きさへ迷わず移れる必要がある。表示方式の切替は<a href="https://github.com/M0G3K0/image-to-3d-app/issues/147">Issue #147</a>で実装されたが、視点を回転・移動し、投影を操作する経路はまだなかった。</p>
+    </section>
+
+    <section id="purpose">
+      <h2>目的</h2>
+      <p><a href="https://github.com/M0G3K0/image-to-3d-app/issues/34">Issue #34</a>で決めた視点と投影の操作をビューポートへ実装し、マウスと画面ボタンから視点を変え、定点・ホーム操作では現在の投影を保つ。</p>
+    </section>
+
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items"><li class="work-item">マウス操作を追加: 左・中ドラッグで回転、右・Shift+中ドラッグでパン、ホイールでズーム。 <a href="#evidence-1">[証跡1]</a></li><li class="work-item">画面ボタンを追加: 定点6方向、フィット、ホーム、透視・正射影の切替を操作できる。 <a href="#evidence-1">[証跡1]</a></li><li class="work-item">初期値を仮置きとして正本に記録: 定点軸、初期斜め角、回転・ズーム感度、画角、フィット余白は実機確認時に見直す。 <a href="#evidence-1">[証跡1]</a></li></ul>
+    </section>
+
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul><li class="completion-item" data-proof-kind="other">視点・投影操作を実装し、0849fb1cへsquashマージ。 <a href="#evidence-1">[証跡1]</a></li><li class="completion-item" data-proof-kind="tests-ci">フロントエンドテスト38件とTestsワークフローの必要ジョブ、ci-gateが成功。 <a href="#evidence-2">[証跡2]</a></li><li class="completion-item" data-proof-kind="other">Codex自動コードレビューは実装コミットcf97129を対象に完了し、指摘なし。 <a href="#evidence-3">[証跡3]</a></li><li class="completion-item" data-proof-kind="other">実ブラウザーの見た目・操作感と独立したセキュリティレビューは未実施。 <a href="#evidence-4">[証跡4]</a></li><li class="completion-item" data-proof-kind="tests-ci">ビルドは成功したが、初期バンドル約922 kBで500 kBの上限超過警告がある。 <a href="#evidence-5">[証跡5]</a></li></ul>
+    </section>
+
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/359">PR #359</a>はマージ済み。対象外: 表示方式の切替（<a href="https://github.com/M0G3K0/image-to-3d-app/issues/147">Issue #147</a>）、キーボード割当（<a href="https://github.com/M0G3K0/image-to-3d-app/issues/149">Issue #149</a>）、画面全体の仕上げ（<a href="https://github.com/M0G3K0/image-to-3d-app/issues/150">Issue #150</a>）。未実施: 実ブラウザーでの見た目と操作感、独立したセキュリティレビュー。</p>
+
+    <section id="evidence-details"><h2>証跡</h2>
+<article class="evidence-card">
+  <h3 id="evidence-1" data-proof-kind="other">変更範囲とマージ</h3>
+  <dl><dt>やり方</dt><dd>PRの差分とマージ済みコミットを確認。</dd><dt>結果</dt><dd>回転・パン・ズーム、6方向・フィット・ホーム・投影切替を追加。定点・フィット・ホームは投影を維持する。</dd><dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/359">PR #359</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/commit/0849fb1c6958626ab09391fccf663fe72dceef7d">マージコミット</a></dd></dl>
+</article>
+<article class="evidence-card">
+  <h3 id="evidence-2" data-proof-kind="tests-ci">フロントエンドテストとCI</h3>
+  <dl><dt>やり方</dt><dd>PRに記録されたテストとTestsワークフロー、CIゲートを確認。</dd><dt>結果</dt><dd>フロントエンドテスト38件、frontend・backend・documentation、ci-gateが成功。</dd><dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/359">PR #359</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50357831407">CI実行</a></dd></dl>
+</article>
+<article class="evidence-card">
+  <h3 id="evidence-3" data-proof-kind="other">自動レビューと独立レビュー</h3>
+  <dl><dt>やり方</dt><dd>Codexのレビュー状態とレビュー概要コメントを確認。</dd><dt>結果</dt><dd>Codexレビューは実装コミットcf971296で完了し指摘なし。独立したセキュリティレビューは未実施。</dd><dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/359#issuecomment-7849294528">レビュー状態</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/359#issuecomment-7849383557">確認コメント</a></dd></dl>
+</article>
+<article class="evidence-card">
+  <h3 id="evidence-4" data-proof-kind="other">ブラウザーでの実見</h3>
+  <dl><dt>やり方</dt><dd>PRに記録された実画面確認の有無を確認。</dd><dt>結果</dt><dd>実ブラウザーでの見た目と操作感は未確認。実機確認は後続の範囲。</dd><dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/359">PR #359</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/0849fb1c6958626ab09391fccf663fe72dceef7d/docs/specs/display-controls.md">正本</a></dd></dl>
+</article>
+<article class="evidence-card">
+  <h3 id="evidence-5" data-proof-kind="tests-ci">ビルド結果と警告</h3>
+  <dl><dt>やり方</dt><dd>PRに記録されたビルド結果とバンドル警告を確認。</dd><dt>結果</dt><dd>ビルドは成功。初期バンドル約922 kBで、上限500 kBを超える警告あり。</dd><dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/359">PR #359</a></dd></dl>
+</article>
+</section>
+
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするか</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul><li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/359">PR #359</a>はマージ済み。squash commit <code>0849fb1c6958626ab09391fccf663fe72dceef7d</code>。</li></ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: 表示方式の切替は<a href="https://github.com/M0G3K0/image-to-3d-app/issues/147">Issue #147</a>、キーボード割当は<a href="https://github.com/M0G3K0/image-to-3d-app/issues/149">Issue #149</a>、画面全体の仕上げは<a href="https://github.com/M0G3K0/image-to-3d-app/issues/150">Issue #150</a>の対象。今回のPRではキーボード割当を実装していない。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <table id="dod-coverage-148" class="dod-coverage" data-issue-number="148">
+          <thead><tr><th scope="col">完了条件</th><th scope="col">判定</th><th scope="col">根拠</th></tr></thead>
+          <tbody><tr><td class="dod-condition">回転・ズーム・パンがマウス操作でできる（割当は本文のとおり。右ドラッグ=パン、左ドラッグ=回転、ホイール=ズーム）。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/359">PR #359のテストとCI</a></td></tr><tr><td class="dod-condition">定点6方向・フィット・ホーム・投影切替（初期は透視投影）が画面ボタン経路でできる。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/359">PR #359のテストとCI</a></td></tr><tr><td class="dod-condition">定点とホームでは現在の投影を保つ（勝手に透視へ戻らない）。注視点はバウンディングボックス中心が第一候補で、実装が止まる場合だけ三者で決める。</td><td class="dod-status">満たした</td><td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/359">PR #359のテストとCI</a></td></tr></tbody>
+        </table>
+        <ul><li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/148">Issue #148</a>の初期値: 定点軸・初期斜め視点・操作感度・画角・フィット余白は実装時の仮置きとして<a href="https://github.com/M0G3K0/image-to-3d-app/blob/main/docs/specs/display-controls.md">display-controls.md</a>に記録し、実機確認先を<a href="https://github.com/M0G3K0/image-to-3d-app/issues/162">Issue #162</a>とした。</li><li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/148">Issue #148</a>のキーボード割当: 今回の範囲外であり、後続<a href="https://github.com/M0G3K0/image-to-3d-app/issues/149">Issue #149</a>で扱う。</li><li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/148">Issue #148</a>のブラウザー操作感: 実画面で未確認。実機での軸・ブラウザー標準操作との競合・操作感は<a href="https://github.com/M0G3K0/image-to-3d-app/issues/162">Issue #162</a>で確認する。</li></ul>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>依頼者: シグマ（Muse）／受注者: 実装担当（Codex）</dd>
+        <dt>HTML作成者</dt><dd>実装担当（Codex）</dd>
+        <dt>役割</dt><dd>進行管理担当が依頼し、実装担当が実装・確認HTMLを作成。Done判断はPOが行う。</dd>
+        <dt>正本の版</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/359">PR #359</a> squash commit 0849fb1c6958626ab09391fccf663fe72dceef7d</dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/148">Issue #148</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/359">PR #359</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/blob/main/docs/specs/display-controls.md">display-controls.md</a></dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none"><li>指摘なし。Codex自動コードレビューの記録は<a href="https://github.com/M0G3K0/image-to-3d-app/pull/359#issuecomment-7849294528">レビュー状態</a>を参照。独立したセキュリティレビューは未実施。</li></ul>
+      <h3>実際に起きたこと</h3>
+      <ol><li><time datetime="2026-12-18T17:30:19Z">2026-12-18 17:30 UTC</time> — Issue本文に現在の確定事項を追加。既存記述の整理で、新しい判断を含まないと記録。 <a href="https://github.com/M0G3K0/image-to-3d-app/issues/148#issuecomment-7848221693">Issueコメント</a></li><li><time datetime="2026-12-18T18:22:26Z">2026-12-18 18:22 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/359">PR #359</a>をsquashマージし、コミット0849fb1cを作成。 <a href="https://github.com/M0G3K0/image-to-3d-app/pull/359">PR #359</a></li><li><time datetime="2026-12-18T18:24:30Z">2026-12-18 18:24 UTC</time> — 別系統のボード同期はGitHub APIのinstallation rate limitで403。テストCIとは別の処理。 <a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50359690882">同期ログ</a></li><li><time datetime="2026-12-18T18:31:31Z">2026-12-18 18:31 UTC</time> — 別のIssueコメント起動runでは同期と親子照合が成功。 <a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50359768981">後続run</a></li></ol>
+    </section>
+  </main>
+</body>
+</html>
