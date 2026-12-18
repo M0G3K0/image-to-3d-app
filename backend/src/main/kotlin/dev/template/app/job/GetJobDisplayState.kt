@@ -1,11 +1,23 @@
 package dev.template.app.job
 
+import java.math.BigInteger
+
 /** 現在位置、現在の実行、利用可能な結果、直近の失敗・中止・中断を画面向けに返す照会結果。 */
 data class JobDisplayState(
     val currentExecution: CurrentExecutionDisplay?,
     val hasAvailableResults: Boolean,
     val latestExecutionProblem: LatestExecutionProblem?,
-    val currentVersionId: ResultId?
+    val currentVersionId: ResultId?,
+    val currentVersionMeshReduction: MeshReductionDisplay? = null
+)
+
+/** 選択中の削減版に保存された目標・実績を表示側へ渡す。 */
+data class MeshReductionDisplay(
+    val targetTriangleCount: BigInteger,
+    val triangleCountBefore: Int,
+    val triangleCountAfter: Int,
+    val triangleCountShortfall: Int,
+    val stopReason: String
 )
 
 /** 現在の実行状態。確認不能は処理中と区別して返す。 */
@@ -67,15 +79,33 @@ class GetJobDisplayState(
                     it.status == ExecutionStatus.INTERRUPTED
             }
             ?.toLatestExecutionProblem()
-        val hasAvailableResults = executions.findAvailableResultsByJobId(jobId).isNotEmpty()
+        val availableResults = executions.findAvailableResultsByJobId(jobId)
+        val hasAvailableResults = availableResults.isNotEmpty()
         val currentVersionId = currentVersions.findCurrentVersionByJobId(jobId)
+        val currentVersionMeshReduction = currentVersionId
+            ?.let { selected -> availableResults.firstOrNull { it.id == selected } }
+            ?.toMeshReductionDisplay()
 
         return JobDisplayState(
             currentExecution = current,
             hasAvailableResults = hasAvailableResults,
             latestExecutionProblem = latestProblem,
-            currentVersionId = currentVersionId
+            currentVersionId = currentVersionId,
+            currentVersionMeshReduction = currentVersionMeshReduction
         )
+    }
+
+    private fun AvailableResult.toMeshReductionDisplay(): MeshReductionDisplay? {
+        if (processingKind.value != "polygon_reduction") return null
+        val target = appliedConditions["targetTriangleCount"]?.toBigIntegerOrNull() ?: return null
+        val before = appliedConditions["triangleCountBefore"]?.toIntOrNull() ?: return null
+        val after = appliedConditions["triangleCountAfter"]?.toIntOrNull() ?: return null
+        val shortfall = appliedConditions["triangleCountShortfall"]?.toIntOrNull() ?: return null
+        val reason = appliedConditions["stopReason"]?.takeIf(String::isNotBlank) ?: return null
+        if (target.signum() <= 0 || before <= 0 || after <= 0 || shortfall < 0 || after > before) return null
+        val expectedShortfall = (BigInteger.valueOf(after.toLong()) - target).max(BigInteger.ZERO)
+        if (BigInteger.valueOf(shortfall.toLong()) != expectedShortfall) return null
+        return MeshReductionDisplay(target, before, after, shortfall, reason)
     }
 
     private fun JobExecution.toCurrentExecutionDisplay() = CurrentExecutionDisplay(
