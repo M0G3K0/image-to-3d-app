@@ -224,6 +224,36 @@ describe('MaskEditor', () => {
     expect(component.message).toContain('job-1');
   });
 
+  it('描画ストローク中はUndo・Redoを受け付けず、確定後の履歴を保つ', async () => {
+    await importImage(fixture);
+    const component = fixture.componentInstance;
+    const canvas = editedCanvas(fixture);
+    component.selectTool('brush-add');
+    component.setBrushSize('1');
+
+    component.startPointer(pointerEvent(canvas, 0.5, 0.5));
+    component.finishPointer(pointerEvent(canvas, 0.5, 0.5));
+    expect(component.undoAvailable).toBe(true);
+    const beforeSecondStroke = (component as unknown as { pixels: Uint8Array }).pixels.slice();
+
+    component.startPointer(pointerEvent(canvas, 1.5, 1.5));
+    const duringStroke = (component as unknown as { pixels: Uint8Array }).pixels.slice();
+    expect(component.undoAvailable).toBe(false);
+    expect(component.redoAvailable).toBe(false);
+
+    component.undo();
+    component.redo();
+    expect((component as unknown as { pixels: Uint8Array }).pixels).toEqual(duringStroke);
+
+    component.finishPointer(pointerEvent(canvas, 1.5, 1.5));
+    expect(component.undoAvailable).toBe(true);
+    component.undo();
+    expect((component as unknown as { pixels: Uint8Array }).pixels).toEqual(beforeSecondStroke);
+    expect(component.redoAvailable).toBe(true);
+    component.redo();
+    expect((component as unknown as { pixels: Uint8Array }).pixels).toEqual(duringStroke);
+  });
+
   it('マスク確定中はUndo・Redoと候補採用を止める', async () => {
     await importImage(fixture);
     const component = fixture.componentInstance;

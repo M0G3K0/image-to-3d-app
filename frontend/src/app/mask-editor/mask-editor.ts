@@ -94,6 +94,7 @@ export class MaskEditor implements OnDestroy {
     return (
       this.maskStateReady &&
       this.undoHistory.length > 0 &&
+      !this.strokeBefore &&
       !this.importing &&
       !this.saving &&
       !this.confirming &&
@@ -105,6 +106,7 @@ export class MaskEditor implements OnDestroy {
     return (
       this.maskStateReady &&
       this.redoHistory.length > 0 &&
+      !this.strokeBefore &&
       !this.importing &&
       !this.saving &&
       !this.confirming &&
@@ -255,6 +257,7 @@ export class MaskEditor implements OnDestroy {
   undo(): void {
     if (
       !this.maskStateReady ||
+      this.strokeBefore ||
       this.importing ||
       this.saving ||
       this.confirming ||
@@ -271,6 +274,7 @@ export class MaskEditor implements OnDestroy {
   redo(): void {
     if (
       !this.maskStateReady ||
+      this.strokeBefore ||
       this.importing ||
       this.saving ||
       this.confirming ||
