@@ -1,6 +1,7 @@
 import { Component, OnInit, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { MaskEditor } from './mask-editor/mask-editor';
 
 interface LocalApplicationStatus {
   state: string;
@@ -17,7 +18,7 @@ type ActiveArea = 'jobs' | 'workspace' | 'details';
 
 @Component({
   selector: 'app-root',
-  imports: [HlmButton],
+  imports: [HlmButton, MaskEditor],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })

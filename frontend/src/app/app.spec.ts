@@ -1,7 +1,9 @@
+import { By } from '@angular/platform-browser';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { App } from './app';
+import { MaskEditor } from './mask-editor/mask-editor';
 
 describe('App', () => {
   let http: HttpTestingController;
@@ -24,6 +26,7 @@ describe('App', () => {
       backendAddress: 'http://127.0.0.1:49152',
       workerAddress: 'http://127.0.0.1:49153',
     });
+    http.expectOne('/api/drafts/current').flush(null, { status: 204, statusText: 'No Content' });
     expect(fixture.componentInstance.status()?.backendAddress).toBe('http://127.0.0.1:49152');
     await fixture.whenStable();
     fixture.detectChanges();
@@ -41,6 +44,7 @@ describe('App', () => {
       backendAddress: 'http://127.0.0.1:49152',
       workerAddress: 'http://127.0.0.1:49153',
     });
+    http.expectOne('/api/drafts/current').flush(null, { status: 204, statusText: 'No Content' });
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -62,6 +66,7 @@ describe('App', () => {
       backendAddress: 'http://127.0.0.1:49152',
       workerAddress: 'http://127.0.0.1:49153',
     });
+    http.expectOne('/api/drafts/current').flush(null, { status: 204, statusText: 'No Content' });
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -83,6 +88,7 @@ describe('App', () => {
       backendAddress: 'http://127.0.0.1:49152',
       workerAddress: 'http://127.0.0.1:49153',
     });
+    http.expectOne('/api/drafts/current').flush(null, { status: 204, statusText: 'No Content' });
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -92,10 +98,17 @@ describe('App', () => {
     );
     maskButton?.click();
     fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
 
     expect(root.querySelector('#mask-heading')?.textContent).toContain('マスク編集');
-    expect(root.querySelector('.mask-canvas')?.getAttribute('aria-label')).toBe('マスク編集領域');
-    expect(root.textContent).toContain('マスク編集機能は後続作業です。');
+    expect(root.querySelector('.mask-canvas')).not.toBeNull();
+    expect(root.querySelector<HTMLElement>('.mask-canvas')?.hidden).toBe(false);
+    expect(root.querySelector<HTMLElement>('.preview-canvas')?.hidden).toBe(true);
+    expect(root.textContent).toContain('マスクを指定・修正');
+    expect(root.querySelector('input[type="file"]')?.getAttribute('accept')).toBe(
+      'image/png,image/jpeg,image/webp',
+    );
     expect(root.querySelector('.workspace-panel.is-active')?.classList).toContain('viewport-panel');
     expect(root.textContent).toContain('操作対象: マスク編集');
 
@@ -106,7 +119,37 @@ describe('App', () => {
     fixture.detectChanges();
 
     expect(root.querySelector('#mesh-heading')?.textContent).toContain('3D表示');
+    expect(root.querySelector<HTMLElement>('.mask-canvas')?.hidden).toBe(true);
+    expect(root.querySelector<HTMLElement>('.preview-canvas')?.hidden).toBe(false);
     expect(root.textContent).toContain('操作対象: 3D表示');
+  });
+
+  it('ビュー切替時もマスク編集状態を保持する', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    http.expectOne('/api/app/status').flush({
+      state: 'RUNNING',
+      backendAddress: 'http://127.0.0.1:49152',
+      workerAddress: 'http://127.0.0.1:49153',
+    });
+    http.expectOne('/api/drafts/current').flush(null, { status: 204, statusText: 'No Content' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root: HTMLElement = fixture.nativeElement;
+    const mask = fixture.debugElement.query(By.directive(MaskEditor))
+      .componentInstance as MaskEditor;
+    mask.dirty = true;
+    mask.message = '保存待ちの編集';
+
+    root.querySelector<HTMLButtonElement>('.view-button:first-child')?.click();
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('.view-button:nth-child(2)')?.click();
+    fixture.detectChanges();
+
+    expect(fixture.debugElement.query(By.directive(MaskEditor)).componentInstance).toBe(mask);
+    expect(mask.dirty).toBe(true);
+    expect(mask.message).toBe('保存待ちの編集');
   });
 
   it('visually marks the region that receives interaction as active', async () => {
@@ -117,6 +160,7 @@ describe('App', () => {
       backendAddress: 'http://127.0.0.1:49152',
       workerAddress: 'http://127.0.0.1:49153',
     });
+    http.expectOne('/api/drafts/current').flush(null, { status: 204, statusText: 'No Content' });
     await fixture.whenStable();
     fixture.detectChanges();
 

@@ -172,6 +172,14 @@
   background-image: radial-gradient(var(--border) 0.75px, transparent 0.75px);
   background-size: 18px 18px;
 }
+.mask-canvas {
+  flex: 1;
+  min-height: 22rem;
+}
+.preview-canvas[hidden],
+.mask-canvas[hidden] {
+  display: none !important;
+}
 .preview-caption {
   position: absolute;
   right: 1rem;

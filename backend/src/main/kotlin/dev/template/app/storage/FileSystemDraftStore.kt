@@ -38,6 +38,7 @@ class FileSystemDraftStore(
 ) : DraftRepository {
     private val root = root.toAbsolutePath().normalize()
     private val draftsDirectory = this.root.resolve(DRAFTS_DIRECTORY)
+    private val currentDraftMonitor = Any()
 
     override fun createFromImage(image: DraftImageImport): DraftRecord {
         val snapshot = DraftImageImport(image.originalFile, image.orientedImagePng, image.width, image.height)
@@ -105,6 +106,31 @@ class FileSystemDraftStore(
 
     override fun findById(draftId: DraftId): DraftRecord? = writes.withDraftWriteLock(draftId) { readDraft(draftId) }
 
+    override fun currentDraftId(): DraftId? {
+        val draftId = readCurrentDraftIdRecord() ?: return null
+        // 確定・削除済み下書きは復元対象として返さない。記録自体は自動修復しない。
+        return findById(draftId)?.id
+    }
+
+    private fun readCurrentDraftIdRecord(): DraftId? {
+        val path = currentDraftPath
+        rejectSymbolicLink(draftsDirectory, "下書き管理フォルダ")
+        rejectSymbolicLink(path, "現在の下書き記録")
+        if (!Files.exists(path, NOFOLLOW_LINKS)) return null
+        if (!Files.isRegularFile(path, NOFOLLOW_LINKS)) throw IOException("現在の下書き記録が通常ファイルではない: $path")
+        val persisted = try {
+            mapper.readValue(Files.readAllBytes(path), PersistedCurrentDraft::class.java)
+        } catch (failure: Exception) {
+            throw IOException("現在の下書き記録を読み取れない。元の記録を保持する: $path", failure)
+        }
+        if (persisted.schemaVersion != SCHEMA_VERSION) throw IOException("現在の下書き記録の版が一致しない: $path")
+        return try {
+            DraftId(UUID.fromString(persisted.draftId))
+        } catch (failure: IllegalArgumentException) {
+            throw IOException("現在の下書きIDが不正である: $path", failure)
+        }
+    }
+
     override fun findConfirmedJobId(draftId: DraftId): JobId? = writes.withDraftWriteLock(draftId) {
         readConfirmationReceipt(draftId)?.let { return@withDraftWriteLock it }
         readDraftMetadata(draftId)?.confirmedJobId?.let(::parseJobId)
@@ -150,6 +176,7 @@ class FileSystemDraftStore(
 
         // 下書き本体の削除が途中で失敗しても、再試行で同じジョブIDを返せるよう先に記録する。
         writeConfirmationReceipt(draftId, jobId)
+        clearCurrentDraftIfMatches(draftId)
         val directory = draftDirectory(draftId)
         rejectSymbolicLink(directory, "下書きフォルダ")
         if (!Files.exists(directory, NOFOLLOW_LINKS)) return@withDraftWriteLock
@@ -163,6 +190,7 @@ class FileSystemDraftStore(
         rejectSymbolicLink(directory, "下書きフォルダ")
         if (!Files.exists(directory, NOFOLLOW_LINKS)) throw NoSuchElementException("下書きが見つからない: $draftId")
         if (!Files.isDirectory(directory, NOFOLLOW_LINKS)) throw IOException("下書き保存先が通常フォルダではない: $directory")
+        clearCurrentDraftIfMatches(draftId)
         Files.walk(directory).use { paths -> paths.sorted(Comparator.reverseOrder()).forEach(Files::delete) }
     }
 
@@ -200,6 +228,12 @@ class FileSystemDraftStore(
                 val metadata = PersistedDraft(SCHEMA_VERSION, draftId.value.toString(), width, height, maskSnapshot != null)
                 atomicFileWriter.replace(staging.resolve(DRAFT_RECORD_FILE), mapper.writeValueAsBytes(metadata))
                 atomicDirectoryRegistrar.register(staging, destination)
+                try {
+                    writeCurrentDraftId(draftId)
+                } catch (failure: Throwable) {
+                    deleteTree(destination, failure)
+                    throw failure
+                }
                 record
             } catch (failure: Throwable) {
                 if (Files.exists(staging, NOFOLLOW_LINKS)) deleteTree(staging, failure)
@@ -266,6 +300,24 @@ class FileSystemDraftStore(
         atomicFileWriter.replace(confirmationReceiptPath(draftId), mapper.writeValueAsBytes(receipt))
     }
 
+    private fun writeCurrentDraftId(draftId: DraftId) {
+        synchronized(currentDraftMonitor) {
+            rejectSymbolicLink(draftsDirectory, "下書き管理フォルダ")
+            rejectSymbolicLink(currentDraftPath, "現在の下書き記録")
+            val persisted = PersistedCurrentDraft(SCHEMA_VERSION, draftId.value.toString())
+            atomicFileWriter.replace(currentDraftPath, mapper.writeValueAsBytes(persisted))
+        }
+    }
+
+    private fun clearCurrentDraftIfMatches(draftId: DraftId) {
+        synchronized(currentDraftMonitor) {
+            val current = readCurrentDraftIdRecord() ?: return
+            if (current != draftId) return
+            rejectSymbolicLink(currentDraftPath, "現在の下書き記録")
+            Files.deleteIfExists(currentDraftPath)
+        }
+    }
+
     private fun readConfirmationReceipt(draftId: DraftId): JobId? {
         val receiptDirectory = confirmationReceiptsDirectory
         rejectSymbolicLink(draftsDirectory, "下書き管理フォルダ")
@@ -330,6 +382,7 @@ class FileSystemDraftStore(
     private fun draftDirectory(draftId: DraftId) = draftsDirectory.resolve(draftId.value.toString())
     private val confirmationReceiptsDirectory get() = draftsDirectory.resolve(CONFIRMATION_RECEIPTS_DIRECTORY)
     private fun confirmationReceiptPath(draftId: DraftId) = confirmationReceiptsDirectory.resolve("${draftId.value}.json")
+    private val currentDraftPath get() = draftsDirectory.resolve(CURRENT_DRAFT_FILE)
 
     private data class PersistedDraft(
         val schemaVersion: Int,
@@ -347,6 +400,8 @@ class FileSystemDraftStore(
         val jobId: String
     )
 
+    private data class PersistedCurrentDraft(val schemaVersion: Int, val draftId: String)
+
     private companion object {
         const val DRAFTS_DIRECTORY = "drafts"
         const val DRAFT_RECORD_FILE = "draft.json"
@@ -354,6 +409,7 @@ class FileSystemDraftStore(
         const val ORIENTED_IMAGE_FILE = "oriented-image.png"
         const val CONFIRMED_MASK_FILE = "confirmed-mask.png"
         const val CONFIRMATION_RECEIPTS_DIRECTORY = ".confirmed"
+        const val CURRENT_DRAFT_FILE = ".current.json"
         const val SCHEMA_VERSION = 1
         val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
     }

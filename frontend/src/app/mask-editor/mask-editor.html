@@ -1,0 +1,233 @@
+<section class="mask-editor" aria-labelledby="mask-editor-title">
+  <header class="editor-header">
+    <div>
+      <p class="eyebrow">INPUT MASK</p>
+      <h3 id="mask-editor-title">マスクを指定・修正</h3>
+    </div>
+    <label class="file-picker">
+      画像を選択
+      <input
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        aria-label="PNG、JPEG、WebPの入力画像を選択"
+        [disabled]="importing || saving || dirty || confirming || confirmationUncertain"
+        (change)="onFileSelected($event)"
+      />
+    </label>
+  </header>
+
+  <p class="editor-message" role="status" aria-live="polite">{{ message }}</p>
+  @if (animatedImageNotice) {
+    <p class="notice" role="status">アニメーション画像の先頭フレームを取り込みました。</p>
+  }
+
+  @if (!imageUrl) {
+    <div class="empty-editor">
+      <p>画像を選択すると、下書きを作成してマスク編集を開始します。</p>
+      <p>対応形式: PNG、JPEG、WebP。元画像は変更しません。</p>
+      @if (retryableDraftId) {
+        <button type="button" [disabled]="loading" (click)="retryDraftLoad()">
+          保存済み下書きの読み込みを再試行
+        </button>
+      }
+    </div>
+  } @else {
+    <div class="editor-tools">
+      <div class="tool-group" role="group" aria-label="マスクの操作">
+        <button
+          type="button"
+          [attr.aria-pressed]="tool === 'candidate-include'"
+          [disabled]="
+            !maskStateReady ||
+            importing ||
+            candidatePending ||
+            saving ||
+            confirming ||
+            confirmationUncertain
+          "
+          (click)="selectTool('candidate-include')"
+        >
+          候補に含める点
+        </button>
+        <button
+          type="button"
+          [attr.aria-pressed]="tool === 'candidate-exclude'"
+          [disabled]="
+            !maskStateReady ||
+            importing ||
+            candidatePending ||
+            saving ||
+            confirming ||
+            confirmationUncertain
+          "
+          (click)="selectTool('candidate-exclude')"
+        >
+          候補から除く点
+        </button>
+        <button
+          type="button"
+          [attr.aria-pressed]="tool === 'brush-add'"
+          [disabled]="!maskStateReady || importing || saving || confirming || confirmationUncertain"
+          (click)="selectTool('brush-add')"
+        >
+          ブラシで追加
+        </button>
+        <button
+          type="button"
+          [attr.aria-pressed]="tool === 'brush-remove'"
+          [disabled]="!maskStateReady || importing || saving || confirming || confirmationUncertain"
+          (click)="selectTool('brush-remove')"
+        >
+          ブラシで削除
+        </button>
+      </div>
+
+      <div class="range-tools">
+        <label
+          >拡大縮小
+          <input
+            type="range"
+            min="1"
+            max="4"
+            step="0.1"
+            [ngModel]="zoom"
+            (ngModelChange)="setZoom($event)"
+          />
+          <output>{{ zoom.toFixed(1) }}倍</output></label
+        >
+        <label
+          >重ね表示
+          <input
+            type="range"
+            min="0"
+            max="100"
+            step="5"
+            [ngModel]="overlayOpacity * 100"
+            (ngModelChange)="setOpacity($event)"
+          />
+          <output>{{ (overlayOpacity * 100).toFixed(0) }}%</output></label
+        >
+        <label
+          >ブラシ径
+          <input
+            type="range"
+            min="6"
+            max="96"
+            step="2"
+            [ngModel]="brushSize"
+            (ngModelChange)="setBrushSize($event)"
+          />
+          <output>{{ brushSize }} px</output></label
+        >
+      </div>
+
+      <div class="tool-group" role="group" aria-label="編集履歴とマスク操作">
+        <button type="button" [disabled]="!undoAvailable" (click)="undo()">元に戻す</button>
+        <button type="button" [disabled]="!redoAvailable" (click)="redo()">やり直す</button>
+        <button
+          type="button"
+          [disabled]="!maskStateReady || importing || saving || confirming || confirmationUncertain"
+          (click)="selectAll()"
+        >
+          全体を選択
+        </button>
+        <button
+          type="button"
+          [disabled]="!maskStateReady || importing || saving || confirming || confirmationUncertain"
+          (click)="clearMask()"
+        >
+          クリア
+        </button>
+      </div>
+    </div>
+
+    <div class="candidate-status" aria-live="polite">
+      @if (candidateMessage) {
+        <p>{{ candidateMessage }}</p>
+      }
+      @if (candidateAvailable) {
+        <div class="tool-group">
+          <button
+            type="button"
+            [attr.aria-pressed]="overlayView === 'edited'"
+            [disabled]="!maskStateReady"
+            (click)="showEditedMask()"
+          >
+            編集中を表示
+          </button>
+          <button
+            type="button"
+            [attr.aria-pressed]="overlayView === 'candidate'"
+            [disabled]="!maskStateReady"
+            (click)="showCandidate()"
+          >
+            候補を表示
+          </button>
+          <button
+            type="button"
+            [disabled]="
+              !maskStateReady || importing || saving || confirming || confirmationUncertain
+            "
+            (click)="adoptCandidate()"
+          >
+            この候補を採用
+          </button>
+        </div>
+      }
+      @if (!candidatePending && candidateExecutionId && !candidateAvailable) {
+        <button type="button" [disabled]="!maskStateReady" (click)="retryCandidateInquiry()">
+          同じ実行IDで候補を再照会
+        </button>
+      }
+    </div>
+
+    <div
+      class="canvas-scroll"
+      [attr.aria-label]="'画像 ' + width + ' x ' + height + ' のマスク編集領域'"
+    >
+      <div class="canvas-size" [style.width.px]="stageWidth" [style.height.px]="stageHeight">
+        <div
+          class="image-stage"
+          [style.width.px]="baseWidth"
+          [style.height.px]="baseHeight"
+          [style.transform]="'scale(' + zoom + ')'"
+        >
+          <img [src]="imageUrl" alt="向き補正後の入力画像" draggable="false" />
+          <canvas
+            #editedCanvas
+            class="mask-overlay edited-overlay"
+            [class.inactive-overlay]="overlayView !== 'edited'"
+            aria-label="編集中のマスク"
+            (pointerdown)="startPointer($event)"
+            (pointermove)="movePointer($event)"
+            (pointerup)="finishPointer($event)"
+            (pointercancel)="finishPointer($event)"
+          ></canvas>
+          <canvas
+            #candidateCanvas
+            class="mask-overlay candidate-overlay"
+            [class.inactive-overlay]="overlayView !== 'candidate'"
+            aria-label="別候補のマスク"
+          ></canvas>
+        </div>
+      </div>
+    </div>
+
+    <footer class="confirm-row">
+      <p>候補は別表示で確認できます。確定すると新しいジョブ入力を作ります。</p>
+      @if (dirty && !saving) {
+        <button type="button" [disabled]="confirming" (click)="retrySaveMask()">
+          未保存の編集を再保存
+        </button>
+      }
+      @if (confirmationUncertain) {
+        <button type="button" [disabled]="confirming" (click)="retryConfirmation()">
+          確定結果を同じ内容で再確認
+        </button>
+      }
+      <button type="button" class="confirm-button" [disabled]="!canConfirm" (click)="confirmMask()">
+        このマスクを確定
+      </button>
+    </footer>
+  }
+</section>
