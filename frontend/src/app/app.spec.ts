@@ -652,6 +652,7 @@ describe('App', () => {
       .flush('o triangle\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n');
     fixture.destroy();
   });
+
   it('過去ジョブ一覧から詳細を開き、再編集で作ったジョブだけに生成を開始する', async () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
