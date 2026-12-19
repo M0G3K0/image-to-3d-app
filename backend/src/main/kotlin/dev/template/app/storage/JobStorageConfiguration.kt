@@ -7,6 +7,7 @@ import dev.template.app.job.DraftRepository
 import dev.template.app.job.DraftWriteCoordinator
 import dev.template.app.job.DiscardUnstartedJob
 import dev.template.app.job.GetJobDisplayState
+import dev.template.app.job.GetJobList
 import dev.template.app.job.GetCurrentMeshVersion
 import dev.template.app.job.GetMeshVersion
 import dev.template.app.job.FinalizedResultReader
@@ -16,6 +17,7 @@ import dev.template.app.job.JobExecutionRepository
 import dev.template.app.job.JobDeletionRepository
 import dev.template.app.job.DeleteJob
 import dev.template.app.job.JobInputAssetRepository
+import dev.template.app.job.JobListRepository
 import dev.template.app.job.JobRepository
 import dev.template.app.job.JobWriteCoordinator
 import dev.template.app.job.MeshVersionUndoRedo
@@ -193,6 +195,10 @@ class JobStorageConfiguration {
         executions: JobExecutionRepository,
         currentVersions: CurrentVersionRepository
     ) = GetJobDisplayState(jobs, executions, currentVersions)
+
+    @Bean
+    fun getJobList(jobs: JobListRepository, displayState: GetJobDisplayState) =
+        GetJobList(jobs, displayState)
 
     @Bean
     fun meshVersionUndoRedo(

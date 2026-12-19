@@ -20,6 +20,8 @@ import dev.template.app.job.JobExecutionRepository
 import dev.template.app.job.JobDeletionRepository
 import dev.template.app.job.JobId
 import dev.template.app.job.JobInputSnapshot
+import dev.template.app.job.JobListEntry
+import dev.template.app.job.JobListRepository
 import dev.template.app.job.JobRecord
 import dev.template.app.job.JobRepository
 import dev.template.app.job.JobWriteCoordinator
@@ -36,6 +38,8 @@ import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
+import java.time.Clock
+import java.time.Instant
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.util.UUID
 import tools.jackson.databind.ObjectMapper
@@ -48,8 +52,9 @@ class FileSystemJobStore(
     private val mapper: ObjectMapper = jacksonObjectMapper(),
     private val atomicFileWriter: AtomicFileWriter = NioAtomicFileWriter(),
     private val atomicDirectoryRegistrar: AtomicDirectoryRegistrar = NioAtomicDirectoryRegistrar(),
-    private val draftWrites: DraftWriteCoordinator = DraftFileWriteCoordinator(root)
-) : JobRepository, JobExecutionRepository, CurrentVersionRepository, DraftMaskStateRepository,
+    private val draftWrites: DraftWriteCoordinator = DraftFileWriteCoordinator(root),
+    private val clock: Clock = Clock.systemUTC()
+) : JobRepository, JobListRepository, JobExecutionRepository, CurrentVersionRepository, DraftMaskStateRepository,
     StartupSavedStateRepository, FinalizedResultReader, DiscardUnstartedJob, JobDeletionRepository {
     private val root = root.toAbsolutePath().normalize()
     private val jobsDirectory = this.root.resolve("jobs")
@@ -60,12 +65,69 @@ class FileSystemJobStore(
         val document = existing?.copy(input = job.input.toPersisted()) ?: PersistedJobDocument(
             schemaVersion = SCHEMA_VERSION,
             jobId = job.id.value.toString(),
-            input = job.input.toPersisted()
+            input = job.input.toPersisted(),
+            createdAt = clock.instant().toString()
         )
         writeDocument(job.id, document)
     }
 
     override fun findById(id: JobId): JobRecord? = readDocument(id)?.toJobRecord()
+
+    /**
+     * 登録済みjob.jsonだけを一覧に含める。壊れた記録は一覧から黙って落とさず読取失敗にする。
+     * タイムスタンプのない旧記録は日時を捏造せず、最後にジョブID順で並べる。
+     */
+    override fun findAll(): List<JobListEntry> {
+        rejectSymbolicLink(root, "管理ルート")
+        rejectSymbolicLink(jobsDirectory, "ジョブ管理フォルダ")
+        if (!Files.exists(jobsDirectory, NOFOLLOW_LINKS)) return emptyList()
+        if (!Files.isDirectory(jobsDirectory, NOFOLLOW_LINKS)) {
+            throw IOException("ジョブ管理フォルダが通常のフォルダではない: $jobsDirectory")
+        }
+
+        val entries = mutableListOf<JobListEntry>()
+        Files.newDirectoryStream(jobsDirectory).use { directories ->
+            for (directory in directories) {
+                if (Files.isSymbolicLink(directory)) {
+                    throw IOException("ジョブフォルダがシンボリックリンクのため一覧を中止した: $directory")
+                }
+                if (!Files.isDirectory(directory, NOFOLLOW_LINKS)) {
+                    throw IOException("ジョブ一覧に通常のフォルダではない項目がある: $directory")
+                }
+                val rawId = directory.fileName.toString()
+                val jobId = try {
+                    JobId(UUID.fromString(rawId))
+                } catch (failure: IllegalArgumentException) {
+                    throw IOException("ジョブ一覧に不正なジョブIDがある: $directory", failure)
+                }
+                if (jobId.value.toString() != rawId) {
+                    throw IOException("ジョブ一覧のジョブID表記が正規形ではない: $directory")
+                }
+                val entry = try {
+                    val document = readDocument(jobId) ?: continue
+                    JobListEntry(jobId, document.toJobRecord(), document.createdAt?.let { Instant.parse(it) })
+                } catch (_: Exception) {
+                    // 壊れた記録を一覧から消さず、利用者が読み取れない状態を確認できるようにする。
+                    JobListEntry(jobId, job = null, createdAt = null)
+                }
+                entries += entry
+            }
+        }
+
+        return entries.sortedWith { left, right ->
+            val timestampOrder = when {
+                left.createdAt != null && right.createdAt != null -> right.createdAt.compareTo(left.createdAt)
+                left.createdAt != null -> -1
+                right.createdAt != null -> 1
+                else -> 0
+            }
+            if (timestampOrder != 0) {
+                timestampOrder
+            } else {
+                left.jobId.value.toString().compareTo(right.jobId.value.toString())
+            }
+        }
+    }
 
     /** 確定レシートや他ジョブには触れず、登録済みジョブの所有フォルダだけを物理削除する。 */
     override fun deleteJobData(jobId: JobId): Boolean = writes.withJobWriteLock(jobId) {
@@ -544,9 +606,14 @@ class FileSystemJobStore(
             throw IOException("ジョブメタデータを読み取れない。自動修復せず元のファイルを保持する: $metadata", failure)
         }
         val document = when (storedDocument.schemaVersion) {
-            LEGACY_SCHEMA_VERSION -> storedDocument.copy(schemaVersion = SCHEMA_VERSION)
+            LEGACY_SCHEMA_VERSION, PREVIOUS_SCHEMA_VERSION -> storedDocument.copy(schemaVersion = SCHEMA_VERSION)
             SCHEMA_VERSION -> storedDocument
             else -> throw IOException("未対応のジョブメタデータ版 ${storedDocument.schemaVersion}: $metadata")
+        }
+        try {
+            document.createdAt?.let { Instant.parse(it) }
+        } catch (failure: Exception) {
+            throw IOException("ジョブ作成日時を読み取れない: $metadata", failure)
         }
         if (document.jobId != jobId.value.toString()) throw IOException("ジョブIDと保存先が一致しない: $metadata")
         if (document.executions.any { it.jobId != document.jobId }) throw IOException("別ジョブの実行記録が含まれる: $metadata")
@@ -828,6 +895,7 @@ class FileSystemJobStore(
         val schemaVersion: Int,
         val jobId: String,
         val input: PersistedInput,
+        val createdAt: String? = null,
         val executions: List<PersistedExecution> = emptyList(),
         val results: List<PersistedResult> = emptyList()
     )
@@ -864,7 +932,8 @@ class FileSystemJobStore(
 
     private companion object {
         const val LEGACY_SCHEMA_VERSION = 1
-        const val SCHEMA_VERSION = 2
+        const val PREVIOUS_SCHEMA_VERSION = 2
+        const val SCHEMA_VERSION = 3
         const val GENERATED_INPUT_SCHEMA_VERSION = 1
         const val GENERATED_INPUTS_DIRECTORY = "generated-inputs"
         const val IMAGE_FILE_NAME = "image.png"
