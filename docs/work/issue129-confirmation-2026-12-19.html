@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ローカルAPIの保護を実装する</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    #requirement-coverage .dod-coverage { width: 100%; margin: .75rem 0; border-collapse: collapse; table-layout: fixed; }
+    #requirement-coverage .dod-coverage th, #requirement-coverage .dod-coverage td { padding: .5rem; border: 1px solid #d0d7de; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    #requirement-coverage .dod-coverage th:nth-child(2) { width: 5.5rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+</style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title">
+      <span class="formal-title">ローカルAPIの保護を実装する</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/129">#129</a>）
+    </h1>
+  </header>
+
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>利用者が安心してアプリを使えるよう、ローカルAPIの経路も意図しない要求から保護されている必要がある。しかし着手時、画面からバックエンドとバックエンドからワーカーへの経路に保護がなく、API経由でデータや処理に触れられる懸念があった。</p>
+    </section>
+
+    <section id="purpose">
+      <h2>目的</h2>
+      <p>画面→バックエンドとバックエンド→ワーカーを経路ごとに保護し、拒否条件と秘密値の扱いをテストで確かめられるようにする。</p>
+    </section>
+
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">画面→バックエンドの /api/** でFetch Metadata・実際のHost・Originを検証し、拒否時は詳細を含まない403を返すようにしました。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">ワーカーは起動ごとの32バイト秘密値を標準入力で受け取り、X-Worker-Tokenヘッダーで認証します。静的画面は除外し、/api/app/statusを保護、/handshakeをHMACチャレンジで検証する選定を文書化しました。 <a href="#evidence-2">[証跡2]</a></li>
+      </ul>
+    </section>
+
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="tests-ci">バックエンド182件・ワーカー88件のテストが成功し、GitHub Actionsのフロントエンド・バックエンド・ワーカー・文書lintも成功しました。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">クライアント要求とワーカー拒否時の記録を検査し、秘密値がURLやログに現れないことを確認しました。 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="other">自動コードレビューは初回コミットを対象に完了し、指摘はありませんでした。独立したセキュリティレビューは未実施です。 <a href="#evidence-3">[証跡3]</a></li>
+      </ul>
+    </section>
+
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/369">PR #369</a>はマージ済み。対象外: 静的画面への認証、同一ユーザー権限の任意ローカルプロセスをOSレベルで認証すること。未実施: 文書lintのローカル実行（CIで成功）、独立したセキュリティレビュー。</p>
+
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="tests-ci">経路ごとの拒否検査とCI</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>Hostの不一致・欠落、Fetch Metadataの欠落・cross-site、変更要求のOrigin欠落・不一致を検査。ワーカーAPIでも秘密値の欠落・誤値を試した。</dd>
+          <dt>結果</dt>
+          <dd>不正要求は403で処理へ進まず、同一オリジンの読み取りは通過。バックエンド182件、ワーカー88件のテストが成功。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/369">PR #369</a> ／ <a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50450934327">Tests CI</a></dd>
+        </dl>
+      </article>
+
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="tests-ci">秘密値の送信先とログ</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>バックエンドの実HTTPクライアント要求を受け手側で検査し、ワーカー認証失敗時の標準出力と標準エラーも確認。</dd>
+          <dt>結果</dt>
+          <dd>秘密値は <code>X-Worker-Token</code> ヘッダーだけにありURLに含まれない。未認証要求は処理・停止を開始せず、ログにも秘密値が出なかった。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/369">PR #369</a> ／ <a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50450934327">Tests CI</a></dd>
+        </dl>
+      </article>
+
+      <article class="evidence-card">
+        <h3 id="evidence-3" data-proof-kind="other">GitHub Actionsと自動コードレビュー</h3>
+        <dl>
+          <dt>やり方</dt>
+          <dd>PRのテスト・文書ジョブとCodexレビュー要約を確認。</dd>
+          <dt>結果</dt>
+          <dd>フロントエンド・バックエンド・ワーカー・文書lintが成功。レビューは指摘なしで完了。独立したセキュリティレビューは未実施。</dd>
+          <dt>記録</dt>
+          <dd><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50450934327">Tests CI</a> ／ <a href="https://github.com/M0G3K0/image-to-3d-app/pull/369#issuecomment-7861858381">Codexレビュー</a></dd>
+        </dl>
+      </article>
+    </section>
+
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> このIssueをDoneにするかはPOが判断する。</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul>
+          <li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/369">PR #369</a>はマージ済み。Squashコミットは<a href="https://github.com/M0G3K0/image-to-3d-app/commit/f676d537c2688dda5079beab0fe81f02d50fc305">f676d53</a>。</li>
+        </ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: 静的画面への保護は起動に必要な配信のため行わず、同一ユーザー権限の任意ローカルプロセスをOSレベルで認証する機構も追加していない。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <table id="dod-coverage-129" class="dod-coverage" data-issue-number="129">
+          <thead><tr><th scope="col">完了条件</th><th scope="col">判定</th><th scope="col">根拠</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="dod-condition">経路ごとに対策が実装され、意図しない要求が弾かれることがテストで確認できる。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/369">PR #369</a> ／ <a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50450934327">Tests CI</a></td>
+            </tr>
+            <tr>
+              <td class="dod-condition">秘密情報がURLやログに残らない。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/369">PR #369</a> ／ <a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50450934327">Tests CI</a></td>
+            </tr>
+          </tbody>
+        </table>
+        <ul>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/129">Issue #129の要件</a>: 画面→バックエンドとバックエンド→ワーカーを個別に保護する。扱いと理由: 画面経路はブラウザーの同一オリジン検査で保護し、ワーカー経路は起動ごとの秘密値をヘッダーで認証する。画面に秘密値を配らないためである。</li>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/129">Issue #129の要件</a>: 対象外経路を選び理由を残す。扱いと理由: 静的配信は画面起動のため認証しない。独立したヘルスチェックはなく、画面が使う <code>/api/app/status</code> は保護する。<code>/handshake</code> はHMACチャレンジでワーカーを確かめるため秘密トークンの対象外とした。</li>
+        </ul>
+        <p>画面には秘密値を配らず、同一オリジンのブラウザー情報でクロスサイト要求を拒否します。ワーカーは別プロセスなので起動ごとの秘密値を使い、標準入力で渡してX-Worker-Tokenヘッダーで照合します。これにより秘密値を引数・環境変数・URLへ置かずに済みます。欠落・誤値の秘密トークンは403で処理を開始せず、契約版の不一致は409です。同一オリジン検査は同一ユーザー権限の任意ローカルプロセスをOSレベルで認証しません。文書lintはローカルでは依存展開時の空き容量不足により実行できませんでしたが、GitHub Actionsの文書ジョブは成功しました。</p>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>依頼者: シグマ（Muse）／受注者: Codex</dd>
+        <dt>HTML作成者</dt><dd>Codex</dd>
+        <dt>役割</dt><dd>シグマは実装PRをマージし、CodexはIssue・PR・CI・レビューと正本を照合した。</dd>
+        <dt>正本の版</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/commit/f676d537c2688dda5079beab0fe81f02d50fc305">マージコミット</a>（<code>f676d537c2688dda5079beab0fe81f02d50fc305</code>）。</dd>
+        <dt>一次資料</dt>
+        <dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/129">Issue #129</a> ／ <a href="https://github.com/M0G3K0/image-to-3d-app/issues/129#issuecomment-7861083472">Issue #129確定事項</a> ／ <a href="https://github.com/M0G3K0/image-to-3d-app/pull/369">PR #369</a> ／ <a href="https://github.com/M0G3K0/image-to-3d-app/blob/f676d537c2688dda5079beab0fe81f02d50fc305/docs/specs/worker-startup.md">worker-startup.md</a></dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none">
+        <li>指摘なし（初見チェックは依頼されていないため未実施）</li>
+      </ul>
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li><time datetime="2026-12-19T04:48:57Z">2026-12-19 04:48 UTC</time> — シグマがIssue本文に背景・目的・2つの完了条件を整理した。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/129#issuecomment-7861083472">Issue #129の記録</a></li>
+        <li><time datetime="2026-12-19T05:49:45Z">2026-12-19 05:49 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/369">PR #369</a>を作成。画面とワーカーの保護方式・対象外経路をPRとTSに記録した。</li>
+        <li><time datetime="2026-12-19T05:51:40Z">2026-12-19 05:51 UTC</time> — 自動コードレビューは指摘なしで完了。文書lintのローカル実行は空き容量不足で断念したが、CIの文書ジョブは成功。</li>
+        <li><time datetime="2026-12-19T05:55:06Z">2026-12-19 05:55 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/369">PR #369</a>はSquashマージされ、コミット <code>f676d53</code> がmainに記録された。</li>
+        <li><time datetime="2026-12-19T06:15:53Z">2026-12-19 06:15 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/issues/129">Issue #129</a>はOpenのままで、POのDone判断は未実施。実装中のPO修正依頼は0回。</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
