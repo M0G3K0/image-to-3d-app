@@ -664,30 +664,36 @@ describe('App', () => {
     const listRequest = http.expectOne('/api/jobs');
     expect(listRequest.request.headers.get('Cache-Control')).toBe('no-store');
     listRequest.flush({
-      jobs: [{
-        jobId: 'job-past-source',
-        createdAt: '2026-01-01T00:00:00Z',
-        readable: true,
-        annotation: '過去ジョブの記録',
-        currentExecutionStatus: null,
-        hasAvailableResults: true,
-        latestExecutionProblem: null,
-      }],
+      jobs: [
+        {
+          jobId: 'job-past-source',
+          createdAt: '2026-01-01T00:00:00Z',
+          readable: true,
+          annotation: '過去ジョブの記録',
+          currentExecutionStatus: null,
+          hasAvailableResults: true,
+          latestExecutionProblem: null,
+        },
+      ],
     });
     await fixture.whenStable();
     fixture.detectChanges();
 
     const root = fixture.nativeElement as HTMLElement;
-    const sourceRow = Array.from(root.querySelectorAll<HTMLButtonElement>('.job-list-item'))
-      .find((button) => button.textContent?.includes('過去ジョブの記録'));
+    const sourceRow = Array.from(root.querySelectorAll<HTMLButtonElement>('.job-list-item')).find(
+      (button) => button.textContent?.includes('過去ジョブの記録'),
+    );
     expect(sourceRow).toBeDefined();
     sourceRow?.click();
     const sourceInput = http.expectOne('/api/jobs/job-past-source/input');
     sourceInput.flush({ annotation: '過去ジョブの記録', inputImageUrl: null });
-    http.expectOne('/api/jobs/job-past-source/current-version').flush({ currentVersionId: 'version-source' });
+    http
+      .expectOne('/api/jobs/job-past-source/current-version')
+      .flush({ currentVersionId: 'version-source' });
     await fixture.whenStable();
     fixture.detectChanges();
-    http.expectOne('/api/jobs/job-past-source/versions/version-source/mesh')
+    http
+      .expectOne('/api/jobs/job-past-source/versions/version-source/mesh')
       .flush('o triangle\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n');
 
     const component = fixture.componentInstance;
@@ -698,8 +704,9 @@ describe('App', () => {
     const editor = fixture.debugElement.query(By.directive(MaskEditor))
       .componentInstance as MaskEditor;
     const startDraftFromJob = vi.spyOn(editor, 'startDraftFromJob').mockImplementation(() => {});
-    const reedit = Array.from(root.querySelectorAll<HTMLButtonElement>('button'))
-      .find((button) => button.textContent?.includes('確定済みマスクを再編集'));
+    const reedit = Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find(
+      (button) => button.textContent?.includes('確定済みマスクを再編集'),
+    );
     reedit?.click();
     expect(startDraftFromJob).toHaveBeenCalledWith('job-past-source');
     expect(component.workspaceView()).toBe('mask');
@@ -737,8 +744,9 @@ describe('App', () => {
     fixture.detectChanges();
 
     expect(component.selectedJobId()).toBe('job-reedited-new');
-    const start = Array.from(root.querySelectorAll<HTMLButtonElement>('button'))
-      .find((button) => button.textContent?.includes('生成を開始'));
+    const start = Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find(
+      (button) => button.textContent?.includes('生成を開始'),
+    );
     expect(start?.disabled).toBe(false);
     start?.click();
     const generation = http.expectOne('/api/jobs/job-reedited-new/generation');
@@ -755,5 +763,4 @@ describe('App', () => {
     expect(component.generationState()).toBe('FAILED');
     fixture.destroy();
   });
-
 });
