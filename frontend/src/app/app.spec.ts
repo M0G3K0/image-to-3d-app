@@ -762,6 +762,7 @@ describe('App', () => {
     expect(component.generationState()).toBe('FAILED');
     fixture.destroy();
   });
+
   it('別ジョブを選択しても生成照会を維持し、結果を元ジョブだけに反映する', async () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
@@ -810,8 +811,8 @@ describe('App', () => {
     fixture.detectChanges();
 
     const root = fixture.nativeElement as HTMLElement;
-    const start = Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find((button) =>
-      button.textContent?.includes('生成を開始'),
+    const start = Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find(
+      (button) => button.textContent?.includes('生成を開始'),
     );
     start?.click();
     const post = http.expectOne(`/api/jobs/${sourceJobId}/generation`);
