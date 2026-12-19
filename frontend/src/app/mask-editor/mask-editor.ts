@@ -27,6 +27,7 @@ const CURRENT_DRAFT_KEY = 'image-to-3d.mask-editor.current-draft';
 const MAX_HISTORY_ENTRIES = 8;
 const CANDIDATE_POLL_INTERVAL_MS = 500;
 const MAX_CANDIDATE_POLLS = 40;
+const MAX_ANNOTATION_CODE_POINTS = 500;
 
 @Component({
   selector: 'app-mask-editor',
@@ -64,6 +65,12 @@ export class MaskEditor implements OnDestroy {
   candidateExecutionId = '';
   cleanupPending = false;
   retryableDraftId = '';
+  annotation = '';
+  annotationReady = false;
+  annotationLoading = false;
+  annotationSaving = false;
+  annotationDirty = false;
+  annotationMessage = '';
 
   private objectUrl = '';
   private inputImageBlob: Blob | undefined;
@@ -127,6 +134,9 @@ export class MaskEditor implements OnDestroy {
     return (
       Boolean(this.draftId) &&
       this.maskStateReady &&
+      this.annotationReady &&
+      !this.annotationDirty &&
+      !this.annotationSaving &&
       this.hasNonEmptyMask() &&
       !this.dirty &&
       !this.saving &&
@@ -152,15 +162,50 @@ export class MaskEditor implements OnDestroy {
     return this.baseHeight * this.zoom;
   }
 
+  get annotationLength(): number {
+    return Array.from(this.annotation).length;
+  }
+
+  updateAnnotation(value: string): void {
+    if (!this.draftId || !this.annotationReady || this.confirming || this.confirmationUncertain)
+      return;
+    if (Array.from(value).length > MAX_ANNOTATION_CODE_POINTS) {
+      this.annotationMessage = `説明は${MAX_ANNOTATION_CODE_POINTS}文字以内で入力してください。`;
+      this.notifyChange();
+      return;
+    }
+    this.annotation = value;
+    this.annotationDirty = true;
+    this.annotationMessage = '説明を下書きへ保存しています。';
+    this.persistAnnotation();
+  }
+
+  retryAnnotationLoad(): void {
+    if (!this.draftId || this.annotationLoading || this.confirming) return;
+    this.loadAnnotation(this.draftId, this.draftLoadGeneration);
+  }
+
+  retrySaveAnnotation(): void {
+    if (!this.draftId || !this.annotationReady || !this.annotationDirty || this.annotationSaving)
+      return;
+    this.persistAnnotation();
+  }
+
   async onFileSelected(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
-    if (this.dirty || this.confirming || this.confirmationUncertain) {
+    if (
+      this.dirty ||
+      this.annotationDirty ||
+      this.annotationSaving ||
+      this.confirming ||
+      this.confirmationUncertain
+    ) {
       this.message = this.confirmationUncertain
         ? '確定結果を確認するまで画像を切り替えられません。'
-        : '未保存の編集を再保存してから画像を切り替えてください。';
+        : '未保存のマスクまたは説明を再保存してから画像を切り替えてください。';
       this.notifyChange();
       return;
     }
@@ -206,6 +251,9 @@ export class MaskEditor implements OnDestroy {
     if (
       !this.draftId ||
       !this.maskStateReady ||
+      !this.annotationReady ||
+      this.annotationDirty ||
+      this.annotationSaving ||
       this.loading ||
       this.importing ||
       this.saving ||
@@ -387,6 +435,9 @@ export class MaskEditor implements OnDestroy {
         this.cleanupPending = result.cleanupPending;
         localStorage.removeItem(CURRENT_DRAFT_KEY);
         this.draftId = '';
+        this.annotation = '';
+        this.annotationReady = false;
+        this.annotationDirty = false;
         this.message = result.cleanupPending
           ? `ジョブ ${result.jobId} を作成しました。下書きの後片付けは次回要求時に再試行されます。`
           : `ジョブ ${result.jobId} を作成し、確定しました。`;
@@ -481,6 +532,12 @@ export class MaskEditor implements OnDestroy {
     this.loading = true;
     this.maskStateReady = false;
     this.draftId = draftId;
+    this.annotation = '';
+    this.annotationReady = false;
+    this.annotationLoading = true;
+    this.annotationSaving = false;
+    this.annotationDirty = false;
+    this.annotationMessage = '説明を読み込んでいます。';
     this.message = '下書き画像を読み込んでいます。';
     this.api.getInputImage(draftId).subscribe({
       next: (response) => {
@@ -505,6 +562,7 @@ export class MaskEditor implements OnDestroy {
         this.redoHistory = [];
         this.dirty = false;
         this.loading = false;
+        this.loadAnnotation(draftId, generation);
         this.restoreMaskState(draftId, generation);
         this.notifyChange();
       },
@@ -528,6 +586,60 @@ export class MaskEditor implements OnDestroy {
   retryDraftLoad(): void {
     if (!this.retryableDraftId || this.loading) return;
     this.openDraft(this.retryableDraftId);
+  }
+
+  private loadAnnotation(draftId: string, generation: number): void {
+    this.annotationLoading = true;
+    this.annotationReady = false;
+    this.api.getAnnotation(draftId).subscribe({
+      next: (response) => {
+        if (generation !== this.draftLoadGeneration || this.draftId !== draftId) return;
+        this.annotation = response.annotation ?? '';
+        this.annotationReady = true;
+        this.annotationLoading = false;
+        this.annotationDirty = false;
+        this.annotationMessage = '';
+        this.notifyChange();
+      },
+      error: () => {
+        if (generation !== this.draftLoadGeneration || this.draftId !== draftId) return;
+        this.annotationLoading = false;
+        this.annotationReady = false;
+        this.annotationMessage = '説明を読み込めません。確定前に読み込みを再試行してください。';
+        this.notifyChange();
+      },
+    });
+  }
+
+  private persistAnnotation(): void {
+    if (!this.draftId || !this.annotationReady || this.annotationSaving || !this.annotationDirty)
+      return;
+    const draftId = this.draftId;
+    const generation = this.draftLoadGeneration;
+    const saving = this.annotation;
+    this.annotationSaving = true;
+    this.api.saveAnnotation(draftId, saving).subscribe({
+      next: (response) => {
+        if (generation !== this.draftLoadGeneration || this.draftId !== draftId) return;
+        this.annotationSaving = false;
+        if (this.annotation === saving) {
+          this.annotation = response.annotation ?? '';
+          this.annotationDirty = false;
+          this.annotationMessage = '';
+        } else {
+          this.annotationDirty = true;
+          this.persistAnnotation();
+        }
+        this.notifyChange();
+      },
+      error: () => {
+        if (generation !== this.draftLoadGeneration || this.draftId !== draftId) return;
+        this.annotationSaving = false;
+        this.annotationDirty = true;
+        this.annotationMessage = '説明を下書きへ保存できませんでした。再試行してください。';
+        this.notifyChange();
+      },
+    });
   }
 
   private restoreMaskState(draftId: string, generation: number): void {

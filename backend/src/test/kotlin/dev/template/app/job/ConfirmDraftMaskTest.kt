@@ -31,6 +31,7 @@ class ConfirmDraftMaskTest {
         val original = byteArrayOf(5, 6, 7)
         val oriented = png(2, 2, BufferedImage.TYPE_INT_RGB)
         val draft = drafts.createFromImage(DraftImageImport(original, oriented, 2, 2))
+        drafts.updateAnnotation(draft.id, "右側から見た画像です。\n裏面に注目してください。")
         jobs.saveDraftMaskState(draft.id, png(2, 2, BufferedImage.TYPE_BYTE_GRAY, 1))
         val assets = FileSystemJobInputAssetStore(temp, jobs)
         val useCase = ConfirmDraftMask(
@@ -47,6 +48,7 @@ class ConfirmDraftMaskTest {
         val stored = assets.findByJobId(result.job.id)!!
 
         assertEquals(JobId(uuid(10)), result.job.id)
+        assertEquals("右側から見た画像です。\n裏面に注目してください。", result.job.input.annotation)
         assertFalse(result.cleanupPending)
         assertTrue(result.created)
         assertTrue(result.job.input.image.value.startsWith("jobs/${result.job.id.value}/input-assets/"))
@@ -56,6 +58,12 @@ class ConfirmDraftMaskTest {
         assertContentEquals(png(2, 2, BufferedImage.TYPE_BYTE_GRAY, 2), stored.confirmedMaskPng)
         assertNull(drafts.findById(draft.id))
         assertEquals(result.job.id, drafts.findConfirmedJobId(draft.id))
+        assertEquals(
+            "右側から見た画像です。\n裏面に注目してください。",
+            FileSystemJobStore(temp).findById(result.job.id)?.input?.annotation
+        )
+        assertFailsWith<NoSuchElementException> { drafts.updateAnnotation(draft.id, "確定後の変更") }
+        assertEquals("右側から見た画像です。\n裏面に注目してください。", jobs.findById(result.job.id)?.input?.annotation)
         assertTrue(Files.isRegularFile(temp.resolve("drafts/.confirmed/${draft.id.value}.json")))
         assertTrue(!Files.exists(temp.resolve("drafts/${draft.id.value}/draft-mask/state.bin")))
     }

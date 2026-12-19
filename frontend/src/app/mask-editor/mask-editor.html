@@ -10,7 +10,15 @@
         type="file"
         accept="image/png,image/jpeg,image/webp"
         aria-label="PNG、JPEG、WebPの入力画像を選択"
-        [disabled]="importing || saving || dirty || confirming || confirmationUncertain"
+        [disabled]="
+          importing ||
+          saving ||
+          dirty ||
+          annotationSaving ||
+          annotationDirty ||
+          confirming ||
+          confirmationUncertain
+        "
         (change)="onFileSelected($event)"
       />
     </label>
@@ -180,6 +188,33 @@
         </button>
       }
     </div>
+
+    <section class="annotation-field" aria-labelledby="image-annotation-label">
+      <div class="annotation-heading">
+        <div>
+          <label id="image-annotation-label" for="image-annotation">画像の説明（任意）</label>
+          <p>この説明は記録用で、第一版の生成には使いません</p>
+        </div>
+        <output aria-live="polite">{{ annotationLength }} / 500文字</output>
+      </div>
+      <textarea
+        id="image-annotation"
+        rows="3"
+        [ngModel]="annotation"
+        [disabled]="!annotationReady || confirming || confirmationUncertain"
+        (ngModelChange)="updateAnnotation($event)"
+        placeholder="画像の向きや見てほしい面などを記録できます。"
+      ></textarea>
+      @if (annotationMessage) {
+        <p class="annotation-message" role="status" aria-live="polite">{{ annotationMessage }}</p>
+      }
+      @if (annotationDirty && !annotationSaving) {
+        <button type="button" (click)="retrySaveAnnotation()">説明の保存を再試行</button>
+      }
+      @if (!annotationReady && !annotationLoading) {
+        <button type="button" (click)="retryAnnotationLoad()">説明の読み込みを再試行</button>
+      }
+    </section>
 
     <div
       class="canvas-scroll"

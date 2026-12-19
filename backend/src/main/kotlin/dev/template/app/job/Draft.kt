@@ -58,7 +58,8 @@ data class DraftRecord(
     val width: Int,
     val height: Int,
     val confirmedJobId: JobId? = null,
-    val pendingJobId: JobId? = null
+    val pendingJobId: JobId? = null,
+    val annotation: String? = null
 )
 
 /** 向き補正後の座標を持つ下書き入力画像。 */
@@ -110,6 +111,9 @@ interface DraftRepository {
 
     /** 下書きIDで記録を返す。下書きがなければnull。 */
     fun findById(draftId: DraftId): DraftRecord?
+
+    /** 下書きの説明を保存する。空白だけの値は説明なしとして保存する。 */
+    fun updateAnnotation(draftId: DraftId, annotation: String?): DraftRecord
 
     /** 最後に開いた下書き。アプリ再起動後の復元にも使う。 */
     fun currentDraftId(): DraftId?

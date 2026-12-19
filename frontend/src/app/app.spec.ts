@@ -367,6 +367,10 @@ describe('App', () => {
     const editor = fixture.debugElement.query(By.directive(MaskEditor))
       .componentInstance as MaskEditor;
     editor.jobConfirmed.emit(jobId);
+    http.expectOne(`/api/jobs/${jobId}/input`).flush({
+      annotation: '裏側を確認してください。',
+      inputImageUrl: `/api/jobs/${jobId}/input-image`,
+    });
     http.expectOne(`/api/jobs/${jobId}/current-version`).flush({ currentVersionId: childVersion });
     await fixture.whenStable();
     fixture.detectChanges();
@@ -375,6 +379,8 @@ describe('App', () => {
     const viewport = fixture.debugElement.query(By.directive(MeshViewport))
       .componentInstance as MeshViewport;
     expect(app.selectedJobId()).toBe(jobId);
+    expect(app.selectedJobAnnotation()).toBe('裏側を確認してください。');
+    expect(app.selectedJobInputImageUrl()).toBe(`/api/jobs/${jobId}/input-image`);
     expect(app.currentVersionId()).toBe(childVersion);
     expect(viewport.jobId).toBe(jobId);
     expect(viewport.versionId).toBe(childVersion);
@@ -383,6 +389,10 @@ describe('App', () => {
       .flush('o triangle\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n');
     await fixture.whenStable();
     fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('裏側を確認してください。');
+    expect(
+      fixture.nativeElement.querySelector('img[alt="ジョブの入力画像"]')?.getAttribute('src'),
+    ).toBe(`/api/jobs/${jobId}/input-image`);
 
     app.setActiveArea('workspace');
     const undo = new KeyboardEvent('keydown', {
@@ -460,6 +470,7 @@ describe('App', () => {
     const editor = fixture.debugElement.query(By.directive(MaskEditor))
       .componentInstance as MaskEditor;
     editor.jobConfirmed.emit(jobId);
+    http.expectOne(`/api/jobs/${jobId}/input`).flush({ annotation: null, inputImageUrl: null });
     const currentRead = http.expectOne(`/api/jobs/${jobId}/current-version`);
 
     const undo = new KeyboardEvent('keydown', {

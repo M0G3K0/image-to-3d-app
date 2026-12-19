@@ -12,6 +12,7 @@ import dev.template.app.job.ImageReference
 import dev.template.app.job.JobId
 import dev.template.app.job.JobInputAssetRepository
 import dev.template.app.job.JobRepository
+import dev.template.app.job.InputImageAnnotation
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
@@ -105,6 +106,21 @@ class FileSystemDraftStore(
     }
 
     override fun findById(draftId: DraftId): DraftRecord? = writes.withDraftWriteLock(draftId) { readDraft(draftId) }
+
+    override fun updateAnnotation(draftId: DraftId, annotation: String?): DraftRecord =
+        writes.withDraftWriteLock(draftId) {
+            val normalized = InputImageAnnotation.normalize(annotation)
+            val metadata = readDraftMetadata(draftId) ?: throw NoSuchElementException("下書きが見つからない: $draftId")
+            if (readConfirmationReceipt(draftId) != null || metadata.confirmedJobId != null) {
+                throw NoSuchElementException("下書きが見つからない: $draftId")
+            }
+            val updated = metadata.copy(annotation = normalized)
+            atomicFileWriter.replace(
+                draftDirectory(draftId).resolve(DRAFT_RECORD_FILE),
+                mapper.writeValueAsBytes(updated)
+            )
+            updated.toDraftRecord(draftId)
+        }
 
     override fun currentDraftId(): DraftId? {
         val draftId = readCurrentDraftIdRecord() ?: return null
@@ -282,7 +298,8 @@ class FileSystemDraftStore(
         width = width,
         height = height,
         confirmedJobId = confirmedJobId?.let(::parseJobId),
-        pendingJobId = pendingJobId?.let(::parseJobId)
+        pendingJobId = pendingJobId?.let(::parseJobId),
+        annotation = annotation
     )
 
     private fun writeConfirmationReceipt(draftId: DraftId, jobId: JobId) {
@@ -391,7 +408,8 @@ class FileSystemDraftStore(
         val height: Int,
         val hasConfirmedMask: Boolean,
         val confirmedJobId: String? = null,
-        val pendingJobId: String? = null
+        val pendingJobId: String? = null,
+        val annotation: String? = null
     )
 
     private data class PersistedConfirmationReceipt(

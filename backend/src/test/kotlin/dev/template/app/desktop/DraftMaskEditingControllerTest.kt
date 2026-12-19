@@ -14,6 +14,7 @@ import dev.template.app.job.DraftRepository
 import dev.template.app.job.DraftWriteCoordinator
 import dev.template.app.job.ExecutionId
 import dev.template.app.job.ImageReference
+import dev.template.app.job.InputImageAnnotation
 import dev.template.app.job.JobId
 import dev.template.app.job.JobInput
 import dev.template.app.job.JobInputAssetRepository
@@ -199,6 +200,59 @@ class DraftMaskEditingControllerTest {
     }
 
     @Test
+    fun `下書き説明を同一オリジンAPIで保存して読み戻し空白のみを説明なしにする`() {
+        val fixture = fixture()
+
+        fixture.mvc.perform(
+            put("/api/drafts/${fixture.draftId}/annotation")
+                .header(HttpHeaders.ORIGIN, fixture.origin)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"annotation":"右側の画像です。\n裏面を見てください。"}""")
+        ).andExpect(status().isOk)
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("右側の画像です")))
+
+        fixture.mvc.perform(get("/api/drafts/${fixture.draftId}/annotation"))
+            .andExpect(status().isOk)
+            .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("裏面を見てください")))
+
+        fixture.mvc.perform(
+            put("/api/drafts/${fixture.draftId}/annotation")
+                .header(HttpHeaders.ORIGIN, fixture.origin)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"annotation":"  "}""")
+        ).andExpect(status().isOk)
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("\"annotation\":null")))
+    }
+
+    @Test
+    fun `500コードポイントを超える下書き説明を拒否する`() {
+        val fixture = fixture()
+        val long = "😀".repeat(501)
+        val encoded = jacksonObjectMapper().writeValueAsString(mapOf("annotation" to long))
+
+        fixture.mvc.perform(
+            put("/api/drafts/${fixture.draftId}/annotation")
+                .header(HttpHeaders.ORIGIN, fixture.origin)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(encoded)
+        ).andExpect(status().isBadRequest)
+
+        assertEquals(null, fixture.drafts.findById(DraftId(fixture.draftId))?.annotation)
+    }
+
+    @Test
+    fun `下書き説明の変更APIは別オリジンから拒否する`() {
+        val fixture = fixture()
+        fixture.mvc.perform(
+            put("/api/drafts/${fixture.draftId}/annotation")
+                .header(HttpHeaders.ORIGIN, "http://evil.example")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"annotation":"note"}""")
+        ).andExpect(status().isForbidden)
+    }
+
+    @Test
     fun `下書き削除後もDraftIdから確定済みJobIdを照会できる`() {
         val fixture = fixture()
         fixture.mvc.perform(
@@ -346,6 +400,11 @@ class DraftMaskEditingControllerTest {
         override fun readInputAssets(draftId: DraftId) = assets[draftId]
         override fun readConfirmedMask(draftId: DraftId): ByteArray? = null
         override fun findById(draftId: DraftId) = records[draftId]
+        override fun updateAnnotation(draftId: DraftId, annotation: String?): DraftRecord {
+            val normalized = InputImageAnnotation.normalize(annotation)
+            val record = records[draftId] ?: throw NoSuchElementException()
+            return record.copy(annotation = normalized).also { records[draftId] = it }
+        }
         override fun currentDraftId(): DraftId? = null
         override fun findConfirmedJobId(draftId: DraftId) = confirmations[draftId] ?: records[draftId]?.confirmedJobId
         override fun reserveConfirmationJobId(draftId: DraftId, proposedJobId: JobId) =

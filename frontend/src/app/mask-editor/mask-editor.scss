@@ -152,6 +152,42 @@ button:disabled,
   gap: 0.5rem;
 }
 
+.annotation-field {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.annotation-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.annotation-heading label {
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+.annotation-heading p,
+.annotation-heading output,
+.annotation-message {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+}
+.annotation-field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+  padding: 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+}
+
 .canvas-scroll {
   min-height: 18rem;
   max-height: 58vh;

@@ -46,6 +46,8 @@ data class MaskCandidateResponse(
 data class MaskApiError(val reason: String)
 data class ConfirmDraftResponse(val jobId: String, val cleanupPending: Boolean)
 data class DraftConfirmationResponse(val state: String, val jobId: String?)
+data class DraftAnnotationRequest(val annotation: String? = null)
+data class DraftAnnotationResponse(val annotation: String?)
 
 /** 下書き単位のマスク編集API。画面操作や表示は扱わない。 */
 @RestController
@@ -70,6 +72,33 @@ class DraftMaskEditingController(
         return ResponseEntity.ok()
             .header(HttpHeaders.CACHE_CONTROL, "no-store")
             .body(response)
+    }
+
+    @GetMapping("/{draftId}/annotation")
+    fun readAnnotation(@PathVariable draftId: UUID): ResponseEntity<Any> {
+        val draft = drafts.findById(DraftId(draftId)) ?: return error(HttpStatus.NOT_FOUND, "draft_not_found")
+        return ResponseEntity.ok()
+            .header(HttpHeaders.CACHE_CONTROL, "no-store")
+            .body(DraftAnnotationResponse(draft.annotation))
+    }
+
+    @PutMapping("/{draftId}/annotation", consumes = [MediaType.APPLICATION_JSON_VALUE])
+    fun saveAnnotation(
+        @PathVariable draftId: UUID,
+        @RequestBody request: DraftAnnotationRequest,
+        servletRequest: HttpServletRequest
+    ): ResponseEntity<Any> {
+        if (!sameOrigin(servletRequest)) return error(HttpStatus.FORBIDDEN, "same_origin_required")
+        return try {
+            val updated = drafts.updateAnnotation(DraftId(draftId), request.annotation)
+            ResponseEntity.ok()
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(DraftAnnotationResponse(updated.annotation))
+        } catch (_: NoSuchElementException) {
+            error(HttpStatus.NOT_FOUND, "draft_not_found")
+        } catch (_: IllegalArgumentException) {
+            error(HttpStatus.BAD_REQUEST, "invalid_annotation")
+        }
     }
 
     @PostMapping("/{draftId}/mask-candidates", consumes = [MediaType.APPLICATION_JSON_VALUE])
