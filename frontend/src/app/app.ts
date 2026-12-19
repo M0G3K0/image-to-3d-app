@@ -149,19 +149,21 @@ export class App implements OnInit, OnDestroy {
   refreshJobList(): void {
     const requestGeneration = ++this.jobListRequestGeneration;
     if (this.jobListState() !== 'ready') this.jobListState.set('loading');
-    this.http.get<JobListDisplayResponse>('/api/jobs', {
-      headers: { 'Cache-Control': 'no-store' },
-    }).subscribe({
-      next: (response) => {
-        if (requestGeneration !== this.jobListRequestGeneration) return;
-        this.jobList.set(response.jobs);
-        this.jobListState.set('ready');
-      },
-      error: () => {
-        if (requestGeneration !== this.jobListRequestGeneration) return;
-        this.jobListState.set('error');
-      },
-    });
+    this.http
+      .get<JobListDisplayResponse>('/api/jobs', {
+        headers: { 'Cache-Control': 'no-store' },
+      })
+      .subscribe({
+        next: (response) => {
+          if (requestGeneration !== this.jobListRequestGeneration) return;
+          this.jobList.set(response.jobs);
+          this.jobListState.set('ready');
+        },
+        error: () => {
+          if (requestGeneration !== this.jobListRequestGeneration) return;
+          this.jobListState.set('error');
+        },
+      });
   }
 
   formatJobCreatedAt(createdAt: string | null): string {
