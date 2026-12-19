@@ -33,7 +33,9 @@ describe('App', () => {
   });
 
   afterEach(() => {
-    for (const request of http.match('/api/jobs')) request.flush({ jobs: [] });
+    for (const request of http.match('/api/jobs')) {
+      request.flush({ jobs: [] });
+    }
     http.verify();
   });
 
