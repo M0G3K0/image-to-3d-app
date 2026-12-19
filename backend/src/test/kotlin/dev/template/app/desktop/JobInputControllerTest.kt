@@ -4,6 +4,7 @@ import dev.template.app.job.ConfirmedMaskReference
 import dev.template.app.job.ImageReference
 import dev.template.app.job.JobId
 import dev.template.app.job.JobInputAssetRepository
+import dev.template.app.job.JobListQuery
 import dev.template.app.job.JobInputAssets
 import dev.template.app.job.JobInputSnapshot
 import dev.template.app.job.JobRecord
@@ -40,7 +41,7 @@ class JobInputControllerTest {
                 JobInputAssets(byteArrayOf(4), bytes, byteArrayOf(5), 1, 1)
             } else null
         }
-        val mvc: MockMvc = MockMvcBuilders.standaloneSetup(JobInputController(jobs, assets)).build()
+        val mvc: MockMvc = MockMvcBuilders.standaloneSetup(JobInputController(jobs, assets, JobListQuery { emptyList() })).build()
 
         val json = mvc.perform(get("/api/jobs/${id.value}/input"))
             .andExpect(status().isOk)

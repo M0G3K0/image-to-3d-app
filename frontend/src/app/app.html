@@ -136,9 +136,36 @@
           <h2 id="jobs-heading">ジョブ一覧</h2>
         </div>
       </div>
-      <div class="empty-state">
-        <p>ジョブ一覧の接続は後続作業です。</p>
-      </div>
+      @if (jobListState() === 'loading') {
+        <p class="job-list-message" role="status">ジョブ一覧を読み込んでいます。</p>
+      } @else if (jobListState() === 'error') {
+        <div class="empty-state" role="status">
+          <p>ジョブ一覧を読み取れません。保存状態と接続を確認してください。</p>
+          <button hlmBtn type="button" (click)="refreshJobList()">再読み込み</button>
+        </div>
+      } @else if (jobList().length === 0) {
+        <div class="empty-state">
+          <p>保存済みジョブはありません。</p>
+        </div>
+      } @else {
+        <ul class="job-list" aria-label="保存済みジョブ">
+          @for (job of jobList(); track job.jobId) {
+            <li>
+              <button
+                type="button"
+                class="job-list-item"
+                [class.is-selected]="selectedJobId() === job.jobId"
+                [attr.aria-pressed]="selectedJobId() === job.jobId"
+                (click)="selectJobFromList(job.jobId, $event)"
+              >
+                <span class="job-list-title">{{ job.annotation || '説明なし' }}</span>
+                <span class="job-list-date">{{ formatJobCreatedAt(job.createdAt) }}</span>
+                <span class="job-list-status">{{ jobListStatusLabel(job) }}</span>
+              </button>
+            </li>
+          }
+        </ul>
+      }
     </section>
 
     <section

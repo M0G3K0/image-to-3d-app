@@ -32,7 +32,10 @@ describe('App', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    for (const request of http.match('/api/jobs')) request.flush({ jobs: [] });
+    http.verify();
+  });
 
   it('shows the actual local endpoints returned by the running application', async () => {
     const fixture = TestBed.createComponent(App);
@@ -83,6 +86,10 @@ describe('App', () => {
       workerAddress: 'http://127.0.0.1:49153',
     });
     http.expectOne('/api/drafts/current').flush(null, { status: 204, statusText: 'No Content' });
+    const list = http.expectOne('/api/jobs');
+    expect(list.request.method).toBe('GET');
+    expect(list.request.headers.get('Cache-Control')).toBe('no-store');
+    list.flush({ jobs: [] });
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -274,7 +281,7 @@ describe('App', () => {
     fixture.detectChanges();
     http
       .expectOne(`/api/jobs/${jobId}/versions/result-generation/mesh`)
-      .flush('o triangle\\nv 0 0 0\\nv 1 0 0\\nv 0 1 0\\nf 1 2 3\\n');
+      .flush('o triangle\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n');
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -645,4 +652,108 @@ describe('App', () => {
       .flush('o triangle\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n');
     fixture.destroy();
   });
+  it('過去ジョブ一覧から詳細を開き、再編集で作ったジョブだけに生成を開始する', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    http.expectOne('/api/app/status').flush({
+      state: 'RUNNING',
+      backendAddress: 'http://127.0.0.1:49152',
+      workerAddress: 'http://127.0.0.1:49153',
+    });
+    http.expectOne('/api/drafts/current').flush(null, { status: 204, statusText: 'No Content' });
+    const listRequest = http.expectOne('/api/jobs');
+    expect(listRequest.request.headers.get('Cache-Control')).toBe('no-store');
+    listRequest.flush({
+      jobs: [{
+        jobId: 'job-past-source',
+        createdAt: '2026-01-01T00:00:00Z',
+        readable: true,
+        annotation: '過去ジョブの記録',
+        currentExecutionStatus: null,
+        hasAvailableResults: true,
+        latestExecutionProblem: null,
+      }],
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const sourceRow = Array.from(root.querySelectorAll<HTMLButtonElement>('.job-list-item'))
+      .find((button) => button.textContent?.includes('過去ジョブの記録'));
+    expect(sourceRow).toBeDefined();
+    sourceRow?.click();
+    const sourceInput = http.expectOne('/api/jobs/job-past-source/input');
+    sourceInput.flush({ annotation: '過去ジョブの記録', inputImageUrl: null });
+    http.expectOne('/api/jobs/job-past-source/current-version').flush({ currentVersionId: 'version-source' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    http.expectOne('/api/jobs/job-past-source/versions/version-source/mesh')
+      .flush('o triangle\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n');
+
+    const component = fixture.componentInstance;
+    expect(component.selectedJobId()).toBe('job-past-source');
+    expect(component.activeArea()).toBe('details');
+    expect(root.textContent).toContain('過去ジョブの記録');
+
+    const editor = fixture.debugElement.query(By.directive(MaskEditor))
+      .componentInstance as MaskEditor;
+    const startDraftFromJob = vi.spyOn(editor, 'startDraftFromJob').mockImplementation(() => {});
+    const reedit = Array.from(root.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent?.includes('確定済みマスクを再編集'));
+    reedit?.click();
+    expect(startDraftFromJob).toHaveBeenCalledWith('job-past-source');
+    expect(component.workspaceView()).toBe('mask');
+
+    editor.jobConfirmed.emit('job-reedited-new');
+    http.expectOne('/api/jobs/job-reedited-new/input').flush({
+      annotation: '編集後の入力',
+      inputImageUrl: null,
+    });
+    http.expectOne('/api/jobs/job-reedited-new/current-version').flush({ currentVersionId: null });
+    const refreshedList = http.expectOne('/api/jobs');
+    refreshedList.flush({
+      jobs: [
+        {
+          jobId: 'job-reedited-new',
+          createdAt: '2026-01-02T00:00:00Z',
+          readable: true,
+          annotation: '編集後の入力',
+          currentExecutionStatus: null,
+          hasAvailableResults: false,
+          latestExecutionProblem: null,
+        },
+        {
+          jobId: 'job-past-source',
+          createdAt: '2026-01-01T00:00:00Z',
+          readable: true,
+          annotation: '過去ジョブの記録',
+          currentExecutionStatus: null,
+          hasAvailableResults: true,
+          latestExecutionProblem: null,
+        },
+      ],
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(component.selectedJobId()).toBe('job-reedited-new');
+    const start = Array.from(root.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent?.includes('生成を開始'));
+    expect(start?.disabled).toBe(false);
+    start?.click();
+    const generation = http.expectOne('/api/jobs/job-reedited-new/generation');
+    expect(generation.request.method).toBe('POST');
+    http.expectNone('/api/jobs/job-past-source/generation');
+    const executionId = generation.request.body.executionId as string;
+    generation.flush({
+      executionId,
+      state: 'FAILED',
+      resultId: null,
+      failureReason: 'test_failure',
+    });
+    await fixture.whenStable();
+    expect(component.generationState()).toBe('FAILED');
+    fixture.destroy();
+  });
+
 });

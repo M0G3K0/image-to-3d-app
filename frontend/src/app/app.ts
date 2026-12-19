@@ -26,6 +26,20 @@ interface JobInputDisplayResponse {
   inputImageUrl: string | null;
 }
 
+interface JobListDisplayItem {
+  jobId: string;
+  createdAt: string | null;
+  annotation: string | null;
+  readable: boolean;
+  currentExecutionStatus: string | null;
+  hasAvailableResults: boolean;
+  latestExecutionProblem: string | null;
+}
+
+interface JobListDisplayResponse {
+  jobs: JobListDisplayItem[];
+}
+
 type GenerationState =
   | 'IDLE'
   | 'SUBMITTING'
@@ -60,6 +74,8 @@ export class App implements OnInit, OnDestroy {
   status = signal<LocalApplicationStatus | undefined>(undefined);
   message = signal('起動状態を確認しています。');
   busy = signal(true);
+  jobList = signal<JobListDisplayItem[]>([]);
+  jobListState = signal<'loading' | 'ready' | 'error'>('loading');
   selectedJobId = signal<string | null>(null);
   selectedJobAnnotation = signal<string | null>(null);
   selectedJobInputImageUrl = signal<string | null>(null);
@@ -76,6 +92,7 @@ export class App implements OnInit, OnDestroy {
   keyboardShortcutsVisible = signal(false);
   readonly keyboardShortcuts = KEYBOARD_SHORTCUTS;
   private selectionGeneration = 0;
+  private jobListRequestGeneration = 0;
   private currentVersionRequestGeneration = 0;
   private historyRequestGeneration = 0;
   private generationPollTimer: ReturnType<typeof setTimeout> | undefined;
@@ -86,6 +103,7 @@ export class App implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
+    this.refreshJobList();
     this.http.get<LocalApplicationStatus>('/api/app/status').subscribe({
       next: (status) => {
         this.status.set(status);
@@ -118,8 +136,64 @@ export class App implements OnInit, OnDestroy {
   }
 
   onJobConfirmed(jobId: string): void {
+    this.refreshJobList();
+    this.openJob(jobId, 'workspace');
+  }
+
+  selectJobFromList(jobId: string, event: Event): void {
+    event.stopPropagation();
+    if (!this.jobList().some((job) => job.jobId === jobId)) return;
+    this.openJob(jobId, 'details');
+  }
+
+  refreshJobList(): void {
+    const requestGeneration = ++this.jobListRequestGeneration;
+    if (this.jobListState() !== 'ready') this.jobListState.set('loading');
+    this.http.get<JobListDisplayResponse>('/api/jobs', {
+      headers: { 'Cache-Control': 'no-store' },
+    }).subscribe({
+      next: (response) => {
+        if (requestGeneration !== this.jobListRequestGeneration) return;
+        this.jobList.set(response.jobs);
+        this.jobListState.set('ready');
+      },
+      error: () => {
+        if (requestGeneration !== this.jobListRequestGeneration) return;
+        this.jobListState.set('error');
+      },
+    });
+  }
+
+  formatJobCreatedAt(createdAt: string | null): string {
+    if (!createdAt) return '作成日時不明';
+    const value = new Date(createdAt);
+    return Number.isNaN(value.getTime()) ? '作成日時不明' : value.toLocaleString();
+  }
+
+  jobListStatusLabel(job: JobListDisplayItem): string {
+    if (!job.readable) return '読み取れません';
+    switch (job.currentExecutionStatus) {
+      case 'RUNNING':
+        return '処理中';
+      case 'OUTCOME_UNKNOWN':
+        return '確認できない';
+      case 'UNTRACKABLE':
+        return '追跡不能';
+    }
+    switch (job.latestExecutionProblem) {
+      case 'FAILED':
+        return '直近の失敗';
+      case 'CANCELLED':
+        return '直近の中止';
+      case 'INTERRUPTED':
+        return '直近の中断';
+    }
+    return job.hasAvailableResults ? '結果あり' : '生成前';
+  }
+
+  private openJob(jobId: string, area: 'workspace' | 'details'): void {
     this.workspaceView.set('mesh');
-    this.activeArea.set('workspace');
+    this.activeArea.set(area);
     const selectionGeneration = ++this.selectionGeneration;
     this.historyRequestGeneration++;
     this.historyBusy.set(false);
@@ -204,10 +278,12 @@ export class App implements OnInit, OnDestroy {
         next: (response) => {
           if (!this.isCurrentGeneration(jobId, executionId)) return;
           this.applyGenerationResponse(response);
+          this.refreshJobList();
           if (this.isGenerationPending()) this.refreshGeneration(jobId, executionId);
         },
         error: (failure: HttpErrorResponse) => {
           if (!this.isCurrentGeneration(jobId, executionId)) return;
+          this.refreshJobList();
           const reason = failure.error?.reason;
           if (failure.status === 409 && reason) {
             const state =
@@ -248,6 +324,8 @@ export class App implements OnInit, OnDestroy {
               () => this.refreshGeneration(jobId, executionId),
               1000,
             );
+          } else {
+            this.refreshJobList();
           }
         },
         error: () => {

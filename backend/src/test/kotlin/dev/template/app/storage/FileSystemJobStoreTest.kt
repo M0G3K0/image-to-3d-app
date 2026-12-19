@@ -15,6 +15,10 @@ import dev.template.app.job.RecordJobInput
 import dev.template.app.job.ResultId
 import dev.template.app.job.StartJobExecution
 import java.io.IOException
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Comparator
@@ -35,6 +39,51 @@ import org.junit.jupiter.api.io.TempDir
 class FileSystemJobStoreTest {
     @TempDir
     lateinit var temp: Path
+
+    @Test
+    fun `ジョブ一覧は作成日時の降順で返し日時のない旧記録は末尾にする`() {
+        val clock = MutableClock(Instant.parse("2026-01-01T00:00:00Z"))
+        val writes = JobFileWriteCoordinator(temp)
+        val store = FileSystemJobStore(temp, writes, clock = clock)
+        val olderId = jobId(50)
+        val older = RecordJobInput(store, writes) { olderId }
+            .execute(JobInput(ImageReference("image-old"), ConfirmedMaskReference("mask-old"), null))
+
+        clock.current = Instant.parse("2026-01-02T00:00:00Z")
+        val newerId = jobId(51)
+        val newer = RecordJobInput(store, writes) { newerId }
+            .execute(JobInput(ImageReference("image-new"), ConfirmedMaskReference("mask-new"), "新しいジョブ"))
+        val newerCreatedAt = store.findAll().single { it.jobId == newerId }.createdAt
+        store.save(newer)
+        assertEquals(newerCreatedAt, store.findAll().single { it.jobId == newerId }.createdAt)
+
+        val tiedId = jobId(52)
+        RecordJobInput(store, writes) { tiedId }
+            .execute(JobInput(ImageReference("image-tied"), ConfirmedMaskReference("mask-tied"), null))
+
+        val legacyId = jobId(49)
+        val legacyDirectory = temp.resolve("jobs/${legacyId.value}")
+        Files.createDirectories(legacyDirectory)
+        Files.writeString(
+            legacyDirectory.resolve("job.json"),
+            """{"schemaVersion":2,"jobId":"${legacyId.value}","input":{"imageReference":"image-legacy","confirmedMaskReference":"mask-legacy","annotation":null},"executions":[],"results":[]}"""
+        )
+
+        val unreadableId = jobId(53)
+        val unreadableDirectory = temp.resolve("jobs/${unreadableId.value}")
+        Files.createDirectories(unreadableDirectory)
+        Files.writeString(unreadableDirectory.resolve("job.json"), "{broken")
+
+        val expected = listOf(newer.id, tiedId, older.id, legacyId, unreadableId)
+        val listed = store.findAll()
+        assertEquals(expected, listed.map { it.jobId })
+        assertEquals(listOf(legacyId, unreadableId), listed.takeLast(2).map { it.jobId })
+        assertEquals(null, listed.last().createdAt)
+        assertEquals(null, listed.last().job)
+        val restartedStore = FileSystemJobStore(temp, writes, clock = clock)
+        assertEquals(expected, restartedStore.findAll().map { it.jobId })
+        assertEquals("2026-01-02T00:00:00Z", restartedStore.findAll().first().createdAt?.toString())
+    }
 
     @Test
     fun `ジョブ・実行・確定結果をファイルに保存し新しいストアから読み戻す`() {
@@ -89,7 +138,7 @@ class FileSystemJobStoreTest {
             Files.readAllBytes(restartedStore.resolveResultPath(job.id, result.output))
         )
         assertTrue(Files.isRegularFile(temp.resolve("jobs/${job.id.value}/job.json")))
-        assertTrue(Files.readString(temp.resolve("jobs/${job.id.value}/job.json")).contains("\"schemaVersion\":2"))
+        assertTrue(Files.readString(temp.resolve("jobs/${job.id.value}/job.json")).contains("\"schemaVersion\":3"))
 
         val changedForNextRun = job.copy(
             input = JobInputSnapshot(ImageReference("image-next"), ConfirmedMaskReference("mask-v2"), "次回の注記")
@@ -255,7 +304,7 @@ class FileSystemJobStoreTest {
         val existingJob = assertNotNull(store.findById(jobId))
         store.save(existingJob)
 
-        assertTrue(Files.readString(jobDirectory.resolve("job.json")).contains("\"schemaVersion\":2"))
+        assertTrue(Files.readString(jobDirectory.resolve("job.json")).contains("\"schemaVersion\":3"))
         assertEquals(listOf(legacyResult), store.findAvailableResultsByJobId(jobId))
         assertContentEquals("legacy mesh".toByteArray(), Files.readAllBytes(output))
     }
@@ -486,6 +535,12 @@ class FileSystemJobStoreTest {
             writes
         ).execute(execution.id, output)
         return store.findAvailableResultsByJobId(job.id).single { it.id == ResultId(uuid(resultNumber)) }
+    }
+
+    private class MutableClock(var current: Instant) : Clock() {
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+        override fun withZone(zone: ZoneId): Clock = this
+        override fun instant(): Instant = current
     }
 
     private fun jobId(number: Int) = JobId(uuid(number))

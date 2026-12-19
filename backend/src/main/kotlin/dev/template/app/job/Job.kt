@@ -1,5 +1,6 @@
 package dev.template.app.job
 
+import java.time.Instant
 import java.util.UUID
 
 /** 画像入力の安定した参照。元画像の保存方法と識別子の発行は入力・保存側の契約が担う。 */
@@ -71,6 +72,18 @@ interface JobRepository {
 
     /** 識別子でジョブ記録を取得する。未登録ならnullを返す。 */
     fun findById(id: JobId): JobRecord?
+}
+
+/** 画面一覧用の永続ジョブ記録。日時なしの旧記録はnullのまま扱い、作成時刻を推測しない。 */
+data class JobListEntry(
+    val jobId: JobId,
+    val job: JobRecord?,
+    val createdAt: Instant?
+)
+
+/** 保存済みジョブを、作成日時の新しい順・同日時はジョブID昇順。日時不明の記録は末尾で返す読取境界。 */
+fun interface JobListRepository {
+    fun findAll(): List<JobListEntry>
 }
 
 /** 一つのジョブが所有するアプリ管理データを不可逆に削除する境界。 */
