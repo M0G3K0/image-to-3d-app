@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{formal_report_title}}</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    #requirement-coverage .dod-coverage { width: 100%; margin: .75rem 0; border-collapse: collapse; table-layout: fixed; }
+    #requirement-coverage .dod-coverage th, #requirement-coverage .dod-coverage td { padding: .5rem; border: 1px solid #d0d7de; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    #requirement-coverage .dod-coverage th:nth-child(2) { width: 5.5rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+</style>
+</head><body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title"><span class="formal-title">生成を開始できるようにする</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/371">#371</a>）</h1>
+  </header>
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>第一版の主経路を画面から通すには、画像を確定した後に生成を開始し、その状態を確認できる必要がある。<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/146">Issue #146</a>の着手時には、生成開始サービスがあっても画面から呼ぶHTTP経路がなく、ワーカー実行にもつながっていなかった。</p>
+    </section>
+    <section id="purpose">
+      <h2>目的</h2>
+      <p><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/146">Issue #146</a>で見つかった経路不足を切り分け、確定入力から画面で初回生成を開始し、<a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/125">Issue #125</a>の受付・再照会に沿って状態を追えるようにする。</p>
+    </section>
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">同一オリジンの生成開始APIを追加し、保存済み画像と確定マスクから生成用PNGを準備してワーカーへ渡す経路を接続した。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">受付条件をジョブ単位の排他区間で確認し、未終端実行や他の重い処理中の要求を理由付きで拒否する。 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="work-item">画面は一操作ごとに実行IDを発行し、同じIDで再照会する。受付結果が不明でも開始要求を再送しない。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">開始条件、入力固定、状態追跡、拒否理由とHTTP応答の契約をワーカー・画面・実行仕様へ記録した。 <a href="#evidence-3">[証跡3]</a></li>
+        <li class="work-item">成功結果があるジョブの再生成は、版の親子関係と現在版への反映条件が未確定のため受付対象外とした。 <a href="#evidence-3">[証跡3]</a></li>
+      </ul>
+    </section>
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="tests-ci">画面からの開始、同じ実行IDでの状態照会、最終CIの成功を確認した。 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">不適切な受付条件、重い処理中の拒否、二重開始の防止と理由表示をテストで確認した。 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="other">入力・実行状態・失敗応答の契約をマージ済みの3仕様で確認した。 <a href="#evidence-3">[証跡3]</a></li>
+      </ul>
+    </section>
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/374">PR #374</a>はマージ済み。対象外: 成功結果済みジョブの再生成、利用者向けキャンセル、進捗率、モデル選択、再起動後の実行再開。未実施: ローカルテストと独立したセキュリティレビュー。</p>
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="tests-ci">画面からの開始・状態追跡とCI</h3>
+        <dl>
+          <dt>やり方</dt><dd>PRのフロントエンド・バックエンドテストと、最終PRコミットに対するCI実行を確認。</dd>
+          <dt>結果</dt><dd>開始要求、実行IDでの再照会、受付不明時に再送しない動きがテストされ、主要CIジョブはすべて成功。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/374">PR #374</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50480492517">CI run 564</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="tests-ci">受付条件・二重開始・失敗応答</h3>
+        <dl>
+          <dt>やり方</dt><dd>テスト差分とAPI・画面の開始処理をPR上で確認。</dd>
+          <dt>結果</dt><dd>未終端実行・ワーカーbusy・受付結果不明を区別し、同じ実行IDを照会する契約を確認。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/374">PR #374</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50480492517">CI run 564</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-3" data-proof-kind="other">マージ済みTSの契約</h3>
+        <dl>
+          <dt>やり方</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/374">PR #374</a>で更新された3仕様を、マージコミットで読み直した。</dd>
+          <dt>結果</dt><dd>API経路、実行開始の前提、状態追跡、エラー応答と画面境界が仕様へ記録されている。</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/blob/53daf95df162c4758329be6ab1faf84d89efb2ad/docs/specs/worker-startup.md">worker-startup.md</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/blob/53daf95df162c4758329be6ab1faf84d89efb2ad/docs/specs/display-controls.md">display-controls.md</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/blob/53daf95df162c4758329be6ab1faf84d89efb2ad/docs/specs/job-execution.md">job-execution.md</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/commit/53daf95df162c4758329be6ab1faf84d89efb2ad">マージコミット</a></dd>
+        </dl>
+      </article>
+    </section>
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision">PRはマージ済みですが、Issueは現在Openで、判断状態はTodoです。完了に関する最終判断はPOに残っています。</p>
+      <p id="pull-request-status">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/374">PR #374</a> — マージ済み。squashコミット: <a href="https://github.com/M0G3K0/image-to-3d-app/commit/53daf95df162c4758329be6ab1faf84d89efb2ad">53daf95</a>。</p>
+      <p id="out-of-scope">今回の対象外: 成功結果があるジョブの再生成、利用者向けキャンセル、進捗率、モデル選択、アプリ再起動後の実行再開。成功結果の再生成は版の親子関係と現在版への反映条件が未確定のため受付を拒否する境界とした。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <table id="dod-coverage-371" class="dod-coverage" data-issue-number="371">
+          <thead><tr><th scope="col">完了条件</th><th scope="col">判定</th><th scope="col">根拠</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="dod-condition"><q>画面から生成の実行を開始でき、開始した実行の状態を <a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/125">Issue #125</a> の受付・再照会の形で追える。</q></td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/374">PR #374</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50480492517">CI run 564</a></td>
+            </tr>
+            <tr>
+              <td class="dod-condition"><q>開始できない場合（対象ジョブの状態が不適切、重い処理が実行中など）は、理由が画面に返り、二重に開始されない。</q></td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/374">PR #374</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50480492517">CI run 564</a></td>
+            </tr>
+            <tr>
+              <td class="dod-condition"><q>生成開始の入力・実行状態・失敗応答の契約がTSに記録されている。</q></td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/blob/53daf95df162c4758329be6ab1faf84d89efb2ad/docs/specs/worker-startup.md">worker-startup.md</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/blob/53daf95df162c4758329be6ab1faf84d89efb2ad/docs/specs/display-controls.md">display-controls.md</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/blob/53daf95df162c4758329be6ab1faf84d89efb2ad/docs/specs/job-execution.md">job-execution.md</a></td>
+            </tr>
+          </tbody>
+        </table>
+        <ul>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/371">Issue #371</a>の完了条件以外: 成功結果済みジョブの再生成は、版の親子関係と現在版への反映条件が未確定のため受付を拒否。利用者向けキャンセル、進捗率、モデル選択、再起動後の実行再開は対象外。</li>
+        </ul>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>依頼者・PO: シグマ（Muse）。実装担当: M0G3K0。</dd>
+        <dt>HTML作成者</dt><dd>Codex。</dd>
+        <dt>役割</dt><dd>シグマが依頼とPO判断、M0G3K0が実装とPR作成、Codexが確認HTMLを作成。</dd>
+        <dt>正本の版</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/374">PR #374</a>のsquashコミット <a href="https://github.com/M0G3K0/image-to-3d-app/commit/53daf95df162c4758329be6ab1faf84d89efb2ad">53daf95</a>。</dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/371">Issue #371</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/374">PR #374</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50480492517">CI run 564</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/371#issuecomment-7866073133">修復記録</a>。</dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none"><li>指摘なし。自動レビューは初回実装コミット <code>12cdf9a</code> を対象に完了し、後続コミットへの再レビューは依頼されていない。独立したセキュリティレビューは未実施。 <a href="https://github.com/M0G3K0/image-to-3d-app/pull/374#issuecomment-7865611416">レビュー記録</a></li></ul>
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li><time datetime="2026-12-19T08:44:02Z">2026-12-19 08:44:02 UTC</time> — <a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/371">Issue #371</a>を起票。開始サービスから画面・ワーカーへ至る経路が不足していた。</li>
+        <li><time datetime="2026-12-19T09:50:25Z">2026-12-19 09:50:25 UTC</time> — 現在の確定事項を記録し、背景・目的・完了条件を本文で明示した。 <a href="https://github.com/M0G3K0/image-to-3d-app/issues/371#issuecomment-7864918407">記録</a></li>
+        <li><time datetime="2026-12-19T10:48:25Z">2026-12-19 10:48:25 UTC</time> — 自動レビューは初回実装コミットを確認し、指摘なし。POからの修正依頼は記録されていない。 <a href="https://github.com/M0G3K0/image-to-3d-app/pull/374#issuecomment-7865611416">レビュー記録</a></li>
+        <li><time datetime="2026-12-19T11:14:04Z">2026-12-19 11:14:04 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50480492517">CI run 564</a>を開始し、11:16:27 UTCに主要ジョブの成功を確認。ローカルテストは空き容量0バイトで実行していない。 <a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50480492517">CI記録</a></li>
+        <li><time datetime="2026-12-19T11:21:37Z">2026-12-19 11:21:37 UTC</time> — <a href="https://github.com/M0G3K0/image-to-3d-app/pull/374">PR #374</a>をsquashマージ。マージコミットは <a href="https://github.com/M0G3K0/image-to-3d-app/commit/53daf95df162c4758329be6ab1faf84d89efb2ad">53daf95</a>。</li>
+        <li><time datetime="2026-12-19T11:21:58Z">2026-12-19 11:21:58 UTC</time> — PR本文の自動クローズ指定でIssueが閉じられた。シグマはIssueを再オープンし、StatusをIn Progressへ戻したと記録した。同時刻の自動チェック記録はStatusと判断状態をTodoへ戻したとする。 <a href="https://github.com/M0G3K0/image-to-3d-app/issues/371#issuecomment-7866073133">シグマの修復記録</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/371#issuecomment-7866073274">自動チェック記録</a></li>
+        <li><time datetime="2026-12-19T11:22:04Z">2026-12-19 11:22:04 UTC</time> — 自動チェックは再オープンにより親Issueのクローズ承認を無効化したと記録。現在、IssueはOpen、判断状態はTodo。ProjectのStatus最終値はこの確認では再取得できていないため未確認。 <a href="https://github.com/M0G3K0/image-to-3d-app/issues/371#issuecomment-7866074479">自動記録</a></li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
