@@ -58,6 +58,15 @@ interface GenerationExecutionResponse {
   failureReason: string | null;
 }
 
+interface GenerationSnapshot {
+  jobId: string;
+  executionId: string;
+  state: GenerationState;
+  resultId: string | null;
+  failureReason: string | null;
+  message: string;
+}
+
 type WorkspaceView = 'mesh' | 'mask';
 type ActiveArea = 'jobs' | 'workspace' | 'details' | 'info' | 'application';
 
@@ -96,6 +105,7 @@ export class App implements OnInit, OnDestroy {
   private currentVersionRequestGeneration = 0;
   private historyRequestGeneration = 0;
   private generationPollTimer: ReturnType<typeof setTimeout> | undefined;
+  private generationSnapshot: GenerationSnapshot | null = null;
 
   constructor(
     private readonly http: HttpClient,
@@ -199,12 +209,14 @@ export class App implements OnInit, OnDestroy {
     const selectionGeneration = ++this.selectionGeneration;
     this.historyRequestGeneration++;
     this.historyBusy.set(false);
-    this.clearGenerationPoll();
-    this.generationState.set('IDLE');
-    this.generationMessage.set(null);
-    this.generationExecutionId.set(null);
-    this.generationJobId.set(null);
     this.selectedJobId.set(jobId);
+    const generationSnapshot = this.generationSnapshot;
+    if (generationSnapshot?.jobId === jobId) {
+      this.showGenerationSnapshot(generationSnapshot);
+    } else {
+      this.generationState.set('IDLE');
+      this.generationMessage.set(null);
+    }
     this.selectedJobAnnotation.set(null);
     this.selectedJobInputImageUrl.set(null);
     this.selectedJobInputState.set('loading');
@@ -268,8 +280,14 @@ export class App implements OnInit, OnDestroy {
     const executionId = crypto.randomUUID();
     this.generationExecutionId.set(executionId);
     this.generationJobId.set(jobId);
-    this.generationState.set('SUBMITTING');
-    this.generationMessage.set('生成の受付を確認しています。');
+    this.setGenerationSnapshot({
+      jobId,
+      executionId,
+      state: 'SUBMITTING',
+      resultId: null,
+      failureReason: null,
+      message: '生成の受付を確認しています。',
+    });
     this.http
       .post<GenerationExecutionResponse>(
         `/api/jobs/${jobId}/generation`,
@@ -279,7 +297,7 @@ export class App implements OnInit, OnDestroy {
       .subscribe({
         next: (response) => {
           if (!this.isCurrentGeneration(jobId, executionId)) return;
-          this.applyGenerationResponse(response);
+          this.applyGenerationResponse(response, jobId);
           this.refreshJobList();
           if (this.isGenerationPending()) this.refreshGeneration(jobId, executionId);
         },
@@ -290,27 +308,40 @@ export class App implements OnInit, OnDestroy {
           if (failure.status === 409 && reason) {
             const state =
               reason === 'worker_busy' || reason === 'worker_rejected' ? 'FAILED' : 'IDLE';
-            this.generationState.set(state);
-            this.generationMessage.set(this.generationRejectionMessage(reason));
+            this.setGenerationSnapshot({
+              jobId,
+              executionId,
+              state,
+              resultId: null,
+              failureReason: reason,
+              message: this.generationRejectionMessage(reason),
+            });
             return;
           }
           if (failure.status === 400 || failure.status === 403 || failure.status === 404) {
-            this.generationState.set('IDLE');
-            this.generationMessage.set(
-              '生成を開始できませんでした。ジョブの状態と接続を確認してください。',
-            );
+            this.setGenerationSnapshot({
+              jobId,
+              executionId,
+              state: 'IDLE',
+              resultId: null,
+              failureReason: null,
+              message: '生成を開始できませんでした。ジョブの状態と接続を確認してください。',
+            });
             return;
           }
           // 応答が失われてもPOSTを再送せず、同じ実行IDを照会する。
-          this.generationState.set('OUTCOME_UNKNOWN');
-          this.generationMessage.set(
-            '受付結果を確認できません。再送せず、同じ実行IDを再照会します。',
-          );
+          this.setGenerationSnapshot({
+            jobId,
+            executionId,
+            state: 'OUTCOME_UNKNOWN',
+            resultId: null,
+            failureReason: null,
+            message: '受付結果を確認できません。再送せず、同じ実行IDを再照会します。',
+          });
           this.refreshGeneration(jobId, executionId);
         },
       });
   }
-
   private refreshGeneration(jobId: string, executionId: string): void {
     if (!this.isCurrentGeneration(jobId, executionId)) return;
     this.http
@@ -320,7 +351,7 @@ export class App implements OnInit, OnDestroy {
       .subscribe({
         next: (response) => {
           if (!this.isCurrentGeneration(jobId, executionId)) return;
-          this.applyGenerationResponse(response);
+          this.applyGenerationResponse(response, jobId);
           if (this.isGenerationPending()) {
             this.generationPollTimer = setTimeout(
               () => this.refreshGeneration(jobId, executionId),
@@ -332,10 +363,14 @@ export class App implements OnInit, OnDestroy {
         },
         error: () => {
           if (!this.isCurrentGeneration(jobId, executionId)) return;
-          this.generationState.set('OUTCOME_UNKNOWN');
-          this.generationMessage.set(
-            '実行状態を確認できません。再送せず、同じ実行IDを再照会します。',
-          );
+          this.setGenerationSnapshot({
+            jobId,
+            executionId,
+            state: 'OUTCOME_UNKNOWN',
+            resultId: null,
+            failureReason: null,
+            message: '実行状態を確認できません。再送せず、同じ実行IDを再照会します。',
+          });
           this.generationPollTimer = setTimeout(
             () => this.refreshGeneration(jobId, executionId),
             1000,
@@ -343,42 +378,48 @@ export class App implements OnInit, OnDestroy {
         },
       });
   }
-
-  private applyGenerationResponse(response: GenerationExecutionResponse): void {
-    this.generationState.set(response.state);
-    if (response.state === 'SUCCEEDED') {
-      this.generationMessage.set('生成が完了し、結果を保存しました。');
-      if (response.resultId) {
-        this.currentVersionId.set(response.resultId);
-        this.currentVersionState.set('ready');
-      }
-      return;
-    }
-    if (response.state === 'FAILED') {
-      const message =
-        response.failureReason === 'worker_busy'
-          ? '別の重い処理が実行中のため、生成を開始できませんでした。'
-          : response.failureReason === 'worker_unavailable'
-            ? 'ワーカーが利用できないため、生成を開始できませんでした。'
-            : '生成に失敗しました。入力と処理状態を確認してください。';
-      this.generationMessage.set(message);
-      return;
-    }
-    if (response.state === 'OUTCOME_UNKNOWN' || response.state === 'UNTRACKABLE') {
-      this.generationMessage.set('生成結果を確認できません。再送せず、同じ実行IDを再照会します。');
-      return;
-    }
-    if (response.state === 'RUNNING') {
-      this.generationMessage.set('生成を実行中です。');
-      return;
-    }
-    this.generationMessage.set(
-      response.state === 'CANCELLED'
-        ? '生成は停止を確認して中止しました。'
-        : '生成は停止を確認して中断しました。',
-    );
+  private applyGenerationResponse(response: GenerationExecutionResponse, jobId: string): void {
+    this.setGenerationSnapshot({
+      jobId,
+      executionId: response.executionId,
+      state: response.state,
+      resultId: response.resultId,
+      failureReason: response.failureReason,
+      message: this.generationResponseMessage(response),
+    });
   }
 
+  private setGenerationSnapshot(snapshot: GenerationSnapshot): void {
+    this.generationSnapshot = snapshot;
+    if (this.selectedJobId() === snapshot.jobId) this.showGenerationSnapshot(snapshot);
+  }
+
+  private showGenerationSnapshot(snapshot: GenerationSnapshot): void {
+    this.generationState.set(snapshot.state);
+    this.generationMessage.set(snapshot.message);
+    if (snapshot.state === 'SUCCEEDED' && snapshot.resultId) {
+      this.currentVersionId.set(snapshot.resultId);
+      this.currentVersionState.set('ready');
+    }
+  }
+
+  private generationResponseMessage(response: GenerationExecutionResponse): string {
+    if (response.state === 'SUCCEEDED') return '生成が完了し、結果を保存しました。';
+    if (response.state === 'FAILED') {
+      return response.failureReason === 'worker_busy'
+        ? '別の重い処理が実行中のため、生成を開始できませんでした。'
+        : response.failureReason === 'worker_unavailable'
+          ? 'ワーカーが利用できないため、生成を開始できませんでした。'
+          : '生成に失敗しました。入力と処理状態を確認してください。';
+    }
+    if (response.state === 'OUTCOME_UNKNOWN' || response.state === 'UNTRACKABLE') {
+      return '生成結果を確認できません。再送せず、同じ実行IDを再照会します。';
+    }
+    if (response.state === 'RUNNING') return '生成を実行中です。';
+    return response.state === 'CANCELLED'
+      ? '生成は停止を確認して中止しました。'
+      : '生成は停止を確認して中断しました。';
+  }
   private generationRejectionMessage(reason: string): string {
     switch (reason) {
       case 'job_execution_active':
@@ -405,11 +446,12 @@ export class App implements OnInit, OnDestroy {
   }
 
   private isGenerationPending(): boolean {
+    const state = this.generationSnapshot?.state;
     return (
-      this.generationState() === 'SUBMITTING' ||
-      this.generationState() === 'RUNNING' ||
-      this.generationState() === 'OUTCOME_UNKNOWN' ||
-      this.generationState() === 'UNTRACKABLE'
+      state === 'SUBMITTING' ||
+      state === 'RUNNING' ||
+      state === 'OUTCOME_UNKNOWN' ||
+      state === 'UNTRACKABLE'
     );
   }
 
