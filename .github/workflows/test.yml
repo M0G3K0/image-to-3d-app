@@ -64,8 +64,6 @@ jobs:
           cache-dependency-path: ${{ matrix.path }}/package-lock.json
       - run: npm ci
       - run: npm audit --omit=dev --audit-level=high
-      - run: ./node_modules/.bin/prettier --write src/app/app.spec.ts
-      - run: git diff -- src/app/app.spec.ts
       - run: ./node_modules/.bin/prettier --check 'src/**/*.{ts,html,scss}'
       - run: npm run build
       - run: npm test -- --watch=false
