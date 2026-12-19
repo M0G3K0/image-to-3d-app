@@ -255,21 +255,39 @@ export class MaskEditor implements OnDestroy {
       },
       error: (failure: HttpErrorResponse) => {
         this.importing = false;
-        const reason = failure.error?.reason;
-        if (failure.status === 409 && reason === 'job_execution_active') {
-          this.message = '処理中または停止・結果が確認できないため、このジョブから再編集できません。';
-        } else if (failure.status === 409 && reason === 'job_execution_state_unavailable') {
-          this.message = '処理状態を一意に確認できないため、このジョブから再編集できません。';
-        } else if (failure.status === 409 && reason === 'source_input_unavailable') {
-          this.message = '元画像または確定マスクを読み取れないため、再編集用コピーを作れません。';
-        } else if (failure.status === 404) {
-          this.message = 'コピー元ジョブが見つかりません。ジョブを選び直してください。';
-        } else {
-          this.message = '再編集用の下書きを作れませんでした。コピー元のジョブは変更していません。';
-        }
+        this.message = this.reeditFailureMessage(failure);
         this.notifyChange();
       },
     });
+  }
+
+  private reeditFailureMessage(failure: HttpErrorResponse): string {
+    const reason = failure.error?.reason;
+    if (failure.status === 409) {
+      if (reason === 'job_execution_active') {
+        return '処理中または停止・結果が確認できないため、このジョブから再編集できません。';
+      }
+      if (reason === 'job_execution_state_unavailable') {
+        return '処理状態を一意に確認できないため、このジョブから再編集できません。';
+      }
+      if (reason === 'source_input_unavailable') {
+        return '元画像または確定マスクを読み取れないため、再編集用コピーを作れません。';
+      }
+    }
+    if (failure.status === 404) {
+      return 'コピー元ジョブが見つかりません。ジョブを選び直してください。';
+    }
+    return '再編集用の下書きを作れませんでした。コピー元のジョブは変更していません。';
+  }
+
+  private restoredMaskMessage(maskState: string | null, lostEdits: string | null): string {
+    if (maskState === 'confirmed_copy') {
+      return '確定済みマスクの編集用コピーを開きました。必要な修正を加えてください。';
+    }
+    if (lostEdits === 'true') {
+      return '保存済みマスクを復元しました。保存後の編集が失われた可能性があります。';
+    }
+    return '保存済みマスクを復元しました。';
   }
 
   selectTool(tool: MaskTool): void {
@@ -728,13 +746,8 @@ export class MaskEditor implements OnDestroy {
           this.setPixels(restored);
           this.maskStateReady = true;
           const maskState = response.headers.get('X-Draft-Mask-State');
-          if (maskState === 'confirmed_copy') {
-            this.message = '確定済みマスクの編集用コピーを開きました。必要な修正を加えてください。';
-          } else if (response.headers.get('X-Unsaved-Edits-May-Have-Been-Lost') === 'true') {
-            this.message = '保存済みマスクを復元しました。保存後の編集が失われた可能性があります。';
-          } else {
-            this.message = '保存済みマスクを復元しました。';
-          }
+          const lostEdits = response.headers.get('X-Unsaved-Edits-May-Have-Been-Lost');
+          this.message = this.restoredMaskMessage(maskState, lostEdits);
           this.notifyChange();
         } catch {
           if (generation !== this.draftLoadGeneration) return;
