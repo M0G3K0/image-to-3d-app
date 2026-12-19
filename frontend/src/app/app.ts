@@ -198,15 +198,17 @@ export class App implements OnInit, OnDestroy {
       { headers: { 'Cache-Control': 'no-store' } },
     ).subscribe({
       next: (response) => {
-        if (this.generationJobId() !== jobId || this.generationExecutionId() !== executionId) return;
+        if (!this.isCurrentGeneration(jobId, executionId)) return;
         this.applyGenerationResponse(response);
         if (this.isGenerationPending()) this.refreshGeneration(jobId, executionId);
       },
       error: (failure: HttpErrorResponse) => {
-        if (this.generationJobId() !== jobId || this.generationExecutionId() !== executionId) return;
+        if (!this.isCurrentGeneration(jobId, executionId)) return;
         const reason = failure.error?.reason;
         if (failure.status === 409 && reason) {
-          this.generationState.set(reason === 'worker_busy' || reason === 'worker_rejected' ? 'FAILED' : 'IDLE');
+          const state =
+            reason === 'worker_busy' || reason === 'worker_rejected' ? 'FAILED' : 'IDLE';
+          this.generationState.set(state);
           this.generationMessage.set(this.generationRejectionMessage(reason));
           return;
         }
@@ -224,23 +226,29 @@ export class App implements OnInit, OnDestroy {
   }
 
   private refreshGeneration(jobId: string, executionId: string): void {
-    if (this.generationJobId() !== jobId || this.generationExecutionId() !== executionId) return;
+    if (!this.isCurrentGeneration(jobId, executionId)) return;
     this.http.get<GenerationExecutionResponse>(
       `/api/jobs/${jobId}/executions/${executionId}`,
       { headers: { 'Cache-Control': 'no-store' } },
     ).subscribe({
       next: (response) => {
-        if (this.generationJobId() !== jobId || this.generationExecutionId() !== executionId) return;
+        if (!this.isCurrentGeneration(jobId, executionId)) return;
         this.applyGenerationResponse(response);
         if (this.isGenerationPending()) {
-          this.generationPollTimer = setTimeout(() => this.refreshGeneration(jobId, executionId), 1000);
+          this.generationPollTimer = setTimeout(
+            () => this.refreshGeneration(jobId, executionId),
+            1000,
+          );
         }
       },
       error: () => {
-        if (this.generationJobId() !== jobId || this.generationExecutionId() !== executionId) return;
+        if (!this.isCurrentGeneration(jobId, executionId)) return;
         this.generationState.set('OUTCOME_UNKNOWN');
         this.generationMessage.set('実行状態を確認できません。再送せず、同じ実行IDを再照会します。');
-        this.generationPollTimer = setTimeout(() => this.refreshGeneration(jobId, executionId), 1000);
+        this.generationPollTimer = setTimeout(
+          () => this.refreshGeneration(jobId, executionId),
+          1000,
+        );
       },
     });
   }
@@ -296,6 +304,10 @@ export class App implements OnInit, OnDestroy {
       default:
         return '生成を開始できませんでした。';
     }
+  }
+
+  private isCurrentGeneration(jobId: string, executionId: string): boolean {
+    return this.generationJobId() === jobId && this.generationExecutionId() === executionId;
   }
 
   private isGenerationPending(): boolean {

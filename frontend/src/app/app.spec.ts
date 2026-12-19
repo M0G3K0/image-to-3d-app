@@ -230,7 +230,8 @@ describe('App', () => {
     fixture.detectChanges();
 
     const jobId = 'job-generation-start';
-    const editor = fixture.debugElement.query(By.directive(MaskEditor)).componentInstance as MaskEditor;
+    const editor = fixture.debugElement.query(By.directive(MaskEditor))
+      .componentInstance as MaskEditor;
     editor.jobConfirmed.emit(jobId);
     http.expectOne(`/api/jobs/${jobId}/input`).flush({
       annotation: null,
@@ -262,7 +263,12 @@ describe('App', () => {
     const query = http.expectOne(`/api/jobs/${jobId}/executions/${executionId}`);
     expect(query.request.method).toBe('GET');
     expect(query.request.headers.get('Cache-Control')).toBe('no-store');
-    query.flush({ executionId, state: 'SUCCEEDED', resultId: 'result-generation', failureReason: null });
+    query.flush({
+      executionId,
+      state: 'SUCCEEDED',
+      resultId: 'result-generation',
+      failureReason: null,
+    });
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -285,7 +291,8 @@ describe('App', () => {
     fixture.detectChanges();
 
     const jobId = 'job-generation-busy';
-    const editor = fixture.debugElement.query(By.directive(MaskEditor)).componentInstance as MaskEditor;
+    const editor = fixture.debugElement.query(By.directive(MaskEditor))
+      .componentInstance as MaskEditor;
     editor.jobConfirmed.emit(jobId);
     http.expectOne(`/api/jobs/${jobId}/input`).flush({
       annotation: null,
