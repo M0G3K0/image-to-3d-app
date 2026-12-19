@@ -2,7 +2,6 @@ package dev.template.app.job
 
 import dev.template.app.mesh.GeometryOnlyObjExporter
 import java.nio.file.Path
-import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -24,8 +23,8 @@ class ExportAndDeleteCoordinationTest {
         val exportEnteredReader = CountDownLatch(1)
         val allowExportToFinish = CountDownLatch(1)
         val deleteAttemptedLock = CountDownLatch(1)
-        val events = Collections.synchronizedList(mutableListOf<String>())
-        val writes = ObservedCoordinator(temp, deleteAttemptedLock, events)
+        val deleteReadJob = CountDownLatch(1)
+        val writes = ObservedCoordinator(temp, deleteAttemptedLock)
         val reader = FinalizedResultReader { _, _ ->
             exportEnteredReader.countDown()
             assertTrue(allowExportToFinish.await(5, TimeUnit.SECONDS))
@@ -35,7 +34,7 @@ class ExportAndDeleteCoordinationTest {
         val jobs = object : JobRepository {
             override fun save(job: JobRecord) = Unit
             override fun findById(id: JobId): JobRecord? {
-                events += "delete-read-job"
+                deleteReadJob.countDown()
                 return job.takeIf { it.id == id }
             }
         }
@@ -60,11 +59,15 @@ class ExportAndDeleteCoordinationTest {
                 deletion.execute(jobId)
             }
             assertTrue(deleteAttemptedLock.await(5, TimeUnit.SECONDS))
+            assertTrue(
+                !deleteReadJob.await(250, TimeUnit.MILLISECONDS),
+                "書き出しデータの読み込み中に削除側がジョブを読み取った"
+            )
             allowExportToFinish.countDown()
 
             assertNotNull(export.get(5, TimeUnit.SECONDS))
             assertEquals(DeleteJobResult.DELETED, delete.get(5, TimeUnit.SECONDS))
-            assertTrue(events.indexOf("export-lock-released") < events.indexOf("delete-read-job"), events.toString())
+            assertTrue(deleteReadJob.await(5, TimeUnit.SECONDS))
         } finally {
             allowExportToFinish.countDown()
             pool.shutdownNow()
@@ -76,17 +79,12 @@ class ExportAndDeleteCoordinationTest {
 
     private class ObservedCoordinator(
         root: Path,
-        private val deleteAttempted: CountDownLatch,
-        private val events: MutableList<String>
+        private val deleteAttempted: CountDownLatch
     ) : JobWriteCoordinator {
         private val delegate = dev.template.app.storage.JobFileWriteCoordinator(root)
 
         override fun <T> withJobWriteLock(jobId: JobId, action: () -> T): T = when (Thread.currentThread().name) {
-            "issue114-export" -> try {
-                delegate.withJobWriteLock(jobId, action)
-            } finally {
-                events += "export-lock-released"
-            }
+            "issue114-export" -> delegate.withJobWriteLock(jobId, action)
             "issue114-delete" -> {
                 deleteAttempted.countDown()
                 delegate.withJobWriteLock(jobId, action)
