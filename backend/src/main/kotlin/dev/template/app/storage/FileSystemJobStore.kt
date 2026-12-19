@@ -115,11 +115,16 @@ class FileSystemJobStore(
         }
 
         return entries.sortedWith { left, right ->
-            when {
+            val timestampOrder = when {
                 left.createdAt != null && right.createdAt != null -> right.createdAt.compareTo(left.createdAt)
                 left.createdAt != null -> -1
                 right.createdAt != null -> 1
-                else -> left.jobId.value.toString().compareTo(right.jobId.value.toString())
+                else -> 0
+            }
+            if (timestampOrder != 0) {
+                timestampOrder
+            } else {
+                left.jobId.value.toString().compareTo(right.jobId.value.toString())
             }
         }
     }
