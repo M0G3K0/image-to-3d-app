@@ -358,7 +358,7 @@
 
 #### 3. API・IPCの契約
 
-版選択・undo/redoの具体的なAPI経路、要求・応答のフィールド、IPCの形式はこの仕様で固定しない。ジョブ削除はデスクトップの同一オリジンAPI `DELETE /api/jobs/{jobId}` で要求し、成功時は204、存在しない場合は404、停止未確認の実行がある場合は理由 `execution_stop_unconfirmed` を付けた409を返す。これらの応答は `Cache-Control: no-store` とする。ジョブ・実行間の通信と長時間処理の状態は[ジョブと処理の実行](job-execution.md)および[ワーカー境界と起動](worker-startup.md)に従う。
+版選択・undo/redoの具体的なAPI経路、要求・応答のフィールド、IPCの形式はこの仕様で固定しない。ジョブ削除はデスクトップの同一オリジンAPI `DELETE /api/jobs/{jobId}` で要求する。成功時は204を返す。存在しない場合は404を返す。停止未確認の実行がある場合は、理由 `execution_stop_unconfirmed` を付けた409を返す。応答には `Cache-Control: no-store` を指定する。ジョブと実行間の通信は[ジョブと処理の実行](job-execution.md)に従う。長時間処理の状態は[ワーカー境界と起動](worker-startup.md)に従う。
 
 #### 4. 状態の定義と遷移
 
