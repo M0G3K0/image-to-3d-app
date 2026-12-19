@@ -634,4 +634,6 @@ Issueを閉じるときは、理由に応じた記録を残す。
 
 確定記録はコメントの型と完了手順で支援し、Issueを閉じる判断を自動処理に含めない。未完了の子が残る親を自動でDoneにしない。スクリプトと運用文書には用途・参照先・最終確認日を残し、追加・変更時と運用の節目に見直す。
 
+外部スキルの台帳は [`docs/external-skills.md`](external-skills.md) に置き、外部スキルを採用または更新したときは、出所・固定版・最終確認日を台帳に反映する（出典: [#121の判断](https://github.com/M0G3K0/image-to-3d-app/issues/121#issuecomment-7860957650)）。
+
 出典: [#49](https://github.com/M0G3K0/image-to-3d-app/issues/49)、[#73](https://github.com/M0G3K0/image-to-3d-app/issues/73#issuecomment-7344973828)、[#130](https://github.com/M0G3K0/image-to-3d-app/issues/130#issuecomment-7679982481)、[#177](https://github.com/M0G3K0/image-to-3d-app/issues/177#issuecomment-7855971347)
