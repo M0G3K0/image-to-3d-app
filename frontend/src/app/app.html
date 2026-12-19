@@ -218,7 +218,7 @@
           class="reedit-mask-button"
           [disabled]="selectedJobInputState() !== 'ready'"
           (focus)="setActiveArea('details')"
-          (click)="startMaskReedit(jobId)"
+          (click)="startMaskReedit(jobId, $event)"
         >
           確定済みマスクを再編集
         </button>

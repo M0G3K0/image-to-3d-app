@@ -143,7 +143,8 @@ export class App implements OnInit {
     });
   }
 
-  startMaskReedit(jobId: string): void {
+  startMaskReedit(jobId: string, event: Event): void {
+    event.stopPropagation();
     this.maskEditor?.startDraftFromJob(jobId);
     this.workspaceView.set('mask');
     this.activeArea.set('workspace');

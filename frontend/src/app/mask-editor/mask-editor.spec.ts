@@ -130,7 +130,7 @@ describe('MaskEditor', () => {
 
     fixture.componentInstance.startDraftFromJob('job-source');
     fixture.detectChanges();
-    await fixture.whenStable();
+    await waitForRestore(fixture);
     fixture.detectChanges();
 
     expect(api.createDraftFromJob).toHaveBeenCalledWith('job-source');
