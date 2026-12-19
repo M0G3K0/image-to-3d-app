@@ -149,6 +149,7 @@ class JobListSelectionFlowIntegrationTest {
             post("/api/drafts/from-job/${sourceJobId.value}")
                 .header(HttpHeaders.ORIGIN, origin)
         ).andExpect(status().isCreated)
+            .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
             .andReturn()
             .response
             .contentAsString
@@ -162,7 +163,6 @@ class JobListSelectionFlowIntegrationTest {
                 .contentType(MediaType.IMAGE_PNG)
                 .content(editedMask)
         ).andExpect(status().isCreated)
-            .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
             .andReturn()
             .response
             .contentAsString
