@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>画像への説明（注記）と、複数画像＋画像ごとの説明</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3, h4 { line-height: 1.35; font-weight: 600; color: #1f2328; }
+    h1 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .75rem; border-bottom: 1px solid #d0d7de; padding-bottom: .35rem; font-size: 1.125rem; }
+    h3, h4 { margin: 1.1rem 0 .5rem; font-size: 1rem; }
+    a { color: #0969da; text-decoration: underline; text-underline-offset: .18em; }
+    a:hover { text-decoration-thickness: .12em; }
+    a:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 2px; }
+    q { quotes: "「" "」" "『" "』"; }
+    ::selection { color: #1f2328; background: #ddf4ff; }
+    .muted { color: #656d76; font-size: .925rem; }
+    article, .panel { min-width: 0; margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+    .evidence-card { border-color: #d0d7de; }
+    .action-panel { border-color: #9a6700; background: #fff8c5; }
+    dl { min-width: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .45rem .75rem; margin: 0; }
+    dt { font-weight: 600; color: #656d76; }
+    dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    dd:has(figure) { grid-column: 1 / -1; margin-top: .35rem; }
+    code { overflow-wrap: anywhere; word-break: break-word; background: #afb8c133; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+    img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+    figure { margin: .5rem 0 0; }
+    #opening-note { margin: 1.25rem 0; padding: .75rem 1rem; background: #fff8c5; border: 1px solid #d4a72c66; border-left: 4px solid #9a6700; border-radius: 6px; font-size: .95rem; }
+    #requirement-coverage .dod-coverage { width: 100%; margin: .75rem 0; border-collapse: collapse; table-layout: fixed; }
+    #requirement-coverage .dod-coverage th, #requirement-coverage .dod-coverage td { padding: .5rem; border: 1px solid #d0d7de; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    #requirement-coverage .dod-coverage th:nth-child(2) { width: 5.5rem; }
+    figcaption { margin-top: .4rem; color: #656d76; font-size: .875rem; }
+    time { font-variant-numeric: tabular-nums; color: #656d76; }
+    @media (max-width: 640px) {
+      body { padding: 1rem .85rem 3rem; }
+      h1 { font-size: 1.3rem; }
+      dl { display: block; }
+      dd { margin: 0 0 .65rem; }
+    }
+  </style>
+</head>
+<body data-report-kind="completion" data-action-needed="false" data-visual-change="false">
+  <header>
+    <h1 id="report-title"><span class="formal-title">画像への説明（注記）と、複数画像＋画像ごとの説明</span>（<a class="issue-number" href="https://github.com/M0G3K0/image-to-3d-app/issues/93">#93</a>）</h1>
+  </header>
+  <main>
+    <section id="background">
+      <h2>背景</h2>
+      <p>画像の左右や裏表を誤認する場面を、利用者が書く情報で補えるようにする提案から始まった。第一版の説明欄とジョブ記録を実装するにあたり、保存先・制限・画面位置を着手前に決める必要があった。</p>
+    </section>
+    <section id="purpose">
+      <h2>目的</h2>
+      <p>説明の契約を仕様と実装に反映し、入力画像について利用者が書いた説明を確定後のジョブ記録に残して読み返せるようにする。</p>
+    </section>
+    <section id="work-done">
+      <h2>やったこと</h2>
+      <ul id="work-items">
+        <li class="work-item">下書きからジョブ記録へ引き継ぐ方法、文字数と空欄の扱いを仕様に記録 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="work-item">マスク編集画面に説明欄と記録用の注意文を置き、ジョブ画面では読み取り専用で表示 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="work-item">確定時に説明をジョブへ独立コピーし、確定後の変更を防止。読取経路とテストも追加 <a href="#evidence-3">[証跡3]</a></li>
+      </ul>
+    </section>
+    <section id="completion-evidence">
+      <h2>完了の根拠</h2>
+      <ul>
+        <li class="completion-item" data-proof-kind="other">三者判断で決めた保存契約・制限・画面配置が仕様へ反映されたことを照合 <a href="#evidence-1">[証跡1]</a></li>
+        <li class="completion-item" data-proof-kind="other">画面差分で入力欄と説明の読み取り専用表示を確認 <a href="#evidence-2">[証跡2]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">保存・確定・読み戻しテストでジョブ記録への引き継ぎを確認 <a href="#evidence-3">[証跡3]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">フロントエンドテスト49件、Prettier、本番ビルドが成功。初期バンドルサイズ警告は951.80 kB <a href="#evidence-4">[証跡4]</a></li>
+        <li class="completion-item" data-proof-kind="tests-ci">ローカルのバックエンドテストは未実施。CIではバックエンドテストとビルドを含む関連ジョブが成功 <a href="#evidence-5">[証跡5]</a></li>
+        <li class="completion-item" data-proof-kind="other">自動レビューは実装コミットで指摘なし。後続の文書修正2件は再レビューなし <a href="#evidence-6">[証跡6]</a></li>
+      </ul>
+    </section>
+    <p id="opening-note">関連PR: <a href="https://github.com/M0G3K0/image-to-3d-app/pull/364">PR #364</a>はマージ済み。対象外: 説明を生成・自動補正へ使うこと、複数画像を扱うこと。未実施: ローカルのバックエンドテスト、独立したセキュリティレビュー。</p>
+    <section id="evidence-details">
+      <h2>証跡</h2>
+      <article class="evidence-card">
+        <h3 id="evidence-1" data-proof-kind="other">三者判断と仕様の対応</h3>
+        <dl>
+          <dt>やり方</dt><dd>三者判断コメントと、マージ後の仕様書の説明契約を照合</dd>
+          <dt>結果</dt><dd>下書きで編集し確定時に独立コピー。最大500文字、改行可、空白のみは説明なし、HTMLとして解釈しない</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/93#issuecomment-7856893775">三者判断記録</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/812e9a2a01684a0b4a2b437aab004e7c561aba69/docs/specs/image-input-preprocessing.md">仕様書</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-2" data-proof-kind="other">説明欄とジョブ画面</h3>
+        <dl>
+          <dt>やり方</dt><dd>PR差分とフロントエンドの画面変更を確認</dd>
+          <dt>結果</dt><dd>入力画像のそばに説明欄と記録用の注意文を追加。保存済み説明は画像と並べて読み取り専用表示</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/364">PR #364</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-3" data-proof-kind="tests-ci">保存・確定・読み戻し</h3>
+        <dl>
+          <dt>やり方</dt><dd>下書き保存、マスク確定、ジョブ入力読取に関するテストとPR差分を確認</dd>
+          <dt>結果</dt><dd>説明をジョブ記録へコピーして読み戻せる。確定後のジョブ側説明は変更できない</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/364">PR #364</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-4" data-proof-kind="tests-ci">フロントエンド検証</h3>
+        <dl>
+          <dt>やり方</dt><dd>PR報告とCIのフロントエンドジョブを照合</dd>
+          <dt>結果</dt><dd>テスト49件、Prettier、本番ビルドが成功。初期バンドルは951.80 kBで警告</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50420223844">CI結果</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/364">PR #364</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-5" data-proof-kind="tests-ci">バックエンドCI</h3>
+        <dl>
+          <dt>やり方</dt><dd>マージ前のCIにあるバックエンドジョブとPRの検証報告を確認</dd>
+          <dt>結果</dt><dd>CIでPythonテストとGradleのテスト・bootJarが成功。ローカルではJDKがなく未実施</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50420223844">CI結果</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/pull/364">PR #364</a></dd>
+        </dl>
+      </article>
+      <article class="evidence-card">
+        <h3 id="evidence-6" data-proof-kind="other">レビューと実装境界</h3>
+        <dl>
+          <dt>やり方</dt><dd>Codexレビュー記録、後続コミット差分、仕様書の境界記述を確認</dd>
+          <dt>結果</dt><dd>25477ecへの自動レビューは指摘なし。後続2コミットは文書lint修正のみで再レビューなし。説明は生成・候補推定・自動補正へ渡さない</dd>
+          <dt>記録</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/pull/364#issuecomment-7857573509">自動レビュー記録</a>・<a href="https://github.com/M0G3K0/image-to-3d-app/blob/812e9a2a01684a0b4a2b437aab004e7c561aba69/docs/specs/image-input-preprocessing.md">仕様書</a></dd>
+        </dl>
+      </article>
+    </section>
+    <section id="supplemental-info">
+      <h2>補足情報</h2>
+      <p id="po-done-decision"><strong>PO判断:</strong> 2026-12-19時点でIssueはOpen。POが確認HTMLと一次資料を見てDone判断を行う。</p>
+      <div id="pull-request-status">
+        <h3>関係するPR</h3>
+        <ul><li><a href="https://github.com/M0G3K0/image-to-3d-app/pull/364">PR #364</a>はマージ済み（squashコミット <a href="https://github.com/M0G3K0/image-to-3d-app/commit/812e9a2a01684a0b4a2b437aab004e7c561aba69">812e9a2</a>）。</li></ul>
+      </div>
+      <p id="out-of-scope">今回の対象外: 説明を生成へ反映すること、複数画像と各画像の説明を扱うこと。いずれも残件として扱う。</p>
+      <section id="requirement-coverage">
+        <h3>対象Issueの要件と扱い</h3>
+        <table id="dod-coverage-93" class="dod-coverage" data-issue-number="93">
+          <thead><tr><th scope="col">完了条件</th><th scope="col">判定</th><th scope="col">根拠</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="dod-condition">入力画像に自由記述の説明を書ける欄がある。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/364">PR #364</a>の画面差分とフロントエンドテスト</td>
+            </tr>
+            <tr>
+              <td class="dod-condition">説明がジョブの記録として保存され、後から読み戻せる。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/pull/364">PR #364</a>の保存・確定・読取テスト、CI</td>
+            </tr>
+            <tr>
+              <td class="dod-condition">説明は生成・自動補正には使わない（第一版の範囲外）。</td>
+              <td class="dod-status">満たした</td>
+              <td class="dod-evidence"><a href="https://github.com/M0G3K0/image-to-3d-app/blob/812e9a2a01684a0b4a2b437aab004e7c561aba69/docs/specs/image-input-preprocessing.md">仕様書</a>の境界記録とPR差分</td>
+            </tr>
+          </tbody>
+        </table>
+        <ul>
+          <li><a class="issue-reference" href="https://github.com/M0G3K0/image-to-3d-app/issues/93">Issue #93の確定事項</a>: 三者判断を実装前に記録。説明欄は入力画像のそばに置き、「この説明は記録用で、第一版の生成には使いません」と表示。ジョブ側では読み取り専用とする。</li>
+        </ul>
+      </section>
+      <dl>
+        <dt>依頼者と受注者</dt><dd>シグマ（Muse）からCodexへの依頼</dd>
+        <dt>HTML作成者</dt><dd>Codex（実装担当）</dd>
+        <dt>役割</dt><dd>シグマは進行管理担当、ひかこはPO、Codexは実装担当</dd>
+        <dt>正本の版</dt><dd>squashコミット 812e9a2a01684a0b4a2b437aab004e7c561aba69</dd>
+        <dt>一次資料</dt><dd><a href="https://github.com/M0G3K0/image-to-3d-app/issues/93">Issue #93</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/issues/93#issuecomment-7856893775">三者判断記録</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/pull/364">PR #364</a>、<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50420223844">CI</a></dd>
+      </dl>
+      <h3>初見チェックやレビューで出た指摘</h3>
+      <ul id="feedback-findings" data-findings="none"><li>初見チェックは未実施。自動コードレビューは指摘なし。</li></ul>
+      <h3>実際に起きたこと</h3>
+      <ol>
+        <li><time datetime="2026-12-19T00:02:26Z">2026-12-19 00:02 UTC</time> — 説明の保存先・上限・画面配置を三者判断として記録。<a href="https://github.com/M0G3K0/image-to-3d-app/issues/93#issuecomment-7856893775">判断記録</a></li>
+        <li><time datetime="2026-12-19T00:41:24Z">2026-12-19 00:41 UTC</time> — 自動コードレビューが実装コミット25477ecを対象に完了し、指摘なし。<a href="https://github.com/M0G3K0/image-to-3d-app/pull/364#issuecomment-7857573509">レビュー記録</a></li>
+        <li><time datetime="2026-12-19T00:45:57Z">2026-12-19 00:45 UTC</time> — 後続の文書修正コミットを含むCIが成功。<a href="https://github.com/M0G3K0/image-to-3d-app/actions/runs/50420223844">CI実行</a></li>
+        <li><time datetime="2026-12-19T00:50:18Z">2026-12-19 00:50 UTC</time> — 対象PRをsquashマージ。マージ時点で担当者は未設定。<a href="https://github.com/M0G3K0/image-to-3d-app/pull/364">PR #364</a></li>
+      </ol>
+      <ul>
+        <li>自動レビュー後の2コミットは文書lint修正のみ。差分はシグマが確認し、再レビューは行われていない。</li>
+        <li>ローカルのバックエンドテストはJDKがなく未実施だが、CIではバックエンドテストとビルドが成功。</li>
+        <li>独立したセキュリティレビューは未実施。</li>
+        <li>初期バンドルサイズ警告は951.80 kB。説明の生成利用と複数画像の扱いは今回の範囲外で、残件である。</li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>
