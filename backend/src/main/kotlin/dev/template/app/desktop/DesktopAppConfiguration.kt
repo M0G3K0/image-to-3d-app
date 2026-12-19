@@ -8,6 +8,7 @@ import dev.template.app.preprocessing.DraftMaskCandidateService
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.ApplicationArguments
 import org.springframework.boot.ApplicationRunner
+import org.springframework.boot.web.servlet.FilterRegistrationBean
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -19,6 +20,13 @@ import java.nio.file.Path
 @Configuration
 @Profile("desktop")
 class DesktopAppConfiguration {
+    @Bean
+    fun localApiProtectionFilter(lifecycle: DesktopAppLifecycle): FilterRegistrationBean<LocalApiProtectionFilter> =
+        FilterRegistrationBean(LocalApiProtectionFilter { lifecycle.status()?.backendAddress }).apply {
+            addUrlPatterns("/*")
+            order = 0
+        }
+
     @Bean
     fun ownedWorkerStarter(
         @Value("\${app.home}") appHome: Path,

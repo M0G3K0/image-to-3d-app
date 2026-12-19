@@ -7,6 +7,7 @@ import java.net.InetSocketAddress
 import java.nio.file.Path
 import java.time.Duration
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -16,8 +17,47 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class WorkerExecutionClientTest {
+    @Test
+    fun `秘密値をX-Worker-Tokenヘッダーだけで送信しURLへ含めない`(@TempDir directory: Path) {
+        val secret = ByteArray(32) { (it + 1).toByte() }
+        val token = java.util.HexFormat.of().formatHex(secret)
+        val requests = CopyOnWriteArrayList<Pair<String, String?>>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/executions") { exchange ->
+            requests += exchange.requestURI.toString() to exchange.requestHeaders.getFirst("X-Worker-Token")
+            if (exchange.requestMethod == "POST") {
+                val id = UUID.nameUUIDFromBytes("worker-secret-header".toByteArray())
+                val body = """{"executionId":"$id","status":"RUNNING","outputReferences":[],"outputFormatIdentifier":null,"appliedConditions":{},"failureReason":null}""".toByteArray()
+                exchange.responseHeaders.add("Content-Type", "application/json")
+                exchange.sendResponseHeaders(202, body.size.toLong())
+                exchange.responseBody.use { it.write(body) }
+            } else {
+                exchange.sendResponseHeaders(404, -1)
+                exchange.close()
+            }
+        }
+        server.start()
+        val id = ExecutionId(UUID.nameUUIDFromBytes("worker-secret-header".toByteArray()))
+        val request = WorkerExecutionWorkspaces(directory).create(id, emptyMap()).request(ProcessingKind("generation"))
+        val client = WorkerExecutionClient(server.address.port, secret)
+        try {
+            assertIs<WorkerInquiry.NotFound>(client.inquire(id))
+            assertIs<WorkerSubmission.Accepted>(client.submit(request))
+            assertEquals(2, requests.size)
+            requests.forEach { (uri, suppliedToken) ->
+                assertTrue(uri == "/executions" || uri == "/executions/${id.value}")
+                assertEquals(token, suppliedToken)
+                assertTrue(!uri.contains(token))
+            }
+        } finally {
+            client.close()
+            server.stop(0)
+        }
+    }
+
     @Test
     fun `Pythonワーカーが受付状態を実行IDで返す`(@TempDir directory: Path) {
         WorkerProcess.start(Path.of("..", "worker")).use { worker ->
