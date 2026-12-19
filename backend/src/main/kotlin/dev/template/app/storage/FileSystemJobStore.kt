@@ -17,6 +17,7 @@ import dev.template.app.job.FinalizedResultFile
 import dev.template.app.job.ImageReference
 import dev.template.app.job.JobExecution
 import dev.template.app.job.JobExecutionRepository
+import dev.template.app.job.JobDeletionRepository
 import dev.template.app.job.JobId
 import dev.template.app.job.JobInputSnapshot
 import dev.template.app.job.JobRecord
@@ -49,7 +50,7 @@ class FileSystemJobStore(
     private val atomicDirectoryRegistrar: AtomicDirectoryRegistrar = NioAtomicDirectoryRegistrar(),
     private val draftWrites: DraftWriteCoordinator = DraftFileWriteCoordinator(root)
 ) : JobRepository, JobExecutionRepository, CurrentVersionRepository, DraftMaskStateRepository,
-    StartupSavedStateRepository, FinalizedResultReader, DiscardUnstartedJob {
+    StartupSavedStateRepository, FinalizedResultReader, DiscardUnstartedJob, JobDeletionRepository {
     private val root = root.toAbsolutePath().normalize()
     private val jobsDirectory = this.root.resolve("jobs")
     private val draftsDirectory = this.root.resolve(DRAFTS_DIRECTORY)
@@ -65,6 +66,22 @@ class FileSystemJobStore(
     }
 
     override fun findById(id: JobId): JobRecord? = readDocument(id)?.toJobRecord()
+
+    /** 確定レシートや他ジョブには触れず、登録済みジョブの所有フォルダだけを物理削除する。 */
+    override fun deleteJobData(jobId: JobId): Boolean = writes.withJobWriteLock(jobId) {
+        rejectSymbolicLink(root, "管理ルート")
+        rejectSymbolicLink(jobsDirectory, "ジョブ管理フォルダ")
+        val directory = jobDirectory(jobId)
+        rejectSymbolicLink(directory, "ジョブフォルダ")
+        if (!Files.exists(directory, NOFOLLOW_LINKS)) return@withJobWriteLock false
+        if (!Files.isDirectory(directory, NOFOLLOW_LINKS)) {
+            throw IOException("ジョブフォルダが通常のフォルダではない: $directory")
+        }
+        // 未登録・破損した領域をジョブとして推測して消さない。
+        if (readDocument(jobId) == null) return@withJobWriteLock false
+        deleteTree(directory)
+        true
+    }
 
     /** 下書き確定の失敗補償として、実行・結果を持たない新規ジョブだけを取り除く。 */
     override fun execute(jobId: JobId) = writes.withJobWriteLock(jobId) {

@@ -12,6 +12,8 @@ import dev.template.app.job.FinalizedResultReader
 import dev.template.app.job.ExportSelectedVersionAsObj
 import dev.template.app.mesh.GeometryOnlyObjExporter
 import dev.template.app.job.JobExecutionRepository
+import dev.template.app.job.JobDeletionRepository
+import dev.template.app.job.DeleteJob
 import dev.template.app.job.JobInputAssetRepository
 import dev.template.app.job.JobRepository
 import dev.template.app.job.JobWriteCoordinator
@@ -73,6 +75,14 @@ class JobStorageConfiguration {
 
     @Bean
     fun getStorageUsage(reader: StorageUsageReader) = GetStorageUsage(reader)
+
+    @Bean
+    fun deleteJob(
+        jobs: JobRepository,
+        executions: JobExecutionRepository,
+        deletion: JobDeletionRepository,
+        writes: JobWriteCoordinator
+    ) = DeleteJob(jobs, executions, deletion, writes)
 
     @Bean
     fun prepareGeneratedInput(store: FileSystemJobStore) = PrepareGeneratedInput(store)
@@ -149,8 +159,9 @@ class JobStorageConfiguration {
     @Bean
     fun exportSelectedVersionAsObj(
         results: FinalizedResultReader,
-        exporter: GeometryOnlyObjExporter
-    ) = ExportSelectedVersionAsObj(results, exporter)
+        exporter: GeometryOnlyObjExporter,
+        writes: JobWriteCoordinator
+    ) = ExportSelectedVersionAsObj(results, exporter, writes)
 
     @Bean
     fun getMeshVersion(results: FinalizedResultReader) = GetMeshVersion(results)
