@@ -242,8 +242,9 @@ describe('App', () => {
     fixture.detectChanges();
 
     const root = fixture.nativeElement as HTMLElement;
-    const button = Array.from(root.querySelectorAll<HTMLButtonElement>('button'))
-      .find((candidate) => candidate.textContent?.includes('生成を開始'));
+    const button = Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find(
+      (candidate) => candidate.textContent?.includes('生成を開始'),
+    );
     expect(button?.disabled).toBe(false);
     button?.click();
     fixture.detectChanges();

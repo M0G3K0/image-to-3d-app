@@ -37,13 +37,13 @@ class GenerationExecutionControllerTest {
         ).andExpect(status().isAccepted)
             .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
             .andExpect(content().string(org.hamcrest.Matchers.containsString("\"executionId\":\"$requestId\"")))
-            .andExpect(content().string(org.hamcrest.Matchers.containsString("\"state\":\"RUNNING\"")))
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("\"state\":\"RUNNING\")))
 
         fixture.mvc.perform(
             get("/api/jobs/${fixture.jobId.value}/executions/$requestId")
         ).andExpect(status().isOk)
             .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
-            .andExpect(content().string(org.hamcrest.Matchers.containsString("\"executionId\":\"$requestId\"")))
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("\"executionId\":\"$requestId\")))
     }
 
     @Test

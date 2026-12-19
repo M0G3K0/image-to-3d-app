@@ -26,11 +26,11 @@ class StartGenerationExecutionTest {
         val requestId = executionId(1)
         val repositories = MemoryRepositories(job(1))
         val worker = MemoryWorker(
-            submit = { request ->
+            onSubmit = { request ->
                 assertEquals(requestId, request.executionId)
                 WorkerSubmission.Accepted(snapshot(requestId, WorkerExecutionState.RUNNING))
             },
-            inquire = { id -> WorkerInquiry.Found(snapshot(id, WorkerExecutionState.RUNNING)) }
+            onInquire = { id -> WorkerInquiry.Found(snapshot(id, WorkerExecutionState.RUNNING)) }
         )
         val service = service(root, repositories, worker)
 
@@ -51,8 +51,8 @@ class StartGenerationExecutionTest {
     fun `同じジョブの未終端実行があれば別IDの生成を拒否する`(@TempDir root: Path) {
         val repositories = MemoryRepositories(job(2))
         val worker = MemoryWorker(
-            submit = { request -> WorkerSubmission.Accepted(snapshot(request.executionId, WorkerExecutionState.RUNNING)) },
-            inquire = { id -> WorkerInquiry.Found(snapshot(id, WorkerExecutionState.RUNNING)) }
+            onSubmit = { request -> WorkerSubmission.Accepted(snapshot(request.executionId, WorkerExecutionState.RUNNING)) },
+            onInquire = { id -> WorkerInquiry.Found(snapshot(id, WorkerExecutionState.RUNNING)) }
         )
         val service = service(root, repositories, worker)
         service.start(repositories.job.id, executionId(2))
@@ -70,8 +70,8 @@ class StartGenerationExecutionTest {
         val requestId = executionId(4)
         val repositories = MemoryRepositories(job(4))
         val worker = MemoryWorker(
-            submit = { WorkerSubmission.AcceptanceUnknown(requestId) },
-            inquire = { WorkerInquiry.NotFound(it) }
+            onSubmit = { WorkerSubmission.AcceptanceUnknown(requestId) },
+            onInquire = { WorkerInquiry.NotFound(it) }
         )
         val service = service(root, repositories, worker)
 
@@ -89,8 +89,8 @@ class StartGenerationExecutionTest {
         val requestId = executionId(5)
         val repositories = MemoryRepositories(job(5))
         val worker = MemoryWorker(
-            submit = { WorkerSubmission.Rejected("busy") },
-            inquire = { WorkerInquiry.NotFound(it) }
+            onSubmit = { WorkerSubmission.Rejected("busy") },
+            onInquire = { WorkerInquiry.NotFound(it) }
         )
         val service = service(root, repositories, worker)
 
@@ -156,20 +156,20 @@ class StartGenerationExecutionTest {
     private fun uuid(id: Int) = UUID(0, id.toLong())
 
     private class MemoryWorker(
-        private val submit: (WorkerExecutionRequest) -> WorkerSubmission,
-        private val inquire: (ExecutionId) -> WorkerInquiry
+        private val onSubmit: (WorkerExecutionRequest) -> WorkerSubmission,
+        private val onInquire: (ExecutionId) -> WorkerInquiry
     ) : WorkerExecutionGateway {
         var submitCount = 0
         var inquiryCount = 0
 
         override fun submit(request: WorkerExecutionRequest): WorkerSubmission {
             submitCount++
-            return submit(request)
+            return onSubmit(request)
         }
 
         override fun inquire(executionId: ExecutionId): WorkerInquiry {
             inquiryCount++
-            return inquire(executionId)
+            return onInquire(executionId)
         }
     }
 

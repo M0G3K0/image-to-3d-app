@@ -176,10 +176,12 @@ export class App implements OnInit, OnDestroy {
   }
 
   canStartGeneration(): boolean {
-    return this.selectedJobInputState() === 'ready' &&
+    return (
+      this.selectedJobInputState() === 'ready' &&
       this.currentVersionState() === 'ready' &&
       this.currentVersionId() === null &&
-      !this.isGenerationPending();
+      !this.isGenerationPending()
+    );
   }
 
   startGeneration(jobId: string, event: Event): void {
@@ -216,12 +218,16 @@ export class App implements OnInit, OnDestroy {
           }
           if (failure.status === 400 || failure.status === 403 || failure.status === 404) {
             this.generationState.set('IDLE');
-            this.generationMessage.set('生成を開始できませんでした。ジョブの状態と接続を確認してください。');
+            this.generationMessage.set(
+              '生成を開始できませんでした。ジョブの状態と接続を確認してください。',
+            );
             return;
           }
           // 応答が失われてもPOSTを再送せず、同じ実行IDを照会する。
           this.generationState.set('OUTCOME_UNKNOWN');
-          this.generationMessage.set('受付結果を確認できません。再送せず、同じ実行IDを再照会します。');
+          this.generationMessage.set(
+            '受付結果を確認できません。再送せず、同じ実行IDを再照会します。',
+          );
           this.refreshGeneration(jobId, executionId);
         },
       });
@@ -230,10 +236,9 @@ export class App implements OnInit, OnDestroy {
   private refreshGeneration(jobId: string, executionId: string): void {
     if (!this.isCurrentGeneration(jobId, executionId)) return;
     this.http
-      .get<GenerationExecutionResponse>(
-        `/api/jobs/${jobId}/executions/${executionId}`,
-        { headers: { 'Cache-Control': 'no-store' } },
-      )
+      .get<GenerationExecutionResponse>(`/api/jobs/${jobId}/executions/${executionId}`, {
+        headers: { 'Cache-Control': 'no-store' },
+      })
       .subscribe({
         next: (response) => {
           if (!this.isCurrentGeneration(jobId, executionId)) return;
@@ -248,7 +253,9 @@ export class App implements OnInit, OnDestroy {
         error: () => {
           if (!this.isCurrentGeneration(jobId, executionId)) return;
           this.generationState.set('OUTCOME_UNKNOWN');
-          this.generationMessage.set('実行状態を確認できません。再送せず、同じ実行IDを再照会します。');
+          this.generationMessage.set(
+            '実行状態を確認できません。再送せず、同じ実行IDを再照会します。',
+          );
           this.generationPollTimer = setTimeout(
             () => this.refreshGeneration(jobId, executionId),
             1000,
@@ -318,10 +325,12 @@ export class App implements OnInit, OnDestroy {
   }
 
   private isGenerationPending(): boolean {
-    return this.generationState() === 'SUBMITTING' ||
+    return (
+      this.generationState() === 'SUBMITTING' ||
       this.generationState() === 'RUNNING' ||
       this.generationState() === 'OUTCOME_UNKNOWN' ||
-      this.generationState() === 'UNTRACKABLE';
+      this.generationState() === 'UNTRACKABLE'
+    );
   }
 
   private clearGenerationPoll(): void {
