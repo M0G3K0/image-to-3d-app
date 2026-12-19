@@ -987,5 +987,4 @@ describe('App', () => {
     expect(fixture.componentInstance.canStartGeneration()).toBe(false);
     fixture.destroy();
   });
-
 });
