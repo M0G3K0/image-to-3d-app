@@ -43,7 +43,7 @@ class GenerationExecutionControllerTest {
             get("/api/jobs/${fixture.jobId.value}/executions/$requestId")
         ).andExpect(status().isOk)
             .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
-            .andExpect(content().string(org.hamcrest.Matchers.containsString("\"executionId\":\"$requestId\")))
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("\"executionId\":\"$requestId\"")))
     }
 
     @Test

@@ -192,65 +192,69 @@ export class App implements OnInit, OnDestroy {
     this.generationJobId.set(jobId);
     this.generationState.set('SUBMITTING');
     this.generationMessage.set('生成の受付を確認しています。');
-    this.http.post<GenerationExecutionResponse>(
-      `/api/jobs/${jobId}/generation`,
-      { executionId },
-      { headers: { 'Cache-Control': 'no-store' } },
-    ).subscribe({
-      next: (response) => {
-        if (!this.isCurrentGeneration(jobId, executionId)) return;
-        this.applyGenerationResponse(response);
-        if (this.isGenerationPending()) this.refreshGeneration(jobId, executionId);
-      },
-      error: (failure: HttpErrorResponse) => {
-        if (!this.isCurrentGeneration(jobId, executionId)) return;
-        const reason = failure.error?.reason;
-        if (failure.status === 409 && reason) {
-          const state =
-            reason === 'worker_busy' || reason === 'worker_rejected' ? 'FAILED' : 'IDLE';
-          this.generationState.set(state);
-          this.generationMessage.set(this.generationRejectionMessage(reason));
-          return;
-        }
-        if (failure.status === 400 || failure.status === 403 || failure.status === 404) {
-          this.generationState.set('IDLE');
-          this.generationMessage.set('生成を開始できませんでした。ジョブの状態と接続を確認してください。');
-          return;
-        }
-        // 応答が失われてもPOSTを再送せず、同じ実行IDを照会する。
-        this.generationState.set('OUTCOME_UNKNOWN');
-        this.generationMessage.set('受付結果を確認できません。再送せず、同じ実行IDを再照会します。');
-        this.refreshGeneration(jobId, executionId);
-      },
-    });
+    this.http
+      .post<GenerationExecutionResponse>(
+        `/api/jobs/${jobId}/generation`,
+        { executionId },
+        { headers: { 'Cache-Control': 'no-store' } },
+      )
+      .subscribe({
+        next: (response) => {
+          if (!this.isCurrentGeneration(jobId, executionId)) return;
+          this.applyGenerationResponse(response);
+          if (this.isGenerationPending()) this.refreshGeneration(jobId, executionId);
+        },
+        error: (failure: HttpErrorResponse) => {
+          if (!this.isCurrentGeneration(jobId, executionId)) return;
+          const reason = failure.error?.reason;
+          if (failure.status === 409 && reason) {
+            const state =
+              reason === 'worker_busy' || reason === 'worker_rejected' ? 'FAILED' : 'IDLE';
+            this.generationState.set(state);
+            this.generationMessage.set(this.generationRejectionMessage(reason));
+            return;
+          }
+          if (failure.status === 400 || failure.status === 403 || failure.status === 404) {
+            this.generationState.set('IDLE');
+            this.generationMessage.set('生成を開始できませんでした。ジョブの状態と接続を確認してください。');
+            return;
+          }
+          // 応答が失われてもPOSTを再送せず、同じ実行IDを照会する。
+          this.generationState.set('OUTCOME_UNKNOWN');
+          this.generationMessage.set('受付結果を確認できません。再送せず、同じ実行IDを再照会します。');
+          this.refreshGeneration(jobId, executionId);
+        },
+      });
   }
 
   private refreshGeneration(jobId: string, executionId: string): void {
     if (!this.isCurrentGeneration(jobId, executionId)) return;
-    this.http.get<GenerationExecutionResponse>(
-      `/api/jobs/${jobId}/executions/${executionId}`,
-      { headers: { 'Cache-Control': 'no-store' } },
-    ).subscribe({
-      next: (response) => {
-        if (!this.isCurrentGeneration(jobId, executionId)) return;
-        this.applyGenerationResponse(response);
-        if (this.isGenerationPending()) {
+    this.http
+      .get<GenerationExecutionResponse>(
+        `/api/jobs/${jobId}/executions/${executionId}`,
+        { headers: { 'Cache-Control': 'no-store' } },
+      )
+      .subscribe({
+        next: (response) => {
+          if (!this.isCurrentGeneration(jobId, executionId)) return;
+          this.applyGenerationResponse(response);
+          if (this.isGenerationPending()) {
+            this.generationPollTimer = setTimeout(
+              () => this.refreshGeneration(jobId, executionId),
+              1000,
+            );
+          }
+        },
+        error: () => {
+          if (!this.isCurrentGeneration(jobId, executionId)) return;
+          this.generationState.set('OUTCOME_UNKNOWN');
+          this.generationMessage.set('実行状態を確認できません。再送せず、同じ実行IDを再照会します。');
           this.generationPollTimer = setTimeout(
             () => this.refreshGeneration(jobId, executionId),
             1000,
           );
-        }
-      },
-      error: () => {
-        if (!this.isCurrentGeneration(jobId, executionId)) return;
-        this.generationState.set('OUTCOME_UNKNOWN');
-        this.generationMessage.set('実行状態を確認できません。再送せず、同じ実行IDを再照会します。');
-        this.generationPollTimer = setTimeout(
-          () => this.refreshGeneration(jobId, executionId),
-          1000,
-        );
-      },
-    });
+        },
+      });
   }
 
   private applyGenerationResponse(response: GenerationExecutionResponse): void {
@@ -264,11 +268,12 @@ export class App implements OnInit, OnDestroy {
       return;
     }
     if (response.state === 'FAILED') {
-      const message = response.failureReason === 'worker_busy'
-        ? '別の重い処理が実行中のため、生成を開始できませんでした。'
-        : response.failureReason === 'worker_unavailable'
-          ? 'ワーカーが利用できないため、生成を開始できませんでした。'
-          : '生成に失敗しました。入力と処理状態を確認してください。';
+      const message =
+        response.failureReason === 'worker_busy'
+          ? '別の重い処理が実行中のため、生成を開始できませんでした。'
+          : response.failureReason === 'worker_unavailable'
+            ? 'ワーカーが利用できないため、生成を開始できませんでした。'
+            : '生成に失敗しました。入力と処理状態を確認してください。';
       this.generationMessage.set(message);
       return;
     }
@@ -280,9 +285,11 @@ export class App implements OnInit, OnDestroy {
       this.generationMessage.set('生成を実行中です。');
       return;
     }
-    this.generationMessage.set(response.state === 'CANCELLED'
-      ? '生成は停止を確認して中止しました。'
-      : '生成は停止を確認して中断しました。');
+    this.generationMessage.set(
+      response.state === 'CANCELLED'
+        ? '生成は停止を確認して中止しました。'
+        : '生成は停止を確認して中断しました。',
+    );
   }
 
   private generationRejectionMessage(reason: string): string {
