@@ -7,6 +7,8 @@ import threading
 import tempfile
 import time
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
 
 from worker.execution import (
@@ -102,13 +104,14 @@ class WorkerExecutionHttpTest(unittest.TestCase):
         (directory / 'inputs' / 'image.png').write_bytes(b'image')
         return str(directory)
 
-    def _request(self, method, path, body=None, server=None):
+    def _request(self, method, path, body=None, server=None, token='use-server-token'):
         target = server or self.server
         connection = http.client.HTTPConnection('127.0.0.1', target.server_port, timeout=2)
-        headers = {
-            'X-Contract-Version': CONTRACT_VERSION,
-            'X-Worker-Token': self.secret.hex(),
-        }
+        headers = {'X-Contract-Version': CONTRACT_VERSION}
+        if token == 'use-server-token':
+            token = self.secret.hex()
+        if token is not None:
+            headers['X-Worker-Token'] = token
         encoded = None if body is None else json.dumps(body).encode('utf-8')
         if encoded is not None:
             headers['Content-Type'] = 'application/json'
@@ -336,21 +339,25 @@ class WorkerExecutionHttpTest(unittest.TestCase):
         self.assertEqual(response, {'reason': 'invalid_request'})
         self.assertEqual(self.calls, [])
 
-    def test_missing_id_and_bad_credentials_are_rejected_before_execution(self):
-        status, _ = self._request('POST', '/executions', {'processingKind': 'generate'})
-        self.assertEqual(status, 400)
-        connection = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=2)
-        connection.request(
-            'POST',
-            '/executions',
-            body=json.dumps(self._body('run-unauthorized')),
-            headers={'X-Contract-Version': CONTRACT_VERSION, 'X-Worker-Token': 'wrong'},
-        )
-        response = connection.getresponse()
-        response.read()
-        connection.close()
-        self.assertEqual(response.status, 403)
+    def test_all_worker_API_routes_reject_missing_and_wrong_tokens_before_action(self):
+        output = StringIO()
+        error = StringIO()
+        with redirect_stdout(output), redirect_stderr(error):
+            for token in (None, 'distinct-invalid-token'):
+                for method, path, body in (
+                    ('POST', '/executions', self._body('run-unauthorized')),
+                    ('GET', '/executions/run-unauthorized', None),
+                    ('POST', '/shutdown', None),
+                ):
+                    status, response = self._request(method, path, body, token=token)
+                    self.assertEqual(status, 403)
+                    self.assertEqual(response, {'reason': 'forbidden'})
+
+        self.assertEqual(output.getvalue(), '')
+        self.assertEqual(error.getvalue(), '')
         self.assertEqual(self.calls, [])
+        # Unauthorized shutdown must not stop the server.
+        self.assertEqual(self._request('GET', '/executions/missing')[0], 404)
 
 
 if __name__ == '__main__':
