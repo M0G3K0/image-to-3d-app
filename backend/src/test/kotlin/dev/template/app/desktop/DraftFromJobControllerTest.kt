@@ -33,7 +33,7 @@ import kotlin.test.assertNull
 class DraftFromJobControllerTest {
     @Test
     fun `マスク確定直後で結果版がないジョブから独立した下書きを作りキャッシュしない`() {
-        val sourceJobId = JobId(uuid(1))
+        val sourceJobId = JobId(draftFromJobUuid(1))
         val drafts = MemoryDraftRepository()
         val fixture = fixture(drafts) { jobId ->
             assertEquals(sourceJobId, jobId)
@@ -66,18 +66,18 @@ class DraftFromJobControllerTest {
             )
 
         assertEquals(sourceJobId, drafts.createdFrom)
-        assertEquals(JobId(uuid(1)), sourceJobId)
+        assertEquals(JobId(draftFromJobUuid(1)), sourceJobId)
     }
 
     @Test
     fun `同一オリジン以外からの再編集要求を拒否する`() {
         val drafts = MemoryDraftRepository()
         val fixture = fixture(drafts) {
-            JobDisplayState(null, true, null, ResultId(uuid(2)))
+            JobDisplayState(null, true, null, ResultId(draftFromJobUuid(2)))
         }
 
         fixture.mvc.perform(
-            post("/api/drafts/from-job/${uuid(1)}")
+            post("/api/drafts/from-job/${draftFromJobUuid(1)}")
                 .header(HttpHeaders.ORIGIN, "http://127.0.0.1:49999")
         ).andExpect(status().isForbidden)
             .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
@@ -97,19 +97,19 @@ class DraftFromJobControllerTest {
             val fixture = fixture(drafts) {
                 JobDisplayState(
                     currentExecution = CurrentExecutionDisplay(
-                        ExecutionId(uuid(3)),
+                        ExecutionId(draftFromJobUuid(3)),
                         "generation",
                         executionStatus,
                         cancellationRequested = false
                     ),
                     hasAvailableResults = true,
                     latestExecutionProblem = null,
-                    currentVersionId = ResultId(uuid(2))
+                    currentVersionId = ResultId(draftFromJobUuid(2))
                 )
             }
 
             fixture.mvc.perform(
-                post("/api/drafts/from-job/${uuid(1)}")
+                post("/api/drafts/from-job/${draftFromJobUuid(1)}")
                     .header(HttpHeaders.ORIGIN, fixture.origin)
             ).andExpect(status().isConflict)
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("job_execution_active")))
@@ -124,7 +124,7 @@ class DraftFromJobControllerTest {
         val fixture = fixture(drafts) { throw IllegalStateException("ambiguous executions") }
 
         fixture.mvc.perform(
-            post("/api/drafts/from-job/${uuid(1)}")
+            post("/api/drafts/from-job/${draftFromJobUuid(1)}")
                 .header(HttpHeaders.ORIGIN, fixture.origin)
         ).andExpect(status().isConflict)
             .andExpect(content().string(org.hamcrest.Matchers.containsString("job_execution_state_unavailable")))
@@ -137,7 +137,7 @@ class DraftFromJobControllerTest {
         val unknownDrafts = MemoryDraftRepository()
         val unknown = fixture(unknownDrafts) { throw NoSuchElementException("missing job") }
         unknown.mvc.perform(
-            post("/api/drafts/from-job/${uuid(1)}")
+            post("/api/drafts/from-job/${draftFromJobUuid(1)}")
                 .header(HttpHeaders.ORIGIN, unknown.origin)
         ).andExpect(status().isNotFound)
             .andExpect(content().string(org.hamcrest.Matchers.containsString("job_not_found")))
@@ -145,7 +145,7 @@ class DraftFromJobControllerTest {
         val missingAssets = MemoryDraftRepository().apply { sourceInputMissing = true }
         val missing = fixture(missingAssets) { JobDisplayState(null, false, null, null) }
         missing.mvc.perform(
-            post("/api/drafts/from-job/${uuid(1)}")
+            post("/api/drafts/from-job/${draftFromJobUuid(1)}")
                 .header(HttpHeaders.ORIGIN, missing.origin)
         ).andExpect(status().isConflict)
             .andExpect(content().string(org.hamcrest.Matchers.containsString("source_input_unavailable")))
@@ -155,7 +155,7 @@ class DraftFromJobControllerTest {
         }
         val corrupt = fixture(corruptAssets) { JobDisplayState(null, false, null, null) }
         corrupt.mvc.perform(
-            post("/api/drafts/from-job/${uuid(1)}")
+            post("/api/drafts/from-job/${draftFromJobUuid(1)}")
                 .header(HttpHeaders.ORIGIN, corrupt.origin)
         ).andExpect(status().isConflict)
             .andExpect(content().string(org.hamcrest.Matchers.containsString("source_input_unavailable")))
@@ -198,9 +198,9 @@ class DraftFromJobControllerTest {
             sourceInputFailure?.let { throw it }
             createdFrom = jobId
             return DraftRecord(
-                DraftId(uuid(3)),
-                ImageReference("drafts/${uuid(3)}/original.bin"),
-                ConfirmedMaskReference("drafts/${uuid(3)}/confirmed-mask.png"),
+                DraftId(draftFromJobUuid(3)),
+                ImageReference("drafts/${draftFromJobUuid(3)}/original.bin"),
+                ConfirmedMaskReference("drafts/${draftFromJobUuid(3)}/confirmed-mask.png"),
                 2,
                 1,
                 annotation = "source note"
@@ -219,6 +219,7 @@ class DraftFromJobControllerTest {
         override fun delete(draftId: DraftId) = error("not used")
     }
 
-    private fun uuid(number: Int) =
-        UUID.fromString("00000000-0000-0000-0000-${number.toString().padStart(12, '0')}")
 }
+
+private fun draftFromJobUuid(number: Int) =
+    UUID.fromString("00000000-0000-0000-0000-${number.toString().padStart(12, '0')}")

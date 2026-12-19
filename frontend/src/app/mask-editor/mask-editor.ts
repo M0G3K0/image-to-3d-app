@@ -728,12 +728,13 @@ export class MaskEditor implements OnDestroy {
           this.setPixels(restored);
           this.maskStateReady = true;
           const maskState = response.headers.get('X-Draft-Mask-State');
-          this.message =
-            maskState === 'confirmed_copy'
-              ? '確定済みマスクの編集用コピーを開きました。必要な修正を加えてください。'
-              : response.headers.get('X-Unsaved-Edits-May-Have-Been-Lost') === 'true'
-                ? '保存済みマスクを復元しました。保存後の編集が失われた可能性があります。'
-                : '保存済みマスクを復元しました。';
+          if (maskState === 'confirmed_copy') {
+            this.message = '確定済みマスクの編集用コピーを開きました。必要な修正を加えてください。';
+          } else if (response.headers.get('X-Unsaved-Edits-May-Have-Been-Lost') === 'true') {
+            this.message = '保存済みマスクを復元しました。保存後の編集が失われた可能性があります。';
+          } else {
+            this.message = '保存済みマスクを復元しました。';
+          }
           this.notifyChange();
         } catch {
           if (generation !== this.draftLoadGeneration) return;

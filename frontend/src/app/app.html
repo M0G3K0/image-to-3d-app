@@ -216,9 +216,7 @@
           hlmBtn
           type="button"
           class="reedit-mask-button"
-          [disabled]="
-            selectedJobInputState() !== 'ready'
-          "
+          [disabled]="selectedJobInputState() !== 'ready'"
           (focus)="setActiveArea('details')"
           (click)="startMaskReedit(jobId)"
         >
