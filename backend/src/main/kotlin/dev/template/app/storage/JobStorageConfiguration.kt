@@ -28,6 +28,7 @@ import dev.template.app.job.StartJobExecution
 import dev.template.app.job.WorkerExecutionInquiry
 import dev.template.app.job.WorkerExecutionStatusReader
 import dev.template.app.preprocessing.PrepareGeneratedInput
+import dev.template.app.preprocessing.PrepareStoredJobGenerationInput
 import dev.template.app.worker.FinalizeAlignedMeshResult
 import dev.template.app.worker.FinalizeManualMeshAdjustmentResult
 import dev.template.app.worker.FinalizePolygonReductionResult
@@ -87,6 +88,14 @@ class JobStorageConfiguration {
 
     @Bean
     fun prepareGeneratedInput(store: FileSystemJobStore) = PrepareGeneratedInput(store)
+
+    @Bean
+    fun prepareStoredJobGenerationInput(
+        jobs: JobRepository,
+        assets: JobInputAssetRepository,
+        prepare: PrepareGeneratedInput,
+        store: FileSystemJobStore
+    ) = PrepareStoredJobGenerationInput(jobs, assets, prepare, store)
 
     @Bean
     fun fileSystemResultFiles(root: Path): FileSystemResultFiles = FileSystemResultFiles(root)

@@ -1,4 +1,4 @@
-import { Component, HostListener, OnInit, ViewChild, signal } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit, ViewChild, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { MaskEditor } from './mask-editor/mask-editor';
@@ -26,6 +26,24 @@ interface JobInputDisplayResponse {
   inputImageUrl: string | null;
 }
 
+type GenerationState =
+  | 'IDLE'
+  | 'SUBMITTING'
+  | 'RUNNING'
+  | 'OUTCOME_UNKNOWN'
+  | 'UNTRACKABLE'
+  | 'SUCCEEDED'
+  | 'FAILED'
+  | 'CANCELLED'
+  | 'INTERRUPTED';
+
+interface GenerationExecutionResponse {
+  executionId: string;
+  state: Exclude<GenerationState, 'IDLE' | 'SUBMITTING'>;
+  resultId: string | null;
+  failureReason: string | null;
+}
+
 type WorkspaceView = 'mesh' | 'mask';
 type ActiveArea = 'jobs' | 'workspace' | 'details' | 'info' | 'application';
 
@@ -35,7 +53,7 @@ type ActiveArea = 'jobs' | 'workspace' | 'details' | 'info' | 'application';
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })
-export class App implements OnInit {
+export class App implements OnInit, OnDestroy {
   @ViewChild(MaskEditor) private maskEditor?: MaskEditor;
   @ViewChild(MeshViewport) private meshViewport?: MeshViewport;
 
@@ -48,6 +66,10 @@ export class App implements OnInit {
   selectedJobInputState = signal<'loading' | 'ready' | 'error'>('ready');
   currentVersionId = signal<string | null>(null);
   currentVersionState = signal<'unselected' | 'loading' | 'ready' | 'error'>('unselected');
+  generationState = signal<GenerationState>('IDLE');
+  generationMessage = signal<string | null>(null);
+  generationExecutionId = signal<string | null>(null);
+  generationJobId = signal<string | null>(null);
   historyBusy = signal(false);
   workspaceView = signal<WorkspaceView>('mesh');
   activeArea = signal<ActiveArea>('workspace');
@@ -56,6 +78,7 @@ export class App implements OnInit {
   private selectionGeneration = 0;
   private currentVersionRequestGeneration = 0;
   private historyRequestGeneration = 0;
+  private generationPollTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private readonly http: HttpClient,
@@ -74,6 +97,10 @@ export class App implements OnInit {
         this.busy.set(false);
       },
     });
+  }
+
+  ngOnDestroy(): void {
+    this.clearGenerationPoll();
   }
 
   showMeshView(): void {
@@ -96,6 +123,11 @@ export class App implements OnInit {
     const selectionGeneration = ++this.selectionGeneration;
     this.historyRequestGeneration++;
     this.historyBusy.set(false);
+    this.clearGenerationPoll();
+    this.generationState.set('IDLE');
+    this.generationMessage.set(null);
+    this.generationExecutionId.set(null);
+    this.generationJobId.set(null);
     this.selectedJobId.set(jobId);
     this.selectedJobAnnotation.set(null);
     this.selectedJobInputImageUrl.set(null);
@@ -141,6 +173,171 @@ export class App implements OnInit {
         this.message.set(`ジョブ ${jobId} は選択されていますが、現在版を確認できません。`);
       },
     });
+  }
+
+  canStartGeneration(): boolean {
+    return (
+      this.selectedJobInputState() === 'ready' &&
+      this.currentVersionState() === 'ready' &&
+      this.currentVersionId() === null &&
+      !this.isGenerationPending()
+    );
+  }
+
+  startGeneration(jobId: string, event: Event): void {
+    event.stopPropagation();
+    if (!this.canStartGeneration() || this.selectedJobId() !== jobId) return;
+
+    this.clearGenerationPoll();
+    const executionId = crypto.randomUUID();
+    this.generationExecutionId.set(executionId);
+    this.generationJobId.set(jobId);
+    this.generationState.set('SUBMITTING');
+    this.generationMessage.set('生成の受付を確認しています。');
+    this.http
+      .post<GenerationExecutionResponse>(
+        `/api/jobs/${jobId}/generation`,
+        { executionId },
+        { headers: { 'Cache-Control': 'no-store' } },
+      )
+      .subscribe({
+        next: (response) => {
+          if (!this.isCurrentGeneration(jobId, executionId)) return;
+          this.applyGenerationResponse(response);
+          if (this.isGenerationPending()) this.refreshGeneration(jobId, executionId);
+        },
+        error: (failure: HttpErrorResponse) => {
+          if (!this.isCurrentGeneration(jobId, executionId)) return;
+          const reason = failure.error?.reason;
+          if (failure.status === 409 && reason) {
+            const state =
+              reason === 'worker_busy' || reason === 'worker_rejected' ? 'FAILED' : 'IDLE';
+            this.generationState.set(state);
+            this.generationMessage.set(this.generationRejectionMessage(reason));
+            return;
+          }
+          if (failure.status === 400 || failure.status === 403 || failure.status === 404) {
+            this.generationState.set('IDLE');
+            this.generationMessage.set(
+              '生成を開始できませんでした。ジョブの状態と接続を確認してください。',
+            );
+            return;
+          }
+          // 応答が失われてもPOSTを再送せず、同じ実行IDを照会する。
+          this.generationState.set('OUTCOME_UNKNOWN');
+          this.generationMessage.set(
+            '受付結果を確認できません。再送せず、同じ実行IDを再照会します。',
+          );
+          this.refreshGeneration(jobId, executionId);
+        },
+      });
+  }
+
+  private refreshGeneration(jobId: string, executionId: string): void {
+    if (!this.isCurrentGeneration(jobId, executionId)) return;
+    this.http
+      .get<GenerationExecutionResponse>(`/api/jobs/${jobId}/executions/${executionId}`, {
+        headers: { 'Cache-Control': 'no-store' },
+      })
+      .subscribe({
+        next: (response) => {
+          if (!this.isCurrentGeneration(jobId, executionId)) return;
+          this.applyGenerationResponse(response);
+          if (this.isGenerationPending()) {
+            this.generationPollTimer = setTimeout(
+              () => this.refreshGeneration(jobId, executionId),
+              1000,
+            );
+          }
+        },
+        error: () => {
+          if (!this.isCurrentGeneration(jobId, executionId)) return;
+          this.generationState.set('OUTCOME_UNKNOWN');
+          this.generationMessage.set(
+            '実行状態を確認できません。再送せず、同じ実行IDを再照会します。',
+          );
+          this.generationPollTimer = setTimeout(
+            () => this.refreshGeneration(jobId, executionId),
+            1000,
+          );
+        },
+      });
+  }
+
+  private applyGenerationResponse(response: GenerationExecutionResponse): void {
+    this.generationState.set(response.state);
+    if (response.state === 'SUCCEEDED') {
+      this.generationMessage.set('生成が完了し、結果を保存しました。');
+      if (response.resultId) {
+        this.currentVersionId.set(response.resultId);
+        this.currentVersionState.set('ready');
+      }
+      return;
+    }
+    if (response.state === 'FAILED') {
+      const message =
+        response.failureReason === 'worker_busy'
+          ? '別の重い処理が実行中のため、生成を開始できませんでした。'
+          : response.failureReason === 'worker_unavailable'
+            ? 'ワーカーが利用できないため、生成を開始できませんでした。'
+            : '生成に失敗しました。入力と処理状態を確認してください。';
+      this.generationMessage.set(message);
+      return;
+    }
+    if (response.state === 'OUTCOME_UNKNOWN' || response.state === 'UNTRACKABLE') {
+      this.generationMessage.set('生成結果を確認できません。再送せず、同じ実行IDを再照会します。');
+      return;
+    }
+    if (response.state === 'RUNNING') {
+      this.generationMessage.set('生成を実行中です。');
+      return;
+    }
+    this.generationMessage.set(
+      response.state === 'CANCELLED'
+        ? '生成は停止を確認して中止しました。'
+        : '生成は停止を確認して中断しました。',
+    );
+  }
+
+  private generationRejectionMessage(reason: string): string {
+    switch (reason) {
+      case 'job_execution_active':
+        return 'このジョブに処理中または確認できない実行があるため、生成を開始できません。';
+      case 'generation_already_completed':
+        return '成功結果のあるジョブの再生成は、現在の契約では受け付けていません。';
+      case 'confirmed_mask_empty':
+        return '確定マスクに対象がないため、生成を開始できません。';
+      case 'job_input_unavailable':
+        return '確定済みの入力を読み取れないため、生成を開始できません。';
+      case 'generation_workspace_unavailable':
+        return '生成用の実行領域を準備できませんでした。';
+      case 'worker_busy':
+        return '別の重い処理が実行中のため、生成を開始できません。';
+      case 'worker_unavailable':
+        return 'ワーカーが利用できないため、生成を開始できません。';
+      default:
+        return '生成を開始できませんでした。';
+    }
+  }
+
+  private isCurrentGeneration(jobId: string, executionId: string): boolean {
+    return this.generationJobId() === jobId && this.generationExecutionId() === executionId;
+  }
+
+  private isGenerationPending(): boolean {
+    return (
+      this.generationState() === 'SUBMITTING' ||
+      this.generationState() === 'RUNNING' ||
+      this.generationState() === 'OUTCOME_UNKNOWN' ||
+      this.generationState() === 'UNTRACKABLE'
+    );
+  }
+
+  private clearGenerationPoll(): void {
+    if (this.generationPollTimer !== undefined) {
+      clearTimeout(this.generationPollTimer);
+      this.generationPollTimer = undefined;
+    }
   }
 
   startMaskReedit(jobId: string, event: Event): void {

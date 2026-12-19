@@ -217,6 +217,112 @@ describe('App', () => {
     expect(component.activeArea()).toBe('workspace');
   });
 
+  it('生成開始を一度だけ送り、開始した実行IDを再照会して成功結果を表示する', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    http.expectOne('/api/app/status').flush({
+      state: 'RUNNING',
+      backendAddress: 'http://127.0.0.1:49152',
+      workerAddress: 'http://127.0.0.1:49153',
+    });
+    http.expectOne('/api/drafts/current').flush(null, { status: 204, statusText: 'No Content' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const jobId = 'job-generation-start';
+    const editor = fixture.debugElement.query(By.directive(MaskEditor))
+      .componentInstance as MaskEditor;
+    editor.jobConfirmed.emit(jobId);
+    http.expectOne(`/api/jobs/${jobId}/input`).flush({
+      annotation: null,
+      inputImageUrl: `/api/jobs/${jobId}/input-image`,
+    });
+    http.expectOne(`/api/jobs/${jobId}/current-version`).flush({ currentVersionId: null });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const button = Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find(
+      (candidate) => candidate.textContent?.includes('生成を開始'),
+    );
+    expect(button?.disabled).toBe(false);
+    button?.click();
+    fixture.detectChanges();
+
+    const post = http.expectOne(`/api/jobs/${jobId}/generation`);
+    expect(post.request.method).toBe('POST');
+    expect(post.request.headers.get('Cache-Control')).toBe('no-store');
+    const executionId = post.request.body.executionId as string;
+    expect(executionId.length).toBeGreaterThan(0);
+    post.flush(
+      { executionId, state: 'RUNNING', resultId: null, failureReason: null },
+      { status: 202, statusText: 'Accepted' },
+    );
+    fixture.detectChanges();
+    expect(button?.disabled).toBe(true);
+
+    const query = http.expectOne(`/api/jobs/${jobId}/executions/${executionId}`);
+    expect(query.request.method).toBe('GET');
+    expect(query.request.headers.get('Cache-Control')).toBe('no-store');
+    query.flush({
+      executionId,
+      state: 'SUCCEEDED',
+      resultId: 'result-generation',
+      failureReason: null,
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    http
+      .expectOne(`/api/jobs/${jobId}/versions/result-generation/mesh`)
+      .flush('o triangle\\nv 0 0 0\\nv 1 0 0\\nv 0 1 0\\nf 1 2 3\\n');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.generationState()).toBe('SUCCEEDED');
+    expect(fixture.componentInstance.currentVersionId()).toBe('result-generation');
+    expect(root.textContent).toContain('生成が完了し、結果を保存しました。');
+    fixture.destroy();
+  });
+
+  it('重い処理中の拒否理由を画面に表示して再送しない', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    http.expectOne('/api/app/status').flush({
+      state: 'RUNNING',
+      backendAddress: 'http://127.0.0.1:49152',
+      workerAddress: 'http://127.0.0.1:49153',
+    });
+    http.expectOne('/api/drafts/current').flush(null, { status: 204, statusText: 'No Content' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const jobId = 'job-generation-busy';
+    const editor = fixture.debugElement.query(By.directive(MaskEditor))
+      .componentInstance as MaskEditor;
+    editor.jobConfirmed.emit(jobId);
+    http.expectOne(`/api/jobs/${jobId}/input`).flush({
+      annotation: null,
+      inputImageUrl: `/api/jobs/${jobId}/input-image`,
+    });
+    http.expectOne(`/api/jobs/${jobId}/current-version`).flush({ currentVersionId: null });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const button = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button'),
+    ).find((candidate) => candidate.textContent?.includes('生成を開始'));
+    button?.click();
+    const post = http.expectOne(`/api/jobs/${jobId}/generation`);
+    post.flush({ reason: 'worker_busy' }, { status: 409, statusText: 'Conflict' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.generationState()).toBe('FAILED');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('別の重い処理が実行中');
+    http.expectNone(`/api/jobs/${jobId}/generation`);
+    fixture.destroy();
+  });
+
   it('ビュー切替時もマスク編集状態を保持する', async () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
