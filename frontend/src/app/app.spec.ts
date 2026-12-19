@@ -811,8 +811,8 @@ describe('App', () => {
     fixture.detectChanges();
 
     const root = fixture.nativeElement as HTMLElement;
-    const start = Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find(
-      (button) => button.textContent?.includes('生成を開始'),
+    const start = Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find((button) =>
+      button.textContent?.includes('生成を開始'),
     );
     start?.click();
     const post = http.expectOne(`/api/jobs/${sourceJobId}/generation`);
