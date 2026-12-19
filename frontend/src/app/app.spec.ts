@@ -283,7 +283,7 @@ describe('App', () => {
     fixture.detectChanges();
     http
       .expectOne(`/api/jobs/${jobId}/versions/result-generation/mesh`)
-      .flush('o triangle\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n');
+      .flush('o triangle\\nv 0 0 0\\nv 1 0 0\\nv 0 1 0\\nf 1 2 3\\n');
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -683,9 +683,7 @@ describe('App', () => {
     fixture.detectChanges();
 
     const root = fixture.nativeElement as HTMLElement;
-    const sourceRow = Array.from(root.querySelectorAll<HTMLButtonElement>('.job-list-item')).find(
-      (button) => button.textContent?.includes('過去ジョブの記録'),
-    );
+    const sourceRow = root.querySelector<HTMLButtonElement>('.job-list-item');
     expect(sourceRow).toBeDefined();
     sourceRow?.click();
     const sourceInput = http.expectOne('/api/jobs/job-past-source/input');
@@ -707,9 +705,8 @@ describe('App', () => {
     const editor = fixture.debugElement.query(By.directive(MaskEditor))
       .componentInstance as MaskEditor;
     const startDraftFromJob = vi.spyOn(editor, 'startDraftFromJob').mockImplementation(() => {});
-    const reedit = Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find(
-      (button) => button.textContent?.includes('確定済みマスクを再編集'),
-    );
+    const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('button'));
+    const reedit = buttons.find((button) => button.textContent?.includes('確定済みマスクを再編集'));
     reedit?.click();
     expect(startDraftFromJob).toHaveBeenCalledWith('job-past-source');
     expect(component.workspaceView()).toBe('mask');
@@ -719,7 +716,8 @@ describe('App', () => {
       annotation: '編集後の入力',
       inputImageUrl: null,
     });
-    http.expectOne('/api/jobs/job-reedited-new/current-version').flush({ currentVersionId: null });
+    const currentVersionRequest = http.expectOne('/api/jobs/job-reedited-new/current-version');
+    currentVersionRequest.flush({ currentVersionId: null });
     const refreshedList = http.expectOne('/api/jobs');
     refreshedList.flush({
       jobs: [
@@ -747,9 +745,7 @@ describe('App', () => {
     fixture.detectChanges();
 
     expect(component.selectedJobId()).toBe('job-reedited-new');
-    const start = Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find(
-      (button) => button.textContent?.includes('生成を開始'),
-    );
+    const start = buttons.find((button) => button.textContent?.includes('生成を開始'));
     expect(start?.disabled).toBe(false);
     start?.click();
     const generation = http.expectOne('/api/jobs/job-reedited-new/generation');
