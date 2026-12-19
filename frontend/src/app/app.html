@@ -209,6 +209,19 @@
             </dd>
           </div>
         </dl>
+        <p class="job-input-message">
+          処理中・確認不能・追跡不能の実行がある場合や入力を読めない場合は、確定済みマスクをコピーできません。
+        </p>
+        <button
+          hlmBtn
+          type="button"
+          class="reedit-mask-button"
+          [disabled]="selectedJobInputState() !== 'ready'"
+          (focus)="setActiveArea('details')"
+          (click)="startMaskReedit(jobId, $event)"
+        >
+          確定済みマスクを再編集
+        </button>
         @if (selectedJobInputState() === 'loading') {
           <p class="job-input-message">入力画像と説明を読み込んでいます。</p>
         } @else if (selectedJobInputState() === 'error') {

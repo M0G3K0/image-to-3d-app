@@ -220,6 +220,7 @@ class FileSystemDraftStoreTest {
         assertContentEquals(original, Files.readAllBytes(temp.resolve("drafts/${draft.id.value}/original.bin")))
         assertContentEquals(oriented, copied.readInputImage(draft.id)!!.png)
         assertContentEquals(mask, copied.readConfirmedMask(draft.id))
+        assertEquals("memo", draft.annotation)
         assertEquals(draft, copied.findById(draft.id))
         assertEquals(DraftMaskStateRestoreResult.NoSavedState, jobs.restoreDraftMaskState(draft.id))
     }

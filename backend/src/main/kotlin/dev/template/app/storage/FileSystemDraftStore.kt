@@ -54,7 +54,7 @@ class FileSystemDraftStore(
     }
 
     override fun createFromJob(jobId: JobId): DraftRecord {
-        if (jobs.findById(jobId) == null) throw NoSuchElementException("コピー元ジョブが見つからない: $jobId")
+        val source = jobs.findById(jobId) ?: throw NoSuchElementException("コピー元ジョブが見つからない: $jobId")
         val assets = jobInputAssets.findByJobId(jobId)
             ?: throw NoSuchElementException("コピー元ジョブの画像・確定マスク実体が見つからない: $jobId")
         validatePng(assets.orientedImagePng, assets.width, assets.height)
@@ -64,7 +64,8 @@ class FileSystemDraftStore(
             orientedImagePng = assets.orientedImagePng,
             confirmedMaskPng = assets.confirmedMaskPng,
             width = assets.width,
-            height = assets.height
+            height = assets.height,
+            annotation = source.input.annotation
         )
     }
 
@@ -215,7 +216,8 @@ class FileSystemDraftStore(
         orientedImagePng: ByteArray,
         confirmedMaskPng: ByteArray?,
         width: Int,
-        height: Int
+        height: Int,
+        annotation: String? = null
     ): DraftRecord {
         val originalSnapshot = originalFile.copyOf()
         val orientedSnapshot = orientedImagePng.copyOf()
@@ -229,7 +231,8 @@ class FileSystemDraftStore(
             image = ImageReference("$DRAFTS_DIRECTORY/${draftId.value}/$ORIGINAL_FILE"),
             confirmedMask = maskSnapshot?.let { ConfirmedMaskReference("$DRAFTS_DIRECTORY/${draftId.value}/$CONFIRMED_MASK_FILE") },
             width = width,
-            height = height
+            height = height,
+            annotation = annotation
         )
 
         return writes.withDraftWriteLock(draftId) {
@@ -241,7 +244,14 @@ class FileSystemDraftStore(
                 atomicFileWriter.replace(staging.resolve(ORIGINAL_FILE), originalSnapshot)
                 atomicFileWriter.replace(staging.resolve(ORIENTED_IMAGE_FILE), orientedSnapshot)
                 if (maskSnapshot != null) atomicFileWriter.replace(staging.resolve(CONFIRMED_MASK_FILE), maskSnapshot)
-                val metadata = PersistedDraft(SCHEMA_VERSION, draftId.value.toString(), width, height, maskSnapshot != null)
+                val metadata = PersistedDraft(
+                    SCHEMA_VERSION,
+                    draftId.value.toString(),
+                    width,
+                    height,
+                    maskSnapshot != null,
+                    annotation = annotation
+                )
                 atomicFileWriter.replace(staging.resolve(DRAFT_RECORD_FILE), mapper.writeValueAsBytes(metadata))
                 atomicDirectoryRegistrar.register(staging, destination)
                 try {

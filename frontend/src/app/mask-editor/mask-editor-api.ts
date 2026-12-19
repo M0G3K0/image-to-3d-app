@@ -39,6 +39,10 @@ export interface DraftAnnotationResponse {
 export class MaskEditorApi {
   constructor(private readonly http: HttpClient) {}
 
+  createDraftFromJob(jobId: string): Observable<DraftImageCreated> {
+    return this.http.post<DraftImageCreated>(`/api/drafts/from-job/${jobId}`, {});
+  }
+
   createDraft(prepared: PreparedDraftImage): Observable<DraftImageCreated> {
     const form = new FormData();
     form.append('originalFile', prepared.originalFile, prepared.originalFile.name);

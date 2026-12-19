@@ -3,6 +3,7 @@ package dev.template.app.job
 import dev.template.app.storage.DraftFileWriteCoordinator
 import dev.template.app.storage.FileSystemDraftStore
 import dev.template.app.storage.FileSystemJobInputAssetStore
+import dev.template.app.storage.JobFileWriteCoordinator
 import dev.template.app.storage.FileSystemJobStore
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
@@ -66,6 +67,67 @@ class ConfirmDraftMaskTest {
         assertEquals("右側から見た画像です。\n裏面に注目してください。", jobs.findById(result.job.id)?.input?.annotation)
         assertTrue(Files.isRegularFile(temp.resolve("drafts/.confirmed/${draft.id.value}.json")))
         assertTrue(!Files.exists(temp.resolve("drafts/${draft.id.value}/draft-mask/state.bin")))
+    }
+
+    @Test
+    fun `結果版がない確定直後のジョブから再編集し新しいジョブ入力を作る`() {
+        val jobs = FileSystemJobStore(temp)
+        val assets = FileSystemJobInputAssetStore(temp, jobs)
+        var nextDraftNumber = 20
+        val drafts = FileSystemDraftStore(
+            temp,
+            jobs,
+            assets,
+            DraftFileWriteCoordinator(temp),
+            nextDraftId = { DraftId(uuid(nextDraftNumber++)) }
+        )
+        val original = byteArrayOf(15, 16, 17)
+        val oriented = png(2, 2, BufferedImage.TYPE_INT_RGB)
+        val initialMask = png(2, 2, BufferedImage.TYPE_BYTE_GRAY, 2)
+        val sourceDraft = drafts.createFromImage(DraftImageImport(original, oriented, 2, 2))
+        val sourceJob = ConfirmDraftMask(
+            drafts,
+            RecordJobInput(jobs),
+            assets,
+            jobs,
+            jobs,
+            DraftFileWriteCoordinator(temp),
+            nextConfirmationJobId = { JobId(uuid(30)) }
+        ).execute(sourceDraft.id, initialMask).job
+
+        val reeditDraft = CreateReeditDraft(
+            drafts,
+            JobFileWriteCoordinator(temp)
+        ) { requestedJobId ->
+            assertEquals(sourceJob.id, requestedJobId)
+            // マスク確定直後は成功結果もメッシュ版もまだない。
+            JobDisplayState(null, false, null, null)
+        }.execute(sourceJob.id)
+        val editedMask = png(2, 2, BufferedImage.TYPE_BYTE_GRAY, 9)
+        jobs.saveDraftMaskState(reeditDraft.id, editedMask)
+
+        val newJob = ConfirmDraftMask(
+            drafts,
+            RecordJobInput(jobs),
+            assets,
+            jobs,
+            jobs,
+            DraftFileWriteCoordinator(temp),
+            nextConfirmationJobId = { JobId(uuid(31)) }
+        ).execute(reeditDraft.id, editedMask).job
+
+        val sourceAfter = jobs.findById(sourceJob.id)!!
+        val sourceAssets = assets.findByJobId(sourceJob.id)!!
+        val newAssets = assets.findByJobId(newJob.id)!!
+        assertTrue(newJob.id != sourceJob.id)
+        assertTrue(newJob.input.image != sourceJob.input.image)
+        assertTrue(newJob.input.confirmedMask != sourceJob.input.confirmedMask)
+        assertContentEquals(initialMask, sourceAssets.confirmedMaskPng)
+        assertContentEquals(original, sourceAssets.originalFile)
+        assertContentEquals(editedMask, newAssets.confirmedMaskPng)
+        assertContentEquals(original, newAssets.originalFile)
+        assertEquals(sourceJob.input, sourceAfter.input)
+        assertNull(drafts.findById(reeditDraft.id))
     }
 
     @Test

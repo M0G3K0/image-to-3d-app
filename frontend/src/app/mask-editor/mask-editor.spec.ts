@@ -9,6 +9,7 @@ import { MaskEditor } from './mask-editor';
 describe('MaskEditor', () => {
   type ApiMethod =
     | 'createDraft'
+    | 'createDraftFromJob'
     | 'getCurrentDraft'
     | 'getInputImage'
     | 'getAnnotation'
@@ -52,6 +53,14 @@ describe('MaskEditor', () => {
 
     api = {
       getCurrentDraft: vi.fn().mockReturnValue(of(new HttpResponse({ body: null }))),
+      createDraftFromJob: vi.fn().mockReturnValue(
+        of({
+          draftId: 'draft-copy',
+          width: 2,
+          height: 2,
+          inputImageUrl: '/api/drafts/draft-copy/input-image',
+        }),
+      ),
       createDraft: vi.fn().mockReturnValue(
         of({
           draftId: 'draft-1',
@@ -106,6 +115,28 @@ describe('MaskEditor', () => {
     restoreDescriptor(URL, 'createObjectURL', oldCreateObjectUrl);
     restoreDescriptor(URL, 'revokeObjectURL', oldRevokeObjectUrl);
     localStorage.clear();
+  });
+
+  it('確定済みジョブから複製したマスクを編集用コピーとして開く', async () => {
+    api.restoreMask.mockReturnValue(
+      of(
+        new HttpResponse<Blob>({
+          status: 200,
+          body: grayPng(2, 2, [255, 0, 0, 0]),
+          headers: new HttpHeaders({ 'X-Draft-Mask-State': 'confirmed_copy' }),
+        }),
+      ),
+    );
+
+    fixture.componentInstance.startDraftFromJob('job-source');
+    fixture.detectChanges();
+    await waitForRestore(fixture);
+    fixture.detectChanges();
+
+    expect(api.createDraftFromJob).toHaveBeenCalledWith('job-source');
+    expect(fixture.componentInstance.draftId).toBe('draft-copy');
+    expect(fixture.componentInstance.message).toContain('確定済みマスクの編集用コピー');
+    expect(fixture.componentInstance.maskStateReady).toBe(true);
   });
 
   it('候補を別に取得・表示し、採用だけで編集内容を置き換えてグレースケールPNGとして保存する', async () => {

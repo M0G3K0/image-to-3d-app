@@ -92,6 +92,25 @@ class DraftMaskEditingControllerTest {
     }
 
     @Test
+    fun `保存状態がない再編集下書きではコピー済み確定マスクを初期値として返す`() {
+        val fixture = fixture()
+        val draftId = DraftId(fixture.draftId)
+        val confirmedMask = png(2, 1, BufferedImage.TYPE_BYTE_GRAY, sample = 90)
+        fixture.drafts.records[draftId] =
+            fixture.drafts.records.getValue(draftId).copy(
+                confirmedMask = ConfirmedMaskReference("drafts/${draftId.value}/confirmed-mask.png")
+            )
+        fixture.drafts.confirmedMasks[draftId] = confirmedMask
+
+        fixture.mvc.perform(get("/api/drafts/${fixture.draftId}/mask-state"))
+            .andExpect(status().isOk)
+            .andExpect(content().contentType(MediaType.IMAGE_PNG))
+            .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+            .andExpect(header().string("X-Draft-Mask-State", "confirmed_copy"))
+            .andExpect(content().bytes(confirmedMask))
+    }
+
+    @Test
     fun `候補推定はDraftIdで受け付け同じExecutionIdを再照会する`() {
         val fixture = fixture()
         val accepted = fixture.mvc.perform(
@@ -391,6 +410,7 @@ class DraftMaskEditingControllerTest {
     private class MemoryDraftRepository : DraftRepository {
         val records = mutableMapOf<DraftId, DraftRecord>()
         val assets = mutableMapOf<DraftId, DraftInputAssets>()
+        val confirmedMasks = mutableMapOf<DraftId, ByteArray>()
         val confirmations = mutableMapOf<DraftId, JobId>()
         val pendingConfirmations = mutableMapOf<DraftId, JobId>()
         var failCleanupOnce = false
@@ -398,7 +418,7 @@ class DraftMaskEditingControllerTest {
         override fun createFromJob(jobId: JobId): DraftRecord = error("not used")
         override fun readInputImage(draftId: DraftId) = assets[draftId]?.let { DraftInputImage(it.orientedImagePng, it.width, it.height) }
         override fun readInputAssets(draftId: DraftId) = assets[draftId]
-        override fun readConfirmedMask(draftId: DraftId): ByteArray? = null
+        override fun readConfirmedMask(draftId: DraftId): ByteArray? = confirmedMasks[draftId]?.copyOf()
         override fun findById(draftId: DraftId) = records[draftId]
         override fun updateAnnotation(draftId: DraftId, annotation: String?): DraftRecord {
             val normalized = InputImageAnnotation.normalize(annotation)
@@ -424,7 +444,11 @@ class DraftMaskEditingControllerTest {
             confirmations[draftId] = jobId
             delete(draftId)
         }
-        override fun delete(draftId: DraftId) { records.remove(draftId); assets.remove(draftId) }
+        override fun delete(draftId: DraftId) {
+            records.remove(draftId)
+            assets.remove(draftId)
+            confirmedMasks.remove(draftId)
+        }
     }
 
     private class MemoryMaskStateRepository(private val drafts: DraftRepository) : DraftMaskStateRepository {
