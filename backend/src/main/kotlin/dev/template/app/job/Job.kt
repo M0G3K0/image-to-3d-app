@@ -73,6 +73,12 @@ interface JobRepository {
     fun findById(id: JobId): JobRecord?
 }
 
+/** 一つのジョブが所有するアプリ管理データを不可逆に削除する境界。 */
+fun interface JobDeletionRepository {
+    /** 対象ジョブが存在し管理記録を読める場合に、そのジョブフォルダだけを削除してtrueを返す。 */
+    fun deleteJobData(jobId: JobId): Boolean
+}
+
 /** ジョブ内で現在選択している成功版を取得・更新する境界。版の内容は変更しない。 */
 interface CurrentVersionRepository {
     /** 選択記録を復元できない場合は、登録順が最も新しい版を返す。版がなければnullを返す。 */
