@@ -68,12 +68,12 @@ class JobListSelectionFlowIntegrationTest {
         val inputAssets = FileSystemJobInputAssetStore(temp, store, jobWrites)
         val drafts = FileSystemDraftStore(temp, store, inputAssets, draftWrites)
         val sourceJobId = JobId(UUID.fromString("00000000-0000-0000-0000-000000000501"))
-        val sourceJob = RecordJobInput(store, jobWrites) { sourceJobId }.execute(
+        val recordedSourceJob = RecordJobInput(store, jobWrites) { sourceJobId }.execute(
             JobInput(ImageReference("source-image"), ConfirmedMaskReference("source-mask"), "元ジョブの注記")
         )
         val sourceMask = grayMask(255, 0)
-        inputAssets.storeForJob(
-            sourceJob.id,
+        val sourceJob = inputAssets.storeForJob(
+            recordedSourceJob.id,
             JobInputAssets(
                 originalFile = byteArrayOf(1, 2, 3),
                 orientedImagePng = rgbImage(),
