@@ -2,9 +2,20 @@ package dev.template.app.desktop
 
 import dev.template.app.worker.WorkerProcess
 import dev.template.app.worker.WorkerExecutionWorkspaces
+import dev.template.app.worker.WorkerExecutionOutputs
 import dev.template.app.job.DraftRepository
 import dev.template.app.job.DraftWriteCoordinator
+import dev.template.app.job.GenerationExecutionUseCase
+import dev.template.app.job.JobExecutionRepository
+import dev.template.app.job.JobRepository
+import dev.template.app.job.JobWriteCoordinator
+import dev.template.app.job.RecordExecutionOutcome
+import dev.template.app.job.StartGenerationExecution
+import dev.template.app.job.StartJobExecution
 import dev.template.app.preprocessing.DraftMaskCandidateService
+import dev.template.app.preprocessing.PrepareStoredJobGenerationInput
+import dev.template.app.storage.CurrentVersionPersistenceException
+import dev.template.app.storage.FinalizeExecutionResult
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.ApplicationArguments
 import org.springframework.boot.ApplicationRunner
@@ -59,6 +70,42 @@ class DesktopAppConfiguration {
         lifecycle: DesktopAppLifecycle,
         mapper: ObjectMapper
     ) = DraftMaskCandidateService(drafts, draftWrites, WorkerExecutionWorkspaces(root), lifecycle, mapper)
+
+    @Bean
+    fun generationExecutionUseCase(
+        jobs: JobRepository,
+        executions: JobExecutionRepository,
+        preparedInput: PrepareStoredJobGenerationInput,
+        startExecution: StartJobExecution,
+        outcomes: RecordExecutionOutcome,
+        resultFinalizer: FinalizeExecutionResult,
+        root: Path,
+        lifecycle: DesktopAppLifecycle,
+        writes: JobWriteCoordinator
+    ): GenerationExecutionUseCase = StartGenerationExecution(
+        jobs = jobs,
+        executions = executions,
+        prepareInput = preparedInput::execute,
+        startExecution = startExecution,
+        outcomes = outcomes,
+        workspaces = WorkerExecutionWorkspaces(root),
+        worker = lifecycle,
+        writes = writes
+    ) { snapshot, workspace ->
+        val outputs = WorkerExecutionOutputs.verify(snapshot, workspace)
+        check(outputs.files.size == 1) { "生成成功応答にはメッシュ出力が一つ必要" }
+        try {
+            resultFinalizer.execute(
+                snapshot.executionId,
+                outputs.files.single(),
+                outputs.outputFormatIdentifier,
+                outputs.appliedConditions
+            )
+        } catch (completedButCurrentSelectionFailed: CurrentVersionPersistenceException) {
+            // 出力と成功状態は確定済み。現在位置の保存失敗を生成失敗へ読み替えない。
+            completedButCurrentSelectionFailed.completedExecution
+        }
+    }
 
     @Bean
     fun desktopStartupRunner(

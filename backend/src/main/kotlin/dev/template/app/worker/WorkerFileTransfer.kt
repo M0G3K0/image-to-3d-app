@@ -37,6 +37,39 @@ class WorkerExecutionWorkspaces(private val appDataRoot: Path) {
             }
         }, executionId)
 
+    /** 受付済み実行の同じ作業領域を再照会後の出力検証に使う。作業領域は作り直さない。 */
+    fun openExisting(executionId: ExecutionId): WorkerExecutionWorkspace? {
+        val directory = workspacesRoot.resolve(executionId.value.toString()).normalize()
+        if (directory.parent != workspacesRoot) throw IOException("実行作業領域の範囲が不正")
+        if (!Files.exists(directory, NOFOLLOW_LINKS)) return null
+        if (
+            Files.isSymbolicLink(normalizedAppDataRoot) ||
+            Files.isSymbolicLink(workspacesRoot) ||
+            Files.isSymbolicLink(directory)
+        ) throw IOException("実行作業領域にシンボリックリンクがある")
+        if (!Files.isDirectory(directory, NOFOLLOW_LINKS)) throw IOException("実行作業領域が通常のフォルダではない")
+        val inputs = directory.resolve("inputs")
+        val outputs = directory.resolve("outputs")
+        if (
+            Files.isSymbolicLink(inputs) || Files.isSymbolicLink(outputs) ||
+            !Files.isDirectory(inputs, NOFOLLOW_LINKS) || !Files.isDirectory(outputs, NOFOLLOW_LINKS)
+        ) throw IOException("実行作業領域のinputs/またはoutputs/が読めない")
+        return WorkerExecutionWorkspace(executionId, directory, emptyMap(), workspacesRoot)
+    }
+
+    /** ワーカーへ未送信の作業領域だけを破棄する。呼び出し側が未送信を確認していること。 */
+    fun discardUnsubmitted(executionId: ExecutionId) {
+        val directory = workspacesRoot.resolve(executionId.value.toString()).normalize()
+        if (directory.parent != workspacesRoot) throw IOException("実行作業領域の範囲が不正")
+        if (!Files.exists(directory, NOFOLLOW_LINKS)) return
+        if (
+            Files.isSymbolicLink(normalizedAppDataRoot) ||
+            Files.isSymbolicLink(workspacesRoot) ||
+            Files.isSymbolicLink(directory)
+        ) throw IOException("実行作業領域にシンボリックリンクがある")
+        deleteOwnedDirectory(directory)
+    }
+
     private fun createInternal(inputFiles: Map<String, WorkspaceInput>, executionId: ExecutionId): WorkerExecutionWorkspace {
         require(inputFiles.keys.all(INPUT_NAME::matches)) { "入力名は1階層の安全な識別子に限る" }
         if (Files.isSymbolicLink(normalizedAppDataRoot) || Files.isSymbolicLink(workspacesRoot)) {

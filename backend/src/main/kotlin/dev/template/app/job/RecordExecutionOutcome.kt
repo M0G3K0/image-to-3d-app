@@ -42,6 +42,10 @@ class RecordExecutionOutcome(
         failureReason: ExecutionFailureReason? = null
     ): JobExecution = update(executionId) { it.fail(failureReason) }
 
+    /** ワーカー再照会で処理中を確認した当該実行を処理中へ戻す。 */
+    fun confirmRunning(executionId: ExecutionId): JobExecution =
+        update(executionId) { it.confirmRunning() }
+
     /**
      * 要求を記録した当該実行について、停止確認後に中止を確定する。
      * 要求記録がない場合や、停止前に呼び出した場合は確定しない。

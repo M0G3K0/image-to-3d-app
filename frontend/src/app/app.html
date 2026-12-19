@@ -209,6 +209,21 @@
             </dd>
           </div>
         </dl>
+        <p class="generation-controls">
+          <button
+            hlmBtn
+            type="button"
+            class="generation-start-button"
+            [disabled]="!canStartGeneration()"
+            (focus)="setActiveArea('details')"
+            (click)="startGeneration(jobId, $event)"
+          >
+            生成を開始
+          </button>
+          @if (generationMessage(); as generationStatusMessage) {
+            <span role="status" aria-live="polite">{{ generationStatusMessage }}</span>
+          }
+        </p>
         <p class="job-input-message">
           処理中・確認不能・追跡不能の実行がある場合や入力を読めない場合は、確定済みマスクをコピーできません。
         </p>

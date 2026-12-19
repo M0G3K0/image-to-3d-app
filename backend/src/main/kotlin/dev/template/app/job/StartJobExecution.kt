@@ -21,12 +21,13 @@ class StartJobExecution(
         jobId: JobId,
         processingKind: ProcessingKind,
         inputVersionId: ResultId?,
-        operationConditions: Map<String, String> = emptyMap()
+        operationConditions: Map<String, String> = emptyMap(),
+        requestedExecutionId: ExecutionId? = null
     ): JobExecution {
         return writes.withJobWriteLock(jobId) {
             val job = jobs.findById(jobId) ?: throw NoSuchElementException("ジョブが見つからない: $jobId")
             val execution = JobExecution.start(
-                nextExecutionId(),
+                requestedExecutionId ?: nextExecutionId(),
                 job,
                 processingKind,
                 inputVersionId,

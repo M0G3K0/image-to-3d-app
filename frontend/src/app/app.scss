@@ -177,6 +177,12 @@
 }
 .job-input-display h3,
 .job-input-annotation,
+.generation-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin: 0 0 0.55rem;
+}
 .job-input-message {
   margin: 0 0 0.35rem;
 }

@@ -39,7 +39,10 @@ enum class ExecutionStatus(val isTerminal: Boolean) {
 
 /** 実行失敗のうち、利用者や照合へ安全に示せる定型理由。 */
 enum class ExecutionFailureReason(val code: String) {
-    NORMAL_UNDETERMINED("normal_undetermined");
+    NORMAL_UNDETERMINED("normal_undetermined"),
+    WORKER_BUSY("worker_busy"),
+    WORKER_UNAVAILABLE("worker_unavailable"),
+    WORKER_REJECTED("worker_rejected");
 
     companion object {
         fun fromCode(code: String?): ExecutionFailureReason? =
