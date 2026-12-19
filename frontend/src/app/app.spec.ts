@@ -762,4 +762,119 @@ describe('App', () => {
     expect(component.generationState()).toBe('FAILED');
     fixture.destroy();
   });
+  it('別ジョブを選択しても生成照会を維持し、結果を元ジョブだけに反映する', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    http.expectOne('/api/app/status').flush({
+      state: 'RUNNING',
+      backendAddress: 'http://127.0.0.1:49152',
+      workerAddress: 'http://127.0.0.1:49153',
+    });
+    http.expectOne('/api/drafts/current').flush(null, { status: 204, statusText: 'No Content' });
+    const sourceJobId = 'job-generation-source';
+    const otherJobId = 'job-selected-during-generation';
+    const jobs = [
+      {
+        jobId: sourceJobId,
+        createdAt: '2026-01-01T00:00:00Z',
+        readable: true,
+        annotation: '生成中のジョブ',
+        currentExecutionStatus: null,
+        hasAvailableResults: false,
+        latestExecutionProblem: null,
+      },
+      {
+        jobId: otherJobId,
+        createdAt: '2026-01-02T00:00:00Z',
+        readable: true,
+        annotation: '別のジョブ',
+        currentExecutionStatus: null,
+        hasAvailableResults: false,
+        latestExecutionProblem: null,
+      },
+    ];
+    http.expectOne('/api/jobs').flush({ jobs });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const editor = fixture.debugElement.query(By.directive(MaskEditor))
+      .componentInstance as MaskEditor;
+    editor.jobConfirmed.emit(sourceJobId);
+    http.expectOne('/api/jobs').flush({ jobs });
+    http.expectOne(`/api/jobs/${sourceJobId}/input`).flush({
+      annotation: '生成中のジョブ',
+      inputImageUrl: null,
+    });
+    http.expectOne(`/api/jobs/${sourceJobId}/current-version`).flush({ currentVersionId: null });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const start = Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find((button) =>
+      button.textContent?.includes('生成を開始'),
+    );
+    start?.click();
+    const post = http.expectOne(`/api/jobs/${sourceJobId}/generation`);
+    const executionId = post.request.body.executionId as string;
+    post.flush(
+      { executionId, state: 'RUNNING', resultId: null, failureReason: null },
+      { status: 202, statusText: 'Accepted' },
+    );
+    http.expectOne('/api/jobs').flush({ jobs });
+    const query = http.expectOne(`/api/jobs/${sourceJobId}/executions/${executionId}`);
+
+    const otherRow = Array.from(root.querySelectorAll<HTMLButtonElement>('.job-list-item')).find(
+      (button) => button.textContent?.includes('別のジョブ'),
+    );
+    otherRow?.click();
+    http.expectOne(`/api/jobs/${otherJobId}/input`).flush({
+      annotation: '別のジョブ',
+      inputImageUrl: null,
+    });
+    http.expectOne(`/api/jobs/${otherJobId}/current-version`).flush({ currentVersionId: null });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.selectedJobId()).toBe(otherJobId);
+    expect(fixture.componentInstance.generationJobId()).toBe(sourceJobId);
+    expect(fixture.componentInstance.generationExecutionId()).toBe(executionId);
+    query.flush({
+      executionId,
+      state: 'SUCCEEDED',
+      resultId: 'result-generation-source',
+      failureReason: null,
+    });
+    http.expectOne('/api/jobs').flush({ jobs });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.selectedJobId()).toBe(otherJobId);
+    expect(fixture.componentInstance.currentVersionId()).toBeNull();
+    expect(fixture.componentInstance.generationState()).toBe('IDLE');
+
+    const sourceRow = Array.from(root.querySelectorAll<HTMLButtonElement>('.job-list-item')).find(
+      (button) => button.textContent?.includes('生成中のジョブ'),
+    );
+    sourceRow?.click();
+    http.expectOne(`/api/jobs/${sourceJobId}/input`).flush({
+      annotation: '生成中のジョブ',
+      inputImageUrl: null,
+    });
+    http
+      .expectOne(`/api/jobs/${sourceJobId}/current-version`)
+      .flush({ currentVersionId: 'result-generation-source' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    http
+      .expectOne(`/api/jobs/${sourceJobId}/versions/result-generation-source/mesh`)
+      .flush('o triangle\\nv 0 0 0\\nv 1 0 0\\nv 0 1 0\\nf 1 2 3\\n');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.selectedJobId()).toBe(sourceJobId);
+    expect(fixture.componentInstance.currentVersionId()).toBe('result-generation-source');
+    expect(fixture.componentInstance.generationState()).toBe('SUCCEEDED');
+    fixture.destroy();
+  });
+
 });
