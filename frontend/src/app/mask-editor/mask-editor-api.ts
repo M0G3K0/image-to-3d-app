@@ -31,6 +31,10 @@ export interface ConfirmDraftResponse {
   cleanupPending: boolean;
 }
 
+export interface DraftAnnotationResponse {
+  annotation: string | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class MaskEditorApi {
   constructor(private readonly http: HttpClient) {}
@@ -59,6 +63,16 @@ export class MaskEditorApi {
     return this.http.get(`/api/drafts/${draftId}/mask-state`, {
       observe: 'response',
       responseType: 'blob',
+    });
+  }
+
+  getAnnotation(draftId: string): Observable<DraftAnnotationResponse> {
+    return this.http.get<DraftAnnotationResponse>(`/api/drafts/${draftId}/annotation`);
+  }
+
+  saveAnnotation(draftId: string, annotation: string): Observable<DraftAnnotationResponse> {
+    return this.http.put<DraftAnnotationResponse>(`/api/drafts/${draftId}/annotation`, {
+      annotation,
     });
   }
 

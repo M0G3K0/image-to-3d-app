@@ -43,7 +43,7 @@ class ConfirmDraftMask(
                 JobInput(
                     image = draft.image,
                     confirmedMask = ConfirmedMaskReference("drafts/${draftId.value}/confirmed-mask.pending.png"),
-                    annotation = null
+                    annotation = draft.annotation
                 ),
                 attemptJobId
             )

@@ -11,6 +11,8 @@ describe('MaskEditor', () => {
     | 'createDraft'
     | 'getCurrentDraft'
     | 'getInputImage'
+    | 'getAnnotation'
+    | 'saveAnnotation'
     | 'restoreMask'
     | 'saveMask'
     | 'submitCandidate'
@@ -66,6 +68,12 @@ describe('MaskEditor', () => {
           }),
         ),
       ),
+      getAnnotation: vi.fn().mockReturnValue(of({ annotation: null })),
+      saveAnnotation: vi
+        .fn()
+        .mockImplementation((_draftId: string, annotation: string) =>
+          of({ annotation: annotation.trim() ? annotation : null }),
+        ),
       restoreMask: vi.fn().mockReturnValue(of(new HttpResponse<Blob>({ status: 204 }))),
       saveMask: vi.fn().mockReturnValue(of(undefined)),
       submitCandidate: vi.fn().mockReturnValue(
@@ -127,6 +135,29 @@ describe('MaskEditor', () => {
     expect(adoptedEditedOverlay.data.some((value, index) => index % 4 === 3 && value > 0)).toBe(
       true,
     );
+  });
+
+  it('画像の説明を下書きへ保存し、500文字制限を超える値を送らない', async () => {
+    api.getAnnotation.mockReturnValue(of({ annotation: '前の説明' }));
+    await importImage(fixture);
+    const component = fixture.componentInstance;
+
+    expect(component.annotation).toBe('前の説明');
+    component.updateAnnotation('右側から見た画像です。\n裏面を確認してください。');
+    expect(api.saveAnnotation).toHaveBeenCalledWith(
+      'draft-1',
+      '右側から見た画像です。\n裏面を確認してください。',
+    );
+    expect(component.annotationDirty).toBe(false);
+
+    const callsBeforeLimit = api.saveAnnotation.mock.calls.length;
+    component.updateAnnotation('😀'.repeat(501));
+    expect(api.saveAnnotation).toHaveBeenCalledTimes(callsBeforeLimit);
+    expect(component.annotationMessage).toContain('500文字以内');
+    expect(component.annotation).toBe('右側から見た画像です。\n裏面を確認してください。');
+
+    component.updateAnnotation('😀'.repeat(500));
+    expect(api.saveAnnotation).toHaveBeenLastCalledWith('draft-1', '😀'.repeat(500));
   });
 
   it('透明画素がある画像ではalpha>0を初期マスクにし、完全不透明画像は空から始める', async () => {

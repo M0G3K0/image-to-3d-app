@@ -4,6 +4,7 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertFailsWith
 
 class RecordJobInputTest {
     @Test
@@ -45,6 +46,26 @@ class RecordJobInputTest {
         assertEquals(ConfirmedMaskReference("mask-v1"), recorded.input.confirmedMask)
         assertEquals("開始時の注記", recorded.input.annotation)
         assertEquals(ConfirmedMaskReference("mask-v2"), editingInput.confirmedMask)
+    }
+
+
+    @Test
+    fun `説明の空白だけは説明なしに正規化し500コードポイントを上限とする`() {
+        val repository = InMemoryJobRepository()
+        val input = JobInput(
+            image = ImageReference("image-1"),
+            confirmedMask = ConfirmedMaskReference("mask-v1"),
+            annotation = "  \n\t"
+        )
+        val emptyNoteJob = RecordJobInput(repository).execute(input)
+        assertEquals(null, assertNotNull(repository.findById(emptyNoteJob.id)).input.annotation)
+
+        val boundary = "🧭".repeat(InputImageAnnotation.MAX_CODE_POINTS)
+        val accepted = RecordJobInput(repository).execute(input.copy(annotation = boundary))
+        assertEquals(boundary, assertNotNull(repository.findById(accepted.id)).input.annotation)
+        assertFailsWith<IllegalArgumentException> {
+            RecordJobInput(repository).execute(input.copy(annotation = boundary + "x"))
+        }
     }
 
     private class InMemoryJobRepository : JobRepository {

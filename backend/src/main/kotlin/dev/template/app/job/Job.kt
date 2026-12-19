@@ -27,7 +27,7 @@ value class JobId(val value: UUID)
 /** 実行開始時に選ばれた入力。
  * @property image 元画像の安定した参照。
  * @property confirmedMask 編集中ではなく、確定済みマスクの版への参照。
- * @property annotation 入力とともに使う任意の注記。
+ * @property annotation 入力画像の記録用注記。表示・読み戻しだけに使い、生成処理へ渡さない。
  */
 data class JobInput(
     val image: ImageReference,
@@ -38,7 +38,7 @@ data class JobInput(
 /** ジョブに記録し、後続実行が参照する入力スナップショット。
  * @property image 実行開始時に選ばれた元画像の参照。
  * @property confirmedMask 実行開始時に選ばれた確定マスクの版参照。
- * @property annotation 実行開始時に選ばれた注記。
+ * @property annotation 入力とともに固定される記録用注記。ワーカー要求の入力には含めない。
  */
 data class JobInputSnapshot(
     val image: ImageReference,
@@ -50,7 +50,7 @@ data class JobInputSnapshot(
         fun capture(input: JobInput): JobInputSnapshot = JobInputSnapshot(
             image = input.image,
             confirmedMask = input.confirmedMask,
-            annotation = input.annotation
+            annotation = InputImageAnnotation.normalize(input.annotation)
         )
     }
 }

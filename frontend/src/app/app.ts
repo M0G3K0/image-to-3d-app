@@ -21,6 +21,11 @@ interface ShutdownResponse {
   state: 'STOPPED' | 'CONFIRMATION_UNKNOWN';
 }
 
+interface JobInputDisplayResponse {
+  annotation: string | null;
+  inputImageUrl: string | null;
+}
+
 type WorkspaceView = 'mesh' | 'mask';
 type ActiveArea = 'jobs' | 'workspace' | 'details' | 'info' | 'application';
 
@@ -38,6 +43,9 @@ export class App implements OnInit {
   message = signal('起動状態を確認しています。');
   busy = signal(true);
   selectedJobId = signal<string | null>(null);
+  selectedJobAnnotation = signal<string | null>(null);
+  selectedJobInputImageUrl = signal<string | null>(null);
+  selectedJobInputState = signal<'loading' | 'ready' | 'error'>('ready');
   currentVersionId = signal<string | null>(null);
   currentVersionState = signal<'unselected' | 'loading' | 'ready' | 'error'>('unselected');
   historyBusy = signal(false);
@@ -87,6 +95,21 @@ export class App implements OnInit {
     this.historyRequestGeneration++;
     this.historyBusy.set(false);
     this.selectedJobId.set(jobId);
+    this.selectedJobAnnotation.set(null);
+    this.selectedJobInputImageUrl.set(null);
+    this.selectedJobInputState.set('loading');
+    this.http.get<JobInputDisplayResponse>(`/api/jobs/${jobId}/input`).subscribe({
+      next: (input) => {
+        if (selectionGeneration !== this.selectionGeneration) return;
+        this.selectedJobAnnotation.set(input.annotation);
+        this.selectedJobInputImageUrl.set(input.inputImageUrl);
+        this.selectedJobInputState.set('ready');
+      },
+      error: () => {
+        if (selectionGeneration !== this.selectionGeneration) return;
+        this.selectedJobInputState.set('error');
+      },
+    });
     this.currentVersionId.set(null);
     this.currentVersionState.set('loading');
     const requestGeneration = ++this.currentVersionRequestGeneration;

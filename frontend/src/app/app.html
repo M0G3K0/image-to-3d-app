@@ -209,6 +209,22 @@
             </dd>
           </div>
         </dl>
+        @if (selectedJobInputState() === 'loading') {
+          <p class="job-input-message">入力画像と説明を読み込んでいます。</p>
+        } @else if (selectedJobInputState() === 'error') {
+          <p class="job-input-message">入力画像と説明を読み込めません。</p>
+        } @else {
+          <section class="job-input-display" aria-label="ジョブの入力画像と記録">
+            @if (selectedJobInputImageUrl(); as inputImageUrl) {
+              <img [src]="inputImageUrl" alt="ジョブの入力画像" />
+            }
+            <div>
+              <h3>入力画像の説明</h3>
+              <p class="job-input-annotation">{{ selectedJobAnnotation() ?? '説明なし' }}</p>
+              <p class="job-input-message">記録の読み取り専用表示</p>
+            </div>
+          </section>
+        }
       } @else {
         <div class="empty-state details-empty-state">
           <p>選択中のジョブはありません。</p>

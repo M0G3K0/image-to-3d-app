@@ -57,6 +57,31 @@ class FileSystemDraftStoreTest {
     }
 
     @Test
+    fun `画像説明を下書きへ保存して再起動後に読み戻し空白だけは説明なしにする`() {
+        val store = draftStore()
+        val draft = store.createFromImage(DraftImageImport(byteArrayOf(3), png(1, 1, BufferedImage.TYPE_INT_RGB), 1, 1))
+        val note = "右向きの画像です。\n裏側を確認してください。"
+
+        store.updateAnnotation(draft.id, note)
+
+        assertEquals(note, draftStore().findById(draft.id)?.annotation)
+        assertNull(draftStore().updateAnnotation(draft.id, " \t\n") .annotation)
+        assertNull(draftStore().findById(draft.id)?.annotation)
+    }
+
+    @Test
+    fun `画像説明は500コードポイントまでを受け付け超過時は保存値を変えない`() {
+        val store = draftStore()
+        val draft = store.createFromImage(DraftImageImport(byteArrayOf(3), png(1, 1, BufferedImage.TYPE_INT_RGB), 1, 1))
+        val max = "😀".repeat(500)
+        store.updateAnnotation(draft.id, max)
+
+        assertEquals(max, draftStore().findById(draft.id)?.annotation)
+        assertFailsWith<IllegalArgumentException> { store.updateAnnotation(draft.id, "😀".repeat(501)) }
+        assertEquals(max, draftStore().findById(draft.id)?.annotation)
+    }
+
+    @Test
     fun `現在の下書きは再起動後に復元し古い下書きの削除では新しい選択を消さない`() {
         var nextId = 0
         val store = draftStore(nextDraftId = { DraftId(uuid(++nextId)) })

@@ -9,6 +9,7 @@ import dev.template.app.job.DraftInputAssets
 import dev.template.app.job.ConfirmedMaskReference
 import dev.template.app.job.ImageReference
 import dev.template.app.job.JobId
+import dev.template.app.job.InputImageAnnotation
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.springframework.http.HttpHeaders
@@ -178,6 +179,11 @@ class DraftImageControllerTest {
         override fun readInputAssets(draftId: DraftId): DraftInputAssets? = null
         override fun readConfirmedMask(draftId: DraftId): ByteArray? = null
         override fun findById(draftId: DraftId): DraftRecord? = record?.takeIf { it.id == draftId }
+        override fun updateAnnotation(draftId: DraftId, annotation: String?): DraftRecord {
+            val normalized = InputImageAnnotation.normalize(annotation)
+            val current = record?.takeIf { it.id == draftId } ?: throw NoSuchElementException()
+            return current.copy(annotation = normalized).also { record = it }
+        }
         override fun currentDraftId(): DraftId? = current
         override fun findConfirmedJobId(draftId: DraftId): JobId? = null
         override fun reserveConfirmationJobId(draftId: DraftId, proposedJobId: JobId): JobId = error("not used")
