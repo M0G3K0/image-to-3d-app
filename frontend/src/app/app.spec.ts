@@ -272,6 +272,11 @@ describe('App', () => {
     });
     await fixture.whenStable();
     fixture.detectChanges();
+    http
+      .expectOne(`/api/jobs/${jobId}/versions/result-generation/mesh`)
+      .flush('o triangle\\nv 0 0 0\\nv 1 0 0\\nv 0 1 0\\nf 1 2 3\\n');
+    await fixture.whenStable();
+    fixture.detectChanges();
 
     expect(fixture.componentInstance.generationState()).toBe('SUCCEEDED');
     expect(fixture.componentInstance.currentVersionId()).toBe('result-generation');
