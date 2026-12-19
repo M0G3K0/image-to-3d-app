@@ -2,6 +2,7 @@ package dev.template.app.storage
 
 import dev.template.app.job.CurrentVersionRepository
 import dev.template.app.job.ConfirmDraftMask
+import dev.template.app.job.CreateReeditDraft
 import dev.template.app.job.DraftRepository
 import dev.template.app.job.DraftWriteCoordinator
 import dev.template.app.job.DiscardUnstartedJob
@@ -102,6 +103,13 @@ class JobStorageConfiguration {
         discardUnstartedJob: DiscardUnstartedJob,
         draftWrites: DraftWriteCoordinator
     ) = ConfirmDraftMask(drafts, recordJobInput, inputAssets, jobs, discardUnstartedJob, draftWrites)
+
+    @Bean
+    fun createReeditDraft(
+        drafts: DraftRepository,
+        writes: JobWriteCoordinator,
+        displayState: GetJobDisplayState
+    ) = CreateReeditDraft(drafts, writes) { jobId -> displayState.execute(jobId) }
 
     @Bean
     fun startJobExecution(

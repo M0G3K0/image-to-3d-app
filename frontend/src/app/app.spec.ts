@@ -174,6 +174,49 @@ describe('App', () => {
     expect(setFixedView).not.toHaveBeenCalled();
   });
 
+  it('マスク確定直後の選択中ジョブ詳細から結果版なしで再編集を始める', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    http.expectOne('/api/app/status').flush({
+      state: 'RUNNING',
+      backendAddress: 'http://127.0.0.1:49152',
+      workerAddress: 'http://127.0.0.1:49153',
+    });
+    http.expectOne('/api/drafts/current').flush(null, { status: 204, statusText: 'No Content' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const jobId = 'job-confirmed-input';
+    const maskEditor = fixture.debugElement.query(By.directive(MaskEditor))
+      .componentInstance as MaskEditor;
+    maskEditor.jobConfirmed.emit(jobId);
+    http.expectOne(`/api/jobs/${jobId}/input`).flush({
+      annotation: null,
+      inputImageUrl: `/api/jobs/${jobId}/input-image`,
+    });
+    http.expectOne(`/api/jobs/${jobId}/current-version`).flush({ currentVersionId: null });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const component = fixture.componentInstance;
+    expect(component.selectedJobId()).toBe(jobId);
+    expect(component.currentVersionId()).toBeNull();
+    const editor = fixture.debugElement.query(By.directive(MaskEditor))
+      .componentInstance as MaskEditor;
+    const startDraftFromJob = vi.spyOn(editor, 'startDraftFromJob').mockImplementation(() => {});
+    const button = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button'),
+    ).find((candidate) => candidate.textContent?.includes('確定済みマスクを再編集'));
+
+    expect(button?.disabled).toBe(false);
+    button?.click();
+    fixture.detectChanges();
+
+    expect(startDraftFromJob).toHaveBeenCalledWith(jobId);
+    expect(component.workspaceView()).toBe('mask');
+    expect(component.activeArea()).toBe('workspace');
+  });
+
   it('ビュー切替時もマスク編集状態を保持する', async () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();

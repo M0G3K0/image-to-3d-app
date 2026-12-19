@@ -197,6 +197,7 @@ export class MaskEditor implements OnDestroy {
     input.value = '';
     if (!file) return;
     if (
+      this.importing ||
       this.dirty ||
       this.annotationDirty ||
       this.annotationSaving ||
@@ -219,6 +220,56 @@ export class MaskEditor implements OnDestroy {
       this.importing = false;
       this.notifyChange();
     }
+  }
+
+  startDraftFromJob(jobId: string): void {
+    if (
+      !jobId ||
+      this.importing ||
+      this.loading ||
+      this.saving ||
+      this.dirty ||
+      this.annotationDirty ||
+      this.annotationSaving ||
+      this.confirming ||
+      this.confirmationUncertain ||
+      this.candidatePending ||
+      this.strokeBefore
+    ) {
+      this.message = this.confirmationUncertain
+        ? '確定結果を確認するまで別の下書きを開けません。'
+        : '未保存の編集または処理中の操作があるため、再編集を始められません。';
+      this.notifyChange();
+      return;
+    }
+
+    this.importing = true;
+    this.message = '確定済みマスクと入力画像を編集用下書きへ複製しています。';
+    this.api.createDraftFromJob(jobId).subscribe({
+      next: (created) => {
+        this.draftSelectionGeneration++;
+        localStorage.setItem(CURRENT_DRAFT_KEY, created.draftId);
+        this.importing = false;
+        this.openDraft(created.draftId);
+        this.notifyChange();
+      },
+      error: (failure: HttpErrorResponse) => {
+        this.importing = false;
+        const reason = failure.error?.reason;
+        if (failure.status === 409 && reason === 'job_execution_active') {
+          this.message = '処理中または停止・結果が確認できないため、このジョブから再編集できません。';
+        } else if (failure.status === 409 && reason === 'job_execution_state_unavailable') {
+          this.message = '処理状態を一意に確認できないため、このジョブから再編集できません。';
+        } else if (failure.status === 409 && reason === 'source_input_unavailable') {
+          this.message = '元画像または確定マスクを読み取れないため、再編集用コピーを作れません。';
+        } else if (failure.status === 404) {
+          this.message = 'コピー元ジョブが見つかりません。ジョブを選び直してください。';
+        } else {
+          this.message = '再編集用の下書きを作れませんでした。コピー元のジョブは変更していません。';
+        }
+        this.notifyChange();
+      },
+    });
   }
 
   selectTool(tool: MaskTool): void {
@@ -676,10 +727,13 @@ export class MaskEditor implements OnDestroy {
           const restored = this.decodeMask(bytes);
           this.setPixels(restored);
           this.maskStateReady = true;
+          const maskState = response.headers.get('X-Draft-Mask-State');
           this.message =
-            response.headers.get('X-Unsaved-Edits-May-Have-Been-Lost') === 'true'
-              ? '保存済みマスクを復元しました。保存後の編集が失われた可能性があります。'
-              : '保存済みマスクを復元しました。';
+            maskState === 'confirmed_copy'
+              ? '確定済みマスクの編集用コピーを開きました。必要な修正を加えてください。'
+              : response.headers.get('X-Unsaved-Edits-May-Have-Been-Lost') === 'true'
+                ? '保存済みマスクを復元しました。保存後の編集が失われた可能性があります。'
+                : '保存済みマスクを復元しました。';
           this.notifyChange();
         } catch {
           if (generation !== this.draftLoadGeneration) return;

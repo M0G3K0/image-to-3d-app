@@ -180,9 +180,21 @@ class DraftMaskEditingController(
                     .header("X-Draft-Mask-State", "restored")
                     .header("X-Unsaved-Edits-May-Have-Been-Lost", state.unsavedEditsMayHaveBeenLost.toString())
                     .body(state.bytes)
-                DraftMaskStateRestoreResult.NoSavedState -> ResponseEntity.noContent()
-                    .header("X-Draft-Mask-State", "no_saved_state")
-                    .build()
+                DraftMaskStateRestoreResult.NoSavedState -> {
+                    val confirmedMask = drafts.readConfirmedMask(DraftId(draftId))
+                    if (confirmedMask == null) {
+                        ResponseEntity.noContent()
+                            .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                            .header("X-Draft-Mask-State", "no_saved_state")
+                            .build()
+                    } else {
+                        ResponseEntity.ok()
+                            .contentType(MediaType.IMAGE_PNG)
+                            .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                            .header("X-Draft-Mask-State", "confirmed_copy")
+                            .body(confirmedMask)
+                    }
+                }
                 DraftMaskStateRestoreResult.Unrestorable -> ResponseEntity.status(HttpStatus.CONFLICT)
                     .header("X-Draft-Mask-State", "unrestorable")
                     .build()

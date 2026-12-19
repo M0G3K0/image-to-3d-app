@@ -91,6 +91,8 @@ export class App implements OnInit {
   }
 
   onJobConfirmed(jobId: string): void {
+    this.workspaceView.set('mesh');
+    this.activeArea.set('workspace');
     const selectionGeneration = ++this.selectionGeneration;
     this.historyRequestGeneration++;
     this.historyBusy.set(false);
@@ -139,6 +141,12 @@ export class App implements OnInit {
         this.message.set(`ジョブ ${jobId} は選択されていますが、現在版を確認できません。`);
       },
     });
+  }
+
+  startMaskReedit(jobId: string): void {
+    this.maskEditor?.startDraftFromJob(jobId);
+    this.workspaceView.set('mask');
+    this.activeArea.set('workspace');
   }
 
   toggleKeyboardShortcuts(): void {
