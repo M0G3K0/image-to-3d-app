@@ -398,6 +398,8 @@ export class App implements OnInit, OnDestroy {
     this.generationState.set(snapshot.state);
     this.generationMessage.set(snapshot.message);
     if (snapshot.state === 'SUCCEEDED' && snapshot.resultId) {
+      // 完了前に始まった現在版照会が結果版を上書きしないよう無効化する。
+      this.currentVersionRequestGeneration++;
       this.currentVersionId.set(snapshot.resultId);
       this.currentVersionState.set('ready');
     }
